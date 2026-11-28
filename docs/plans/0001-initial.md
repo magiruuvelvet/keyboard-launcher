@@ -1,0 +1,381 @@
+# keyboard-launcher: initial specification
+
+Revision 6, 2026-11-28. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+
+## 1. Scope
+
+keyboard-launcher is a resident, keyboard-driven launcher for Linux desktops. A single long-lived host process owns the window, the configuration and all loaded plugins. A short-lived client invocation of the same executable controls the host over IPC; window managers and compositors bind that client command to keys instead of relying on global shortcuts.
+
+The host does nothing domain-specific by itself. Every result shown is produced by a plugin instance selected by declared trigger rules, except a small set of built-in sources (section 9).
+
+## 2. Terminology
+
+| Term | Meaning |
+|---|---|
+| host | The resident process owning window, config, plugins. |
+| client | A transient invocation sending one IPC command to the host. |
+| plugin | A shared library implementing the plugin ABI (section 10). |
+| instance | One configured, named activation of a plugin. One plugin may back many instances. |
+| trigger | A match rule attached to an instance. |
+| query | The current input text. |
+| generation | A monotonically increasing counter, incremented on every query change. |
+| section | The ordered set of items one instance produced for one generation. |
+| item | One selectable result. |
+| action | One operation an item can perform when activated. |
+
+## 3. Process model
+
+### 3.1 Invocation
+
+| Command line | Role | Behavior |
+|---|---|---|
+| `keyboard-launcher` | host | Acquire singleton lock, start resident. Fail with exit 1 if the lock is held. |
+| `keyboard-launcher toggle` | client | Show if hidden, hide if shown. |
+| `keyboard-launcher show` | client | Show window, clear query, focus input. No-op if shown. |
+| `keyboard-launcher hide` | client | Hide window. No-op if hidden. |
+| `keyboard-launcher reload` | client | Reload configuration and all instances (section 8.3). |
+| `keyboard-launcher quit` | client | Terminate host cleanly. |
+
+Client exit codes are `0` for success, `1` when no host is running, `2` for usage errors and `3` when the host reported an error; the message goes to stderr.
+
+### 3.2 Singleton lock
+
+- The runtime directory is `$XDG_RUNTIME_DIR/keyboard-launcher/`, falling back to `/tmp/keyboard-launcher-<uid>/`; it is created with mode `0700`.
+- The host takes an exclusive advisory lock (`flock`) on `lock` inside the runtime directory and holds it for its lifetime. The kernel releases it on any exit, including crashes; a stale lock is therefore impossible.
+- Only after acquiring the lock does the host remove any leftover `socket` file and bind a new one. A socket file without a held lock is always stale.
+
+### 3.3 IPC protocol
+
+- The transport is a Unix stream socket at `<runtime dir>/socket` with mode `0600`.
+- The host rejects connections whose peer uid (`SO_PEERCRED`) differs from its own.
+- Each connection carries exactly one request and one response, then closes.
+- A request is one line: a command word from section 3.1, terminated by `\n`. Encoding is UTF-8; maximum length 4096 bytes.
+- A response is one line, either `ok\n` or `error <message>\n`.
+- Unknown commands yield `error unknown command`.
+- The host processes commands in arrival order on its main thread.
+
+## 4. Display platform
+
+- The host always runs as an X11 client. In a Wayland session it connects through XWayland. This is a deliberate choice: X11 permits the host to place, raise and focus its own window on demand, which Wayland forbids to ordinary clients.
+- The window is undecorated, stays above other windows and is excluded from taskbars and pagers.
+- On show, the window is centered horizontally on the screen containing the pointer and takes keyboard focus. Its top edge sits at the configured fraction of that screen's available height (`window.top`, section 8.2), and it stays there while the height follows the content.
+- The window hides on focus loss.
+- The window has a fixed width; its height follows the content up to a configured maximum, beyond which the result area scrolls.
+- All text uses the font family that the system font configuration picks as the default. The font families in the mockup are only placeholders.
+- No cosmetic animation exists anywhere: no fades, slides, smooth scrolling or animated transitions. State changes render in the next frame.
+
+## 5. Child processes
+
+All processes started by the host (actions of kind `spawn` and `open`, section 6.3) obey these rules.
+
+- The child is fully detached: new session, not a child of the host after startup (double fork or equivalent), stdin/stdout/stderr bound to `/dev/null`, no inherited file descriptors besides those three.
+- The working directory is the action's `cwd` if given, else `$HOME`.
+- The environment is the one the host was started with. Variables the host changes on itself to force X11 are restored to their original value, or removed if they were originally unset. In a Wayland session, launched applications therefore pick their native backend unless the user's environment says otherwise.
+- The host does not wait for, track or reap the launched program beyond what detaching requires.
+- Failure to start is logged; it is not reported to the plugin.
+
+## 6. Data model
+
+### 6.1 Item
+
+| Field | Required | Meaning |
+|---|---|---|
+| key | yes | Opaque string, unique within (instance, generation). Identity for selection and image updates. |
+| title | yes | Primary text. |
+| subtitle | no | Secondary text. |
+| image | no | Image reference (section 6.2). |
+| completion | no | Query text applied by Tab (section 7.4). |
+| actions | no | Ordered list of actions; the first is the default. An item without actions is not activatable. |
+
+Strings are UTF-8.
+
+### 6.2 Image reference
+
+An image is either:
+
+- An absolute file path to an image file the host can decode, or
+- A freedesktop icon theme name.
+
+The host decodes, scales and caches images; plugins never pass pixels.
+
+Each instance receives from the host a private, writable directory for derived files such as thumbnails. Its kind is chosen per instance in the configuration (`private_dir`), not by the plugin.
+
+| Kind | Location | Lifetime |
+|---|---|---|
+| `temporary` (default) | `${TMPDIR:-/tmp}/keyboard-launcher-<uid>/instances/<name>/` | Created empty before `create`, removed recursively after `destroy` returns. A reload therefore starts every temporary directory empty. |
+| `persistent` | `${XDG_CACHE_HOME:-~/.cache}/keyboard-launcher/<name>/` | Created if missing, never removed by the host. Survives reloads and restarts. |
+
+- `<name>` is the instance name; the directory is exclusive to that instance for its lifetime.
+- The instance owns the contents. The host only guarantees that the directory exists when `create` is called.
+- At startup, after acquiring the singleton lock, the host removes the whole `instances/` subtree of the temporary root. This clears leftovers from a crashed host.
+- The temporary root is created with mode `0700`. The host refuses to use it if it is a symlink or not owned by the host's uid, since `/tmp` is shared.
+- A persistent directory is a cache: the user may delete it at any time, and plugins must regenerate missing contents. Renaming or removing an instance orphans its persistent directory; the host does not track or clean those.
+
+### 6.3 Action
+
+Every action has a `label` and a `kind`. Kinds:
+
+| Kind | Payload | Effect | Window after |
+|---|---|---|---|
+| `spawn` | `argv` (non-empty), optional `cwd` | Start detached process per section 5. No shell is involved. | hidden |
+| `open` | path or URL | Hand to the desktop's default handler, started per section 5. | hidden |
+| `copy` | text, optional `sensitive` flag | Place text on the CLIPBOARD selection as `text/plain;charset=utf-8`. | hidden |
+| `set_query` | text | Replace query with text, cursor at end. | shown |
+| `invoke` | opaque action id | Call back into the owning instance (section 10.6). | per plugin's return value |
+
+- When the window hides after an action, the query is cleared.
+- The host remains the clipboard owner after a `copy`, as X11 clipboard semantics require. Content is lost when the host exits, unless a clipboard manager has taken it over.
+- A `sensitive` copy also offers the target `x-kde-passwordManagerHint` with content `secret`, which tells clipboard managers not to record it. After `clipboard.sensitive_clear_seconds` the host gives up the selection, provided it still owns it with that content. The host overwrites its copy of the text in memory once it no longer owns the selection.
+
+## 7. Query routing and result presentation
+
+### 7.1 Triggers
+
+An instance has one or more triggers, evaluated in declared order; the first matching trigger selects the instance for the current query.
+
+| Match type | Matches when | Captures |
+|---|---|---|
+| `any` | Query is non-empty. | 0 is the full query. |
+| `prefix` | Query starts with the pattern (byte-exact). | 0 is the full query, 1 is the remainder after the prefix. |
+| `regex` | The pattern matches the full query (anchored at both ends). | 0 is the full query, 1..n are the groups. |
+
+- An empty query selects no instance and shows no results.
+- The match context passed to the plugin consists of the query, the matching trigger's index and its captures.
+- A selected instance may return nothing; zero items are a normal outcome and render no section.
+
+### 7.2 Order
+
+- Section order equals instance order in the configuration and nothing else. The host keeps no usage history and never reorders on its own.
+- Item order within a section equals the order in which the instance pushed the items.
+- The host enforces an item cap per section: the instance's `max_items` if set, otherwise `limits.items_per_section`. Pushed items beyond the cap are discarded. The cap bounds per-keystroke cost when a broad trigger matches thousands of candidates. Scrolling (section 4) is independent of the cap.
+
+### 7.3 Sections and layout
+
+- Each non-empty section renders a header with the instance title, followed by its items.
+- A section has a layout, either `list` or `grid`, chosen by the plugin per query; the default is `list`.
+- `list` renders one row per item with image, title and subtitle.
+- `grid` renders fixed-size cells with a large image and the title beneath; subtitle is optional, as a single line.
+
+### 7.4 Keyboard model
+
+| Key | Context | Effect |
+|---|---|---|
+| text input | any | Edit query; starts a new generation. |
+| Up / Down | list section | Previous / next row. Crossing a section boundary enters the adjacent section at its nearest item. |
+| Up / Down | grid section | Same column in previous / next grid row; past the first / last grid row, behave as in list sections. |
+| Left / Right | selection in grid section | Previous / next cell, wrapping across grid rows within the section. |
+| Left / Right | otherwise | Move text cursor. |
+| Page Up / Page Down | any | First item of previous / next section. |
+| Enter | item selected | Run the item's default action. |
+| Tab | item selected | If the item has a `completion`, apply it as `set_query`; otherwise nothing. |
+| Alt (tap) | item selected | Toggle the action menu. |
+| Ctrl+U | any | Clear the entire query regardless of cursor position; starts a new generation and closes the action menu. |
+| Esc | action menu open | Close the action menu. |
+| Esc | otherwise | Hide window. |
+
+- An Alt tap is a press and release of Alt with no other key event in between. Alt used as a modifier for another key is not a tap.
+- The action menu lists all actions of the selected item in order. Up and Down move within the menu, Enter runs the highlighted action, and Esc or an Alt tap closes it. Any text input closes the menu and edits the query.
+- The action menu is a popup anchored to the selected item and overlays other items without moving them. In a list section, its top edge sits on the item's bottom edge. In a grid section, it sits beside the cell with top edges aligned, on the right side if it fits inside the window, otherwise on the left side.
+- Mouse support is minimal: a click selects an item and runs its default action, and the wheel scrolls.
+
+### 7.5 Selection stability
+
+- Selection is in automatic mode after each generation starts: the first item of the first non-empty section is selected, and the selection follows that position as sections arrive.
+- Any explicit navigation switches to tracking mode: the selection sticks to the (instance, key) identity while sections above it appear or grow. If the tracked item disappears, the selection falls back to automatic mode.
+
+## 8. Configuration
+
+### 8.1 Location and format
+
+The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, falling back to `~/.config/...`. The format is YAML. Unknown keys are errors.
+
+### 8.2 Schema
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `window.width` | int px | 720 | Fixed window width. |
+| `window.max_height` | int px | 560 | Height cap before scrolling. |
+| `window.top` | number in [0, 1] | 1/3 | Top edge position as a fraction of the screen's available height. |
+| `limits.items_per_section` | int | 100 | Default item cap per section. |
+| `clipboard.sensitive_clear_seconds` | int | 45 | Delay before a `sensitive` copy is cleared (section 6.3). |
+| `plugin_paths` | list of paths | empty | Directories searched for plugin libraries, in order. A leading `~` is expanded. |
+| `instances` | list | empty | Ordered instance list; order defines section priority. |
+| `instances[].name` | string `[a-z0-9_-]+` | required | Unique instance identifier; also names its private directory. |
+| `instances[].title` | string | `name` | Section header text. |
+| `instances[].plugin` | string | required | Plugin library base name, or `builtin.<id>` (section 9). |
+| `instances[].max_items` | int | `limits.items_per_section` | Item cap for this instance's section. |
+| `instances[].private_dir` | `temporary` or `persistent` | `temporary` | Kind of the instance's private directory (section 6.2). |
+| `instances[].triggers` | list | required | Each entry has `match` (`any`, `prefix`, `regex`) and `pattern` (required unless `any`). |
+| `instances[].settings` | mapping | empty | Opaque to the host. Values are strings or lists of strings; nested mappings are errors. |
+
+Example:
+
+```yaml
+window:
+  width: 720
+  max_height: 560
+  top: 0.25
+
+plugin_paths:
+  - "~/.local/lib/keyboard-launcher/plugins"
+
+instances:
+  - name: "games"
+    title: "Games"
+    plugin: "desktop-entries"
+    triggers:
+      - match: "regex"
+        pattern: "\\.(\\S*)"
+    settings:
+      directory: "~/Games/launchers"
+
+  - name: "videos"
+    title: "Videos"
+    plugin: "video-files"
+    max_items: 500
+    private_dir: "persistent"
+    triggers:
+      - match: "any"
+    settings:
+      roots:
+        - "~/Videos"
+        - "/mnt/media/films"
+      player: "mpv"
+
+  - name: "quit"
+    title: "keyboard-launcher"
+    plugin: "builtin.quit"
+    triggers:
+      - match: "regex"
+        pattern: "quit"
+
+  - name: "reload"
+    title: "keyboard-launcher"
+    plugin: "builtin.reload"
+    triggers:
+      - match: "regex"
+        pattern: "reload"
+```
+
+### 8.3 Load and reload
+
+- On startup, an invalid configuration is fatal: the host exits non-zero with a diagnostic.
+- On `reload`, the new configuration is fully parsed and validated before anything changes. If it is invalid, the running state stays untouched and the client receives `error <diagnostic>`.
+- A valid reload destroys all instances (section 10.7), unloads all libraries, then loads and creates the new set in configured order.
+- An instance whose library is missing, has a mismatched ABI version or fails creation is disabled and logged. It does not prevent other instances from loading. `reload` reports such failures in its `error` response after completing the load.
+
+## 9. Built-in sources
+
+Built-in sources are host-internal instances addressed as `builtin.<id>` and placed in the instance list like any other instance; they have no library.
+
+| Id | Item | Default action |
+|---|---|---|
+| `quit` | "Quit keyboard-launcher" | Terminate host, same as IPC `quit`. |
+| `reload` | "Reload keyboard-launcher" | Hide window, then reload, same as IPC `reload` (section 8.3). Diagnostics go to the log. |
+| `help` | One per configured instance | `set_query` to the instance's first `prefix` pattern; none without a `prefix` trigger. |
+
+- `help` lists every configured instance in configuration order, including itself and disabled instances. The title is the instance title. The subtitle holds the plugin name, its description and the instance's triggers, with a disabled instance's failure reason in place of the description.
+- Triggers are shown as `any`, the literal prefix pattern, or `/pattern/` for `regex`.
+- The completion is the same text as the default action.
+- When `help`'s matching trigger has capture 1, it filters the list by instance name, title and plugin name, following the bundled-plugin filter rule in [`0002-bundled-plugins.md`](0002-bundled-plugins.md).
+
+## 10. Plugin ABI
+
+### 10.1 General rules
+
+- The interface is plain C. No C++ types, Qt types, exceptions or RTTI cross the boundary.
+- Strings cross as UTF-8 pointer plus byte length.
+- Memory is never freed by the side that did not allocate it. Data passed host to plugin is valid for the duration of the call. Data passed plugin to host is copied before the call returns.
+- Versioning is strict: the library exports a single ABI version number and the host loads only libraries whose version equals its own. Any ABI change increments the version.
+
+### 10.2 Entry point
+
+The library exports exactly one well-known symbol returning a static descriptor containing:
+
+- The ABI version.
+- The plugin identifier, human-readable name and a one-line description.
+- The function table for `create`, `destroy`, `query`, `invoke` and `visible`. The `visible` entry may be null when the plugin has no use for visibility hints.
+
+### 10.3 Host services
+
+The host passes a service table to `create`, plus an opaque instance token valid until `destroy` returns. Services:
+
+| Service | Callable from | Meaning |
+|---|---|---|
+| read setting | any thread | Look up a settings key as a string or a list of strings. |
+| item cap | any thread | Effective item cap of the instance's section, letting the plugin stop searching early. |
+| private directory | any thread | Path of the instance's writable directory (section 6.2). |
+| config directory | any thread | Directory containing the configuration file, for resolving relative paths in settings. |
+| follow up | worker, during `invoke` | Hand over the follow-up action (section 10.6). A later call replaces an earlier one. |
+| log | any thread | Emit a diagnostic line tagged with the instance name. |
+| is cancelled | any thread | True once a generation is superseded. |
+| wait | any thread | Block for a given duration. Returns true when the time is up, or false as soon as the generation is cancelled, including immediately if it already is. Lets plugins debounce or retry without polling. |
+| set layout | any thread | Set the section layout for a generation. |
+| push items | any thread | Append a batch of items to a generation's section. |
+| set image | any thread | Replace the image of an item identified by (generation, key). |
+
+- Every generation-scoped service takes the instance token and a generation number.
+- Calls for superseded generations are accepted and discarded; plugins never need to synchronize with the host to avoid stale updates.
+- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, an unknown action kind, `spawn` without argv, or any other kind without exactly one payload.
+- A generation remains current for an instance until the next query routed to that instance or a query that no longer selects it.
+
+### 10.4 Threading and lifecycle of a query
+
+- Each instance owns one dedicated worker thread. All calls into an instance (`create`, `query`, `visible`, `invoke`, `destroy`) run serially on that thread in enqueue order. Plugin state touched only from these calls needs no locking.
+- A new generation that selects an instance marks the instance's previous generation cancelled and enqueues a `query` call. A queued, not yet started `query` call is replaced, and queued `visible` calls of older generations are discarded.
+- `query` receives the generation number and match context, pushes items via host services and returns when it is done. Returning ends item pushing for that generation; later `push items` calls for it are discarded.
+- `set image` and `set layout` stay valid after `query` returns, until the generation is superseded. This lets plugin-owned background threads deliver thumbnails late.
+- The host coalesces incoming pushes and image updates into display updates; arrival order within a section is preserved.
+
+### 10.5 Visibility hints
+
+- Whenever the set of displayed items of an instance's section changes (scrolling, window resize, items arriving), the host enqueues `visible(generation, keys)`. The keys are the complete current set in display order, not a delta, and include a host-defined margin beyond the viewport.
+- At most one `visible` call waits per instance; a newer set replaces a queued one.
+- A `visible` call cannot run while `query` is still running for that instance. Plugins that want early hints return from `query` quickly and do slow work such as thumbnailing on their own threads.
+- Hints are advisory. The plugin may prioritize, defer or skip image work for keys outside the set; correctness never depends on them.
+
+### 10.6 Invoke
+
+- Activating an `invoke` action marks the instance's current generation cancelled and enqueues `invoke(action id, item key)` on the instance's worker.
+- `invoke` returns a disposition: hide the window or keep it shown. When kept shown, the host re-runs the current query as a new generation.
+- During `invoke`, the plugin may hand the host one follow-up action of any kind except `invoke` through a host service. The host copies the action at that point (section 10.1). Once `invoke` returns, the host runs the follow-up as if the user had activated it, ignores the disposition, and the window behaves as the action's kind requires. This allows lazy payloads, such as a secret fetched only on activation.
+- Plugins never start processes or touch the clipboard on behalf of the host. Effects that need those use declarative actions.
+
+### 10.7 Destroy
+
+- The host marks the current generation cancelled, enqueues `destroy` and waits for the worker thread to finish.
+- Before `destroy` returns, the plugin must stop and join every thread it started. After `destroy` returns, the instance token is invalid and a temporary private directory is removed (section 6.2).
+
+### 10.8 Trust and failure
+
+- Plugins are trusted code running in the host's address space. A crash or deadlock in a plugin is a crash or hang of the host; this is accepted in exchange for zero IPC overhead and a single ABI contract.
+- The host never blocks its UI thread on a plugin call, with one exception: `destroy` during reload and quit.
+
+## 11. Illustrative plugin behaviors (non-normative)
+
+### 11.1 Video files
+
+- The instance triggers on `any` and matches the query against filenames under its configured roots.
+- It sets layout `grid` and pushes items immediately with a generic video icon.
+- The instance is configured with a persistent private directory. Thumbnails are generated there on a plugin-owned thread pool, reused across restarts when still valid for the source file, and delivered via `set image`. The pool works on the latest visibility set first and generates nothing for keys that never became visible.
+- The default action is `spawn` of `mpv <path>`. Further actions are `open` for the containing directory and `copy` for the path.
+
+### 11.2 Desktop entries from a fixed directory
+
+- The instance triggers on regex `\.(\S*)`. The query `.` lists all entries; `.ste` filters by capture 1.
+- It reads `*.desktop` files from its configured directory only; it never consults XDG paths.
+- The default action is `spawn` with argv derived from `Exec=`, after field-code removal and unquoting per the Desktop Entry Specification.
+- The completion is `.<entry-basename>`.
+
+## 12. Rejected alternatives
+
+- Global shortcuts were rejected because they are unreliable under Wayland, including through XWayland.
+- Native Wayland (including layer-shell) was rejected because focus and placement guarantees are not universally available.
+- Out-of-process plugins over pipes were rejected because of per-keystroke serialization cost and a second contract to maintain.
+- Embedded scripting (Lua, Python) was rejected because it means a scripting API surface to freeze, and Python is excluded outright.
+- Broadcasting every query to every plugin was rejected because routing is invisible and costs a call per plugin per keystroke.
+- Host-side frecency was rejected because ordering must stay deterministic and configured.
+- Size-prefixed, append-only ABI structs were rejected for now in favor of strict versioning, since the plugin set is small and recompiling is cheap.
+- Raw pixel or encoded-byte image transfer was rejected because file paths plus a host-provided directory suffice.
+- Host-scheduled debouncing, where the host holds back `query` calls, was rejected because it needs main-thread timers and rules for what a held-back section shows.
+- A debounce delay declared in the plugin descriptor was rejected because it delays every trigger of an instance, including ones that should answer instantly.

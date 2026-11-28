@@ -1,0 +1,124 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 31,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "KBD_LAUNCHER_BUILD_TESTS": "ON",
+                "KBD_LAUNCHER_SANITIZERS": ""
+            }
+        },
+        {
+            "name": "asan-ubsan",
+            "hidden": true,
+            "cacheVariables": {
+                "KBD_LAUNCHER_SANITIZERS": "address;undefined"
+            }
+        },
+        {
+            "name": "tsan",
+            "hidden": true,
+            "cacheVariables": {
+                "KBD_LAUNCHER_SANITIZERS": "thread"
+            }
+        },
+        {
+            "name": "linux-debug",
+            "displayName": "Host debug",
+            "inherits": "base"
+        },
+        {
+            "name": "linux-asan-ubsan",
+            "displayName": "Host ASan and UBSan",
+            "inherits": ["asan-ubsan", "base"]
+        },
+        {
+            "name": "linux-tsan",
+            "displayName": "Host TSan",
+            "inherits": ["tsan", "base"]
+        },
+        {
+            "name": "sandbox",
+            "displayName": "Sandbox debug",
+            "inherits": "base"
+        },
+        {
+            "name": "sandbox-asan-ubsan",
+            "displayName": "Sandbox ASan and UBSan",
+            "inherits": ["asan-ubsan", "base"]
+        },
+        {
+            "name": "sandbox-tsan",
+            "displayName": "Sandbox TSan",
+            "inherits": ["tsan", "base"]
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "build-base",
+            "hidden": true,
+            "jobs": 6
+        },
+        { "name": "linux-debug", "inherits": "build-base", "configurePreset": "linux-debug" },
+        { "name": "linux-asan-ubsan", "inherits": "build-base", "configurePreset": "linux-asan-ubsan" },
+        { "name": "linux-tsan", "inherits": "build-base", "configurePreset": "linux-tsan" },
+        { "name": "sandbox", "inherits": "build-base", "configurePreset": "sandbox" },
+        { "name": "sandbox-asan-ubsan", "inherits": "build-base", "configurePreset": "sandbox-asan-ubsan" },
+        { "name": "sandbox-tsan", "inherits": "build-base", "configurePreset": "sandbox-tsan" }
+    ],
+    "workflowPresets": [
+        {
+            "name": "linux-debug",
+            "steps": [
+                { "type": "configure", "name": "linux-debug" },
+                { "type": "build", "name": "linux-debug" }
+            ]
+        },
+        {
+            "name": "linux-asan-ubsan",
+            "steps": [
+                { "type": "configure", "name": "linux-asan-ubsan" },
+                { "type": "build", "name": "linux-asan-ubsan" }
+            ]
+        },
+        {
+            "name": "linux-tsan",
+            "steps": [
+                { "type": "configure", "name": "linux-tsan" },
+                { "type": "build", "name": "linux-tsan" }
+            ]
+        },
+        {
+            "name": "sandbox",
+            "steps": [
+                { "type": "configure", "name": "sandbox" },
+                { "type": "build", "name": "sandbox" }
+            ]
+        },
+        {
+            "name": "sandbox-asan-ubsan",
+            "steps": [
+                { "type": "configure", "name": "sandbox-asan-ubsan" },
+                { "type": "build", "name": "sandbox-asan-ubsan" }
+            ]
+        },
+        {
+            "name": "sandbox-tsan",
+            "steps": [
+                { "type": "configure", "name": "sandbox-tsan" },
+                { "type": "build", "name": "sandbox-tsan" }
+            ]
+        }
+    ]
+}

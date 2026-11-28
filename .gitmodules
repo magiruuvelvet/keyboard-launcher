@@ -1,0 +1,12 @@
+[submodule "libs/fmt"]
+	path = libs/fmt
+	url = https://github.com/fmtlib/fmt
+	shallow = true
+[submodule "libs/Catch2"]
+	path = libs/Catch2
+	url = https://github.com/catchorg/Catch2.git
+	shallow = true
+[submodule "libs/rapidyaml"]
+	path = libs/rapidyaml
+	url = https://github.com/biojppm/rapidyaml
+	shallow = true

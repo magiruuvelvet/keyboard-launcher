@@ -1,0 +1,55 @@
+cmake_minimum_required(VERSION 3.31)
+
+# prevent in-tree configuration
+file(REAL_PATH "${CMAKE_SOURCE_DIR}" _kbd_launcher_source_dir)
+file(REAL_PATH "${CMAKE_BINARY_DIR}" _kbd_launcher_binary_dir)
+if(_kbd_launcher_source_dir STREQUAL _kbd_launcher_binary_dir)
+    message(FATAL_ERROR "kbd-launcher: configuring in the repository root is not allowed. "
+        "Remove the CMakeCache.txt and CMakeFiles/ this attempt left behind, then configure "
+        "into a build directory, e.g. 'cmake -B build/<name>' or 'cmake --preset <name>'")
+endif()
+unset(_kbd_launcher_source_dir)
+unset(_kbd_launcher_binary_dir)
+
+project(kbd_launcher LANGUAGES C CXX)
+
+option(KBD_LAUNCHER_BUILD_TESTS "Build the Catch2 test suite" ON)
+option(KBD_LAUNCHER_LTO "Link-time optimization for first-party targets and bundled dependencies" OFF)
+option(KBD_LAUNCHER_DEPS_DEBUG "Build bundled dependencies as Debug instead of Release or RelWithDebInfo" OFF)
+set(KBD_LAUNCHER_SANITIZERS "" CACHE STRING "Sanitizer list: empty, 'address;undefined' or 'thread'")
+set(KBD_LAUNCHER_DEPS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/deps" CACHE PATH "Root of the toolchain-specific sub-build install prefixes")
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/platform.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fingerprint.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/compiler_flags.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/sanitizers.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/lto.cmake")
+
+add_subdirectory(libs)
+
+# system packages
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_qt.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_pcre2.cmake")
+
+# set after the dependencies, which keep their own output layout
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+
+add_subdirectory(src/core)
+add_subdirectory(src/plugins/builtin)
+add_subdirectory(src/plugins/foo)
+add_subdirectory(src/ui)
+
+if(KBD_LAUNCHER_BUILD_TESTS)
+    add_subdirectory(test)
+endif()
+
+message(STATUS "kbd-launcher: platform ${KBD_LAUNCHER_PLATFORM_ID}, toolchain ${KBD_LAUNCHER_TOOLCHAIN_FINGERPRINT}")
+
+# must stay last, after every platform-bound source list
+kbd_launcher_platform_check()

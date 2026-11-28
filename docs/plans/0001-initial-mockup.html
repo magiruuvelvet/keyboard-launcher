@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>keyboard-launcher mockup</title>
+<style>
+  /* static mockup: no transitions or animations, by spec section 4 */
+  * {
+    box-sizing: border-box;
+    transition: none !important;
+    animation: none !important;
+  }
+
+  :root {
+    --bg_page: #e9ebef;
+    --bg_window: #ffffff;
+    --bg_input: #f6f7f9;
+    --bg_selected: #dce6f8;
+    --bg_menu: #ffffff;
+    --bg_pending: #e3e6eb;
+    --fg: #1f2329;
+    --fg_dim: #6b7280;
+    --fg_header: #4a5a78;
+    --accent: #2f62d0;
+    --border: #d5d9e0;
+    --shadow: rgba(30, 40, 60, 0.18);
+    --window_width: 720px;
+  }
+
+  body {
+    margin: 0;
+    padding: 32px;
+    background: var(--bg_page);
+    color: var(--fg);
+    font: 14px/1.4 "Inter", "Noto Sans", "DejaVu Sans", sans-serif;
+  }
+
+  h1 {
+    margin: 0 0 4px;
+    font-size: 18px;
+  }
+
+  .page_note {
+    margin: 0 0 32px;
+    color: var(--fg_dim);
+  }
+
+  .frame {
+    margin-bottom: 48px;
+  }
+
+  .frame_caption {
+    margin: 0 0 10px;
+    color: var(--fg_dim);
+    font-size: 13px;
+  }
+
+  .frame_caption b {
+    color: var(--fg);
+    font-weight: 600;
+  }
+
+  .window {
+    position: relative;
+    width: var(--window_width);
+    background: var(--bg_window);
+    border: 1px solid var(--border);
+    box-shadow: 0 12px 32px var(--shadow);
+  }
+
+  .input_row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    background: var(--bg_input);
+    border-bottom: 1px solid var(--border);
+    font-size: 18px;
+  }
+
+  .input_text {
+    flex: 1;
+    white-space: pre;
+  }
+
+  .cursor {
+    display: inline-block;
+    width: 2px;
+    height: 1.1em;
+    margin-left: 1px;
+    vertical-align: text-bottom;
+    background: var(--accent);
+  }
+
+  .placeholder {
+    color: var(--fg_dim);
+  }
+
+  .results {
+    padding: 6px 0;
+  }
+
+  .section_header {
+    padding: 8px 14px 4px;
+    color: var(--fg_header);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 6px;
+    padding: 6px 8px;
+  }
+
+  .row.selected,
+  .cell.selected {
+    background: var(--bg_selected);
+  }
+
+  .icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .row_text {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+  }
+
+  .title,
+  .subtitle {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .subtitle {
+    color: var(--fg_dim);
+    font-size: 12px;
+  }
+
+  .hint {
+    flex: none;
+    color: var(--fg_dim);
+    font-size: 12px;
+  }
+
+  .row.selected .hint {
+    color: var(--fg);
+  }
+
+  kbd {
+    display: inline-block;
+    padding: 0 5px;
+    border: 1px solid var(--border);
+    background: var(--bg_input);
+    color: var(--fg);
+    font: 11px/1.6 "JetBrains Mono", "DejaVu Sans Mono", monospace;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    padding: 0 6px 4px;
+  }
+
+  .cell {
+    padding: 6px;
+  }
+
+  .thumb {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    background: #333;
+  }
+
+  .thumb.pending {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg_pending);
+    color: var(--fg_dim);
+    font-size: 22px;
+  }
+
+  .duration {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    padding: 0 4px;
+    background: rgba(0, 0, 0, 0.7);
+    color: #fff;
+    font-size: 11px;
+  }
+
+  .cell .title {
+    margin-top: 5px;
+    font-size: 12px;
+  }
+
+  .cell .subtitle {
+    font-size: 11px;
+  }
+
+  .footer {
+    display: flex;
+    gap: 18px;
+    padding: 7px 14px;
+    border-top: 1px solid var(--border);
+    color: var(--fg_dim);
+    font-size: 12px;
+  }
+
+  /* the menu is anchored to its item; the host flips sides when space runs out */
+  .row.has_menu,
+  .cell.has_menu {
+    position: relative;
+  }
+
+  .action_menu {
+    position: absolute;
+    z-index: 1;
+    width: 260px;
+    padding: 4px 0;
+    background: var(--bg_menu);
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 24px var(--shadow);
+  }
+
+  .action_menu.below {
+    top: 100%;
+    left: 52px;
+  }
+
+  .action_menu.right {
+    top: 0;
+    left: calc(100% + 2px);
+  }
+
+  .action_menu.left {
+    top: 0;
+    right: calc(100% + 2px);
+  }
+
+  .menu_open > .row:not(.has_menu),
+  .menu_open > .section_header,
+  .menu_open .grid > .cell:not(.has_menu) {
+    opacity: 0.45;
+  }
+
+  .action_menu .row {
+    margin: 0 4px;
+    padding: 5px 8px;
+  }
+
+  .action_menu .title {
+    margin-top: 0;
+    font-size: 14px;
+  }
+
+  .t1 { background: linear-gradient(135deg, #0b1a3a, #c08a2b); }
+  .t2 { background: linear-gradient(135deg, #2a0e0e, #6a7f9a); }
+  .t3 { background: linear-gradient(135deg, #11261c, #b7c46a); }
+  .t4 { background: linear-gradient(135deg, #3d1f4a, #e0a7c9); }
+  .i_steam { background: #1b2838; }
+  .i_lutris { background: #e27a1d; }
+  .i_retro { background: #5b3cc4; }
+  .i_folder { background: #4f6f99; }
+  .i_quit { background: #a33f3f; }
+</style>
+</head>
+<body>
+
+<h1>keyboard-launcher mockup</h1>
+<p class="page_note">Static states for spec 0001. Window width 720 px. Sections follow configured instance order. Font families are placeholders; the host uses the system's default font for all text.</p>
+
+<!-- frame 1 -->
+<div class="frame">
+  <p class="frame_caption"><b>Mixed sections.</b> Query "interstellar" selects the "videos" (grid) and "files" (list) instances. The fourth thumbnail is still pending.</p>
+  <div class="window">
+    <div class="input_row">
+      <span class="input_text">interstellar<span class="cursor"></span></span>
+    </div>
+    <div class="results">
+      <div class="section_header">Videos</div>
+      <div class="grid">
+        <div class="cell selected">
+          <div class="thumb t1"><span class="duration">2:49:03</span></div>
+          <div class="title">Interstellar (2014).mkv</div>
+          <div class="subtitle">/mnt/media/films</div>
+        </div>
+        <div class="cell">
+          <div class="thumb t2"><span class="duration">2:20</span></div>
+          <div class="title">interstellar_trailer.mp4</div>
+          <div class="subtitle">~/Videos/trailers</div>
+        </div>
+        <div class="cell">
+          <div class="thumb t3"><span class="duration">51:12</span></div>
+          <div class="title">The Science of Interstellar.mkv</div>
+          <div class="subtitle">~/Videos/docs</div>
+        </div>
+        <div class="cell">
+          <div class="thumb pending">&#9654;</div>
+          <div class="title">interstellar_extras_disc.mkv</div>
+          <div class="subtitle">/mnt/media/films/extras</div>
+        </div>
+      </div>
+      <div class="section_header">Files</div>
+      <div class="row">
+        <div class="icon i_folder">D</div>
+        <div class="row_text">
+          <span class="title">Interstellar (2014)</span>
+          <span class="subtitle">/mnt/media/films/Interstellar (2014)</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="icon i_folder">S</div>
+        <div class="row_text">
+          <span class="title">Interstellar (2014).en.srt</span>
+          <span class="subtitle">/mnt/media/films</span>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span><kbd>Enter</kbd> run</span>
+      <span><kbd>Tab</kbd> complete</span>
+      <span><kbd>Alt</kbd> actions</span>
+      <span><kbd>Esc</kbd> hide</span>
+    </div>
+  </div>
+</div>
+
+<!-- frame 2 -->
+<div class="frame">
+  <p class="frame_caption"><b>Action menu, grid.</b> Same state after an Alt tap. In grid view the menu opens on the right side of the selected cell. It lists all actions of the item, and the first one is the default.</p>
+  <div class="window">
+    <div class="input_row">
+      <span class="input_text">interstellar<span class="cursor"></span></span>
+    </div>
+    <div class="results menu_open">
+      <div class="section_header">Videos</div>
+      <div class="grid">
+        <div class="cell selected has_menu">
+          <div class="thumb t1"><span class="duration">2:49:03</span></div>
+          <div class="title">Interstellar (2014).mkv</div>
+          <div class="subtitle">/mnt/media/films</div>
+          <div class="action_menu right">
+            <div class="row selected">
+              <div class="row_text"><span class="title">Play in mpv</span></div>
+              <span class="hint">spawn</span>
+            </div>
+            <div class="row">
+              <div class="row_text"><span class="title">Open containing folder</span></div>
+              <span class="hint">open</span>
+            </div>
+            <div class="row">
+              <div class="row_text"><span class="title">Copy path</span></div>
+              <span class="hint">copy</span>
+            </div>
+          </div>
+        </div>
+        <div class="cell">
+          <div class="thumb t2"><span class="duration">2:20</span></div>
+          <div class="title">interstellar_trailer.mp4</div>
+          <div class="subtitle">~/Videos/trailers</div>
+        </div>
+        <div class="cell">
+          <div class="thumb t3"><span class="duration">51:12</span></div>
+          <div class="title">The Science of Interstellar.mkv</div>
+          <div class="subtitle">~/Videos/docs</div>
+        </div>
+        <div class="cell">
+          <div class="thumb t4"><span class="duration">1:12:40</span></div>
+          <div class="title">interstellar_extras_disc.mkv</div>
+          <div class="subtitle">/mnt/media/films/extras</div>
+        </div>
+      </div>
+      <div class="section_header">Files</div>
+      <div class="row">
+        <div class="icon i_folder">D</div>
+        <div class="row_text">
+          <span class="title">Interstellar (2014)</span>
+          <span class="subtitle">/mnt/media/films/Interstellar (2014)</span>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span><kbd>Enter</kbd> run action</span>
+      <span><kbd>Alt</kbd> / <kbd>Esc</kbd> close menu</span>
+    </div>
+  </div>
+</div>
+
+<!-- frame 3 -->
+<div class="frame">
+  <p class="frame_caption"><b>Action menu, grid fallback.</b> The selected cell is in the last column, and there is no room on its right side. The menu opens on the left side instead.</p>
+  <div class="window">
+    <div class="input_row">
+      <span class="input_text">interstellar<span class="cursor"></span></span>
+    </div>
+    <div class="results menu_open">
+      <div class="section_header">Videos</div>
+      <div class="grid">
+        <div class="cell">
+          <div class="thumb t1"><span class="duration">2:49:03</span></div>
+          <div class="title">Interstellar (2014).mkv</div>
+          <div class="subtitle">/mnt/media/films</div>
+        </div>
+        <div class="cell">
+          <div class="thumb t2"><span class="duration">2:20</span></div>
+          <div class="title">interstellar_trailer.mp4</div>
+          <div class="subtitle">~/Videos/trailers</div>
+        </div>
+        <div class="cell">
+          <div class="thumb t3"><span class="duration">51:12</span></div>
+          <div class="title">The Science of Interstellar.mkv</div>
+          <div class="subtitle">~/Videos/docs</div>
+        </div>
+        <div class="cell selected has_menu">
+          <div class="thumb t4"><span class="duration">1:12:40</span></div>
+          <div class="title">interstellar_extras_disc.mkv</div>
+          <div class="subtitle">/mnt/media/films/extras</div>
+          <div class="action_menu left">
+            <div class="row selected">
+              <div class="row_text"><span class="title">Play in mpv</span></div>
+              <span class="hint">spawn</span>
+            </div>
+            <div class="row">
+              <div class="row_text"><span class="title">Open containing folder</span></div>
+              <span class="hint">open</span>
+            </div>
+            <div class="row">
+              <div class="row_text"><span class="title">Copy path</span></div>
+              <span class="hint">copy</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="section_header">Files</div>
+      <div class="row">
+        <div class="icon i_folder">D</div>
+        <div class="row_text">
+          <span class="title">Interstellar (2014)</span>
+          <span class="subtitle">/mnt/media/films/Interstellar (2014)</span>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span><kbd>Enter</kbd> run action</span>
+      <span><kbd>Alt</kbd> / <kbd>Esc</kbd> close menu</span>
+    </div>
+  </div>
+</div>
+
+<!-- frame 4 -->
+<div class="frame">
+  <p class="frame_caption"><b>Action menu, list.</b> In list view the menu opens right below the selected row and covers the rows beneath it.</p>
+  <div class="window">
+    <div class="input_row">
+      <span class="input_text">.ste<span class="cursor"></span></span>
+    </div>
+    <div class="results menu_open">
+      <div class="section_header">Games</div>
+      <div class="row selected has_menu">
+        <div class="icon i_steam">St</div>
+        <div class="row_text">
+          <span class="title">Steam</span>
+          <span class="subtitle">steam -silent</span>
+        </div>
+        <div class="action_menu below">
+          <div class="row selected">
+            <div class="row_text"><span class="title">Launch</span></div>
+            <span class="hint">spawn</span>
+          </div>
+          <div class="row">
+            <div class="row_text"><span class="title">Launch (Big Picture)</span></div>
+            <span class="hint">spawn</span>
+          </div>
+          <div class="row">
+            <div class="row_text"><span class="title">Copy Exec line</span></div>
+            <span class="hint">copy</span>
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="icon i_steam">SB</div>
+        <div class="row_text">
+          <span class="title">Steam (Big Picture)</span>
+          <span class="subtitle">steam -gamepadui</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="icon i_retro">Ra</div>
+        <div class="row_text">
+          <span class="title">RetroArch (Stella core)</span>
+          <span class="subtitle">retroarch -L stella_libretro.so</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="icon i_lutris">Lu</div>
+        <div class="row_text">
+          <span class="title">Lutris (Steam runtime)</span>
+          <span class="subtitle">lutris --steam-runtime</span>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span><kbd>Enter</kbd> run action</span>
+      <span><kbd>Alt</kbd> / <kbd>Esc</kbd> close menu</span>
+    </div>
+  </div>
+</div>
+
+<!-- frame 5 -->
+<div class="frame">
+  <p class="frame_caption"><b>Dot command.</b> Query ".ste" matches regex <code>\.(\S*)</code> of the "games" instance only. The selected row shows its Tab completion.</p>
+  <div class="window">
+    <div class="input_row">
+      <span class="input_text">.ste<span class="cursor"></span></span>
+    </div>
+    <div class="results">
+      <div class="section_header">Games</div>
+      <div class="row selected">
+        <div class="icon i_steam">St</div>
+        <div class="row_text">
+          <span class="title">Steam</span>
+          <span class="subtitle">steam -silent</span>
+        </div>
+        <span class="hint"><kbd>Tab</kbd> .steam</span>
+      </div>
+      <div class="row">
+        <div class="icon i_steam">SB</div>
+        <div class="row_text">
+          <span class="title">Steam (Big Picture)</span>
+          <span class="subtitle">steam -gamepadui</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="icon i_retro">Ra</div>
+        <div class="row_text">
+          <span class="title">RetroArch (Stella core)</span>
+          <span class="subtitle">retroarch -L stella_libretro.so</span>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span><kbd>Enter</kbd> run</span>
+      <span><kbd>Tab</kbd> complete</span>
+      <span><kbd>Alt</kbd> actions</span>
+      <span><kbd>Esc</kbd> hide</span>
+    </div>
+  </div>
+</div>
+
+<!-- frame 6 -->
+<div class="frame">
+  <p class="frame_caption"><b>Bare dot.</b> Query "." lists every entry in the configured directory, in plugin order.</p>
+  <div class="window">
+    <div class="input_row">
+      <span class="input_text">.<span class="cursor"></span></span>
+    </div>
+    <div class="results">
+      <div class="section_header">Games</div>
+      <div class="row selected">
+        <div class="icon i_lutris">Lu</div>
+        <div class="row_text">
+          <span class="title">Lutris</span>
+          <span class="subtitle">lutris</span>
+        </div>
+        <span class="hint"><kbd>Tab</kbd> .lutris</span>
+      </div>
+      <div class="row">
+        <div class="icon i_retro">Ra</div>
+        <div class="row_text">
+          <span class="title">RetroArch</span>
+          <span class="subtitle">retroarch</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="icon i_steam">St</div>
+        <div class="row_text">
+          <span class="title">Steam</span>
+          <span class="subtitle">steam -silent</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="icon i_steam">SB</div>
+        <div class="row_text">
+          <span class="title">Steam (Big Picture)</span>
+          <span class="subtitle">steam -gamepadui</span>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span><kbd>Enter</kbd> run</span>
+      <span><kbd>Tab</kbd> complete</span>
+      <span><kbd>Alt</kbd> actions</span>
+      <span><kbd>Esc</kbd> hide</span>
+    </div>
+  </div>
+</div>
+
+<!-- frame 7 -->
+<div class="frame">
+  <p class="frame_caption"><b>Built-in source.</b> Query "quit" selects the "builtin.quit" instance.</p>
+  <div class="window">
+    <div class="input_row">
+      <span class="input_text">quit<span class="cursor"></span></span>
+    </div>
+    <div class="results">
+      <div class="section_header">keyboard-launcher</div>
+      <div class="row selected">
+        <div class="icon i_quit">Q</div>
+        <div class="row_text">
+          <span class="title">Quit keyboard-launcher</span>
+          <span class="subtitle">Terminate the resident process</span>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span><kbd>Enter</kbd> run</span>
+      <span><kbd>Esc</kbd> hide</span>
+    </div>
+  </div>
+</div>
+
+<!-- frame 8 -->
+<div class="frame">
+  <p class="frame_caption"><b>Empty query.</b> No instance is selected and no results are shown. This is the state right after show.</p>
+  <div class="window">
+    <div class="input_row">
+      <span class="input_text"><span class="cursor"></span><span class="placeholder">Type to search</span></span>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
