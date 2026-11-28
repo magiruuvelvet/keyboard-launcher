@@ -4,9 +4,12 @@ kbd_launcher_platform_sources(core_platform_sources core
 )
 
 add_library(kbd_launcher_core STATIC
+    config.cpp
+    config_yaml.cpp
     env.cpp
     log.cpp
     paths.cpp
+    utf8.cpp
     ${core_platform_sources}
 )
 # src/ is the include root: "core/…", "ui/…"
@@ -17,4 +20,5 @@ target_link_libraries(kbd_launcher_core
     PRIVATE
         kbd_launcher_first_party
         kbd_launcher_pcre2
+        ryml
 )

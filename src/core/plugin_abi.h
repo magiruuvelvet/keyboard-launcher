@@ -38,6 +38,7 @@ enum {
     KBL_MAX_STR_LEN = 65536,
     KBL_MAX_ACTIONS = 32,
     KBL_MAX_ARGS = 4096,
+    KBL_MAX_DIAGNOSTICS = 4, /* per instance and generation */
 };
 
 /* kinds start at 1, which makes a zero-initialized action invalid */
@@ -119,6 +120,9 @@ typedef struct kbl_host {
     /* discarded once query has returned for the generation */
     void (*push_items)(kbl_instance *instance, uint64_t generation, const kbl_item *items, uint32_t count);
     void (*set_image)(kbl_instance *instance, uint64_t generation, kbl_str key, kbl_str image);
+    /* a non-selectable row at the top of the generation's section. an empty or invalid UTF-8
+     * message, or one beyond KBL_MAX_DIAGNOSTICS, is discarded */
+    void (*diagnostic)(kbl_instance *instance, uint64_t generation, kbl_str message);
 } kbl_host;
 
 /* all calls run serially on the instance's worker thread. host and instance stay valid until

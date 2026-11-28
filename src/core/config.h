@@ -1,0 +1,78 @@
+#pragma once
+
+#include "core/types.h"
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+enum class trigger_match {
+    any,
+    prefix,
+    regex
+};
+
+enum class private_dir_kind {
+    temporary,
+    persistent
+};
+
+// lines are 1-based; 0 means none applies
+struct config_trigger final {
+    trigger_match match = trigger_match::any;
+    std::string pattern;
+    u32 line = 0;
+};
+
+// a scalar setting has exactly one value
+struct config_setting final {
+    std::string key;
+    std::vector<std::string> values;
+};
+
+struct config_instance final {
+    std::string name;
+    std::string title;
+    std::string plugin;
+    u32 max_items = 0; // 0 takes limits.items_per_section
+    private_dir_kind private_dir = private_dir_kind::temporary;
+    std::vector<config_trigger> triggers;
+    std::vector<config_setting> settings;
+    u32 line = 0;
+};
+
+struct config final {
+    u32 window_width = 720;
+    u32 window_max_height = 560;
+    f64 window_top = 1.0 / 3.0;
+    u32 items_per_section = 100;
+    u32 sensitive_clear_seconds = 45;
+    std::vector<std::string> plugin_paths; // absolute, "~" expanded
+    std::vector<config_instance> instances;
+};
+
+struct config_diagnostic final {
+    u32 line = 0;
+    std::string message;
+};
+
+constexpr std::string_view CONFIG_BUILTIN_PREFIX = "builtin.";
+
+// "<path>:<line>: <message>", or "<path>: <message>" without a line
+std::string config_format_diagnostic(std::string_view path, const config_diagnostic &diagnostic);
+
+// converts YAML source into out, which starts from the defaults. checks structure, types, keys,
+// value formats and ranges; a syntax error stops at the first diagnostic. home expands "~" in
+// plugin_paths. true when no diagnostic was appended
+bool config_parse(
+    std::string_view source, std::string_view home, config *out, std::vector<config_diagnostic> *diagnostics);
+
+// rules across fields and instances that the YAML structure does not show. true when no
+// diagnostic was appended
+bool config_validate(const config &cfg, std::vector<config_diagnostic> *diagnostics);
+
+// reads, parses and validates path. a missing or unreadable file is a diagnostic. out is only
+// written on success; diagnostics receive formatted lines ordered by line number
+bool config_load(const std::string &path, std::string_view home, config *out, std::vector<std::string> *diagnostics);
+
+u32 config_item_cap(const config &cfg, const config_instance &instance);

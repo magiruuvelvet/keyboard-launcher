@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 5, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 6, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 - Threading uses `std::thread` and `std::atomic`; `std::jthread` and stop tokens are not used.
 
@@ -15,8 +15,7 @@ Revision 5, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 
 | Path | Contents |
 |---|---|
-| `src/core/config.{h,cpp}` | Config struct, defaults, validation. |
-| `src/core/config_yaml.cpp` | rapidyaml guarded parse and tree-to-config conversion. |
+| `src/core/diagnostics.{h,cpp}` | Host diagnostic list. |
 | `src/core/trigger.{h,cpp}` | Trigger compilation and matching. |
 | `src/core/results.{h,cpp}` | Per-instance sections, item validation, cap. |
 | `src/core/selection.{h,cpp}` | Selection modes and keyboard navigation. |
@@ -44,12 +43,6 @@ Revision 5, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 ## X11
 
 - With `KBD_LAUNCHER_X11` on, `main()` forces the xcb platform (see child processes) and activation uses `x11_activate_xcb.cpp`. With it off, Qt picks its default platform and activation is just `requestActivate`. The xcb code has no XWayland-specific path and behaves the same on a real X server.
-
-## Config parsing
-
-- The rapidyaml error callback must not return. A dedicated parse function calls `std::setjmp` and passes the jump context to the parser through the callback `user_data`; the callback stores the message and location and calls `std::longjmp`. Only trivially destructible locals may exist between the `setjmp` and the parse call.
-- Parser and tree memory goes through allocator callbacks backed by a per-parse arena. A `longjmp` out of the parser therefore leaks nothing, because the arena is released as a whole.
-- Converting the tree into the config struct happens outside the guarded region. It uses only the checking accessors (`find_child`, `is_map`, `is_seq`, `has_val`), so rapidyaml's error callback never fires while host objects with destructors are alive. Unknown keys, wrong types and nested mappings are reported from there with line numbers, which come from parser locations.
 
 ## Event integration
 
@@ -79,7 +72,7 @@ Revision 5, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 - Each instance owns one `std::thread` plus a task deque guarded by a `std::mutex` and a `std::condition_variable`.
 - Enqueuing a `query` replaces a queued `query` in place and drops queued `visible` tasks of older generations. Enqueuing a `visible` replaces a queued `visible`. A `visible` never runs while a `query` is queued ahead of it.
 - Each instance has an `std::atomic<u64>` holding its current generation, with 0 meaning none. "Is canceled" compares against it without taking a lock. `wait` blocks on a per-instance condition variable with a deadline. The variable is notified whenever the current generation changes, including when `destroy` cancels it.
-- Pushes, image updates and layout changes go into a per-instance staging buffer under its own mutex. The cap, item validation and duplicate-key detection run at staging time, which bounds memory before the main thread drains. Updates whose generation no longer matches are dropped at drain time.
+- Pushes, image updates, layout changes and plugin diagnostics go into a per-instance staging buffer under its own mutex. The cap, the diagnostic limit, item validation and duplicate-key detection run at staging time, which bounds memory before the main thread drains. Updates whose generation no longer matches are dropped at drain time.
 - `destroy` is the last task. The main thread joins the worker afterwards.
 
 ## Routing and results
@@ -105,9 +98,9 @@ Revision 5, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 - A C++ event filter on the window handles every key event. Only text editing reaches the `TextInput`.
 - An Alt tap is an `Alt` press followed by its release with no other key press, mouse press or focus change in between. Auto-repeat events are ignored, and `AltGr` never counts.
 - C++ behavior types declared in QML (for example `QueryBinder { target: input }`) connect to item signals through the meta-object system, replacing signal handlers.
-- Results are a flat C++ list model whose rows are section headers, list items or grid rows. A single `ListView` picks the delegate per row kind with `DelegateChooser` from `QtQml.Models`.
+- Results are a flat C++ list model whose rows are section headers, diagnostics, list items or grid rows. A single `ListView` picks the delegate per row kind with `DelegateChooser` from `QtQml.Models`.
 - No QML file or C++ code sets a font family. Qt's default application font, which comes from fontconfig, is used everywhere, and the theme only varies size, weight, letter spacing and capitalization relative to it.
-- Metrics and colors come from a C++ theme singleton. Row heights are fixed per row kind, so C++ derives scroll positions, visibility hint sets and the action menu anchor from `contentY` alone.
+- Metrics and colors come from a C++ theme singleton. Row heights are fixed per row kind, except diagnostic rows, whose height C++ computes with `QTextLayout`. C++ derives scroll positions, visibility hint sets and the action menu anchor from `contentY` and those heights.
 - The action menu shadow uses `MultiEffect`.
 - Images are loaded by an asynchronous image provider that resolves absolute paths and icon theme names.
 - The window is a frameless `Qt::Tool` window that stays on top. On show, C++ centers it horizontally on the `QGuiApplication::screenAt(QCursor::pos())` screen, with its top edge at `window.top` times the height of that screen's `availableGeometry()`, then calls `show`, `raise` and `requestActivate`. With `KBD_LAUNCHER_X11` on, it also sends `_NET_ACTIVE_WINDOW` to the root window with source indication 2, through `QNativeInterface::QX11Application`.

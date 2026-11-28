@@ -29,6 +29,7 @@ struct recorder final {
     u64 generation = 0;
     u32 layout = 0;
     std::vector<recorded_item> items;
+    std::vector<std::string> diagnostics;
     recorded_action follow_up;
 };
 
@@ -70,6 +71,11 @@ kbl_host make_host() {
             }
             rec.items.push_back(out);
         }
+    };
+    host.diagnostic = +[](kbl_instance *instance, u64 generation, kbl_str message) {
+        rec.instance = instance;
+        rec.generation = generation;
+        rec.diagnostics.emplace_back(str_view(message));
     };
     host.follow_up = +[](kbl_instance *instance, const kbl_action *action) {
         rec.instance = instance;
@@ -127,6 +133,7 @@ TEST_CASE("plugin abi: calls cross between C and C++", "[plugin_abi]") {
     CHECK(item.actions[0].flags == 0);
     CHECK(item.actions[0].args == std::vector<std::string>{"mpv", "clip.mkv"});
     CHECK(item.actions[0].cwd == "/tmp");
+    CHECK(rec.diagnostics == std::vector<std::string>{"backend down"});
 
     CHECK(plugin->invoke(state, str_from("secret"), str_from("item")) == KBL_INVOKE_KEEP_SHOWN);
     CHECK(rec.follow_up.label == "item");

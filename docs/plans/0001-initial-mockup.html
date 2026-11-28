@@ -24,6 +24,9 @@
     --accent: #2f62d0;
     --border: #d5d9e0;
     --shadow: rgba(30, 40, 60, 0.18);
+    --bg_problem: #fbeeee;
+    --fg_problem: #8a2a2a;
+    --problem_bar: #c44545;
     --window_width: 720px;
   }
 
@@ -271,6 +274,22 @@
   .action_menu .title {
     margin-top: 0;
     font-size: 14px;
+  }
+
+  /* diagnostics wrap and are never elided or selected */
+  .section_header.problems {
+    color: var(--fg_problem);
+  }
+
+  .diagnostic {
+    margin: 0 6px 2px;
+    padding: 5px 8px 5px 10px;
+    border-left: 3px solid var(--problem_bar);
+    background: var(--bg_problem);
+    color: var(--fg_problem);
+    font-size: 13px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .t1 { background: linear-gradient(135deg, #0b1a3a, #c08a2b); }
@@ -645,6 +664,35 @@
   <div class="window">
     <div class="input_row">
       <span class="input_text"><span class="cursor"></span><span class="placeholder">Type to search</span></span>
+    </div>
+  </div>
+</div>
+
+<!-- frame 9 -->
+<div class="frame">
+  <p class="frame_caption"><b>Diagnostics.</b> The last reload had an invalid configuration; the previous instances keep running. Host diagnostics sit in a pinned section above all instance sections, for every query. The "files" instance reported a plugin diagnostic for this generation, shown before its items. Diagnostic text wraps in full, and the selection skips diagnostic rows.</p>
+  <div class="window">
+    <div class="input_row">
+      <span class="input_text">interstellar<span class="cursor"></span></span>
+    </div>
+    <div class="results">
+      <div class="section_header problems">2 problems</div>
+      <div class="diagnostic">/home/u/.config/keyboard-launcher/config.yaml:12: unknown key 'tilte' in instances[1]</div>
+      <div class="diagnostic">/home/u/.config/keyboard-launcher/config.yaml:31: instances[3].triggers[0]: regex error at offset 4: missing closing parenthesis</div>
+      <div class="section_header">Files</div>
+      <div class="diagnostic">/mnt/media is not mounted; results only cover ~/Videos</div>
+      <div class="row selected">
+        <div class="icon i_folder">D</div>
+        <div class="row_text">
+          <span class="title">interstellar_trailer.mp4</span>
+          <span class="subtitle">~/Videos/trailers</span>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span><kbd>Enter</kbd> run</span>
+      <span><kbd>Alt</kbd> actions</span>
+      <span><kbd>Esc</kbd> hide</span>
     </div>
   </div>
 </div>

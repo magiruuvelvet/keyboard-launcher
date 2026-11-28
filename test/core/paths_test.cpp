@@ -1,10 +1,9 @@
 #include "core/paths.h"
 #include "core/types.h"
+#include "test_scratch.h"
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <cstdio>
-#include <cstdlib>
 #include <string>
 
 #include <sys/stat.h>
@@ -31,30 +30,8 @@ u32 mode_of(const std::string &path) {
 }
 
 void touch(const std::string &path) {
-    std::FILE *file = std::fopen(path.c_str(), "w");
-    REQUIRE(file != nullptr);
-    std::fclose(file);
+    test_write_file(path, "");
 }
-
-// a fresh directory under TMPDIR, removed with its contents on scope exit
-struct scratch_dir final {
-    std::string path;
-
-    explicit scratch_dir() {
-        const char *tmp = std::getenv("TMPDIR");
-        std::string pattern = paths_join(tmp != nullptr && tmp[0] == '/' ? tmp : "/tmp", "kbl-test-XXXXXX");
-        REQUIRE(::mkdtemp(pattern.data()) != nullptr);
-        this->path = pattern;
-    }
-
-    ~scratch_dir() {
-        std::string error;
-        paths_remove_tree(this->path, &error);
-    }
-
-    scratch_dir(const scratch_dir &) = delete;
-    scratch_dir &operator=(const scratch_dir &) = delete;
-};
 
 } // namespace
 
@@ -127,7 +104,7 @@ TEST_CASE("paths: home expansion", "[paths]") {
 }
 
 TEST_CASE("paths: private root checks", "[paths]") {
-    const scratch_dir scratch;
+    const test_scratch_dir scratch;
     std::string error;
 
     const std::string root = paths_join(scratch.path, "root");
@@ -150,7 +127,7 @@ TEST_CASE("paths: private root checks", "[paths]") {
 }
 
 TEST_CASE("paths: nested creation and removal", "[paths]") {
-    const scratch_dir scratch;
+    const test_scratch_dir scratch;
     std::string error;
 
     const std::string nested = paths_join(scratch.path, "a/b/c");

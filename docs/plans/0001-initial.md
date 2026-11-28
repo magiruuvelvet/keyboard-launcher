@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 8, 2026-11-28. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 9, 2026-11-28. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 ## 1. Scope
 
@@ -36,7 +36,7 @@ The host does nothing domain-specific by itself. Every result shown is produced 
 | `keyboard-launcher reload` | client | Reload configuration and all instances (section 8.3). |
 | `keyboard-launcher quit` | client | Terminate host cleanly. |
 
-Client exit codes are `0` for success, `1` when no host is running, `2` for usage errors and `3` when the host reported an error; the message goes to stderr.
+Client exit codes are `0` for success, `1` when no host is running, `2` for usage errors and `3` when the host reported an error; the diagnostics go to stderr, one per line.
 
 ### 3.2 Singleton lock
 
@@ -51,8 +51,8 @@ Client exit codes are `0` for success, `1` when no host is running, `2` for usag
 - The host rejects connections whose peer uid (`SO_PEERCRED`) differs from its own.
 - Each connection carries exactly one request and one response, then closes.
 - A request is one line: a command word from section 3.1, terminated by `\n`. Encoding is UTF-8; maximum length 4096 bytes.
-- A response is one line, either `ok\n` or `error <message>\n`.
-- Unknown commands yield `error unknown command`.
+- A response is either `ok\n`, or `error <count>\n` followed by `<count>` diagnostic lines, each terminated by `\n`. `<count>` is a decimal number of at least 1. Control bytes inside a diagnostic are escaped as `\xNN`, which keeps each diagnostic on one line.
+- Unknown commands yield `error 1` with the diagnostic `unknown command`.
 - The host processes commands in arrival order on its main thread.
 
 ## 4. Display platform
@@ -152,7 +152,7 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 
 ### 7.3 Sections and layout
 
-- Each non-empty section renders a header with the instance title, followed by its items.
+- Each non-empty section renders a header with the instance title, followed by its diagnostics (section 7.6) and its items. A section with diagnostics counts as non-empty.
 - A section has a layout, either `list` or `grid`, chosen by the plugin per query; the default is `list`.
 - `list` renders one row per item with image, title and subtitle.
 - `grid` renders fixed-size cells with a large image and the title beneath; subtitle is optional, as a single line.
@@ -178,17 +178,32 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 - The action menu lists all actions of the selected item in order. Up and Down move within the menu, Enter runs the highlighted action, and Esc or an Alt tap closes it. Any text input closes the menu and edits the query.
 - The action menu is a popup anchored to the selected item and overlays other items without moving them. In a list section, its top edge sits on the item's bottom edge. In a grid section, it sits beside the cell with top edges aligned, on the right side if it fits inside the window, otherwise on the left side.
 - Mouse support is minimal: a click selects an item and runs its default action, and the wheel scrolls.
+- Diagnostic rows (section 7.6) are never selected. Navigation skips them, and a click on one does nothing.
 
 ### 7.5 Selection stability
 
 - Selection is in automatic mode after each generation starts: the first item of the first non-empty section is selected, and the selection follows that position as sections arrive.
 - Any explicit navigation switches to tracking mode: the selection sticks to the (instance, key) identity while sections above it appear or grow. If the tracked item disappears, the selection falls back to automatic mode.
 
+### 7.6 Diagnostics
+
+A diagnostic is one UTF-8 message rendered in its own row style. It has no actions, and its text wraps at the window width and is always shown in full.
+
+- Host diagnostics are configuration errors and instance load failures (section 8.3). Each one is also logged.
+- Host diagnostics render in a pinned section above all instance sections, for every query including the empty one. Its header reads `<count> problem` or `<count> problems`. Without host diagnostics the section is absent.
+- Every load attempt replaces the host diagnostics. A valid configuration leaves the load failures of its instances; an invalid one leaves only its own configuration errors, while the running instances stay as they are.
+- Plugin diagnostics belong to an (instance, generation) pair and are reported through a host service (section 10.3). They render at the top of the instance's section in report order, before its items, and disappear with the generation. They do not count against the item cap.
+
 ## 8. Configuration
 
 ### 8.1 Location and format
 
 The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, falling back to `~/.config/...`. The format is YAML. Unknown keys are errors.
+
+- A missing file is a configuration error.
+- Duplicate keys within one mapping are errors. Anchors, aliases and merge keys are resolved before validation.
+- Every string value must be valid UTF-8 without NUL bytes.
+- A null value counts as absent for lists, mappings and settings, and is an error for every other type. A quoted `""` is an empty string, not null.
 
 ### 8.2 Schema
 
@@ -208,6 +223,13 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | `instances[].private_dir` | `temporary` or `persistent` | `temporary` | Kind of the instance's private directory (section 6.2). |
 | `instances[].triggers` | list | required | Each entry has `match` (`any`, `prefix`, `regex`) and `pattern` (required unless `any`). |
 | `instances[].settings` | mapping | empty | Opaque to the host. Values are strings or lists of strings; nested mappings are errors. |
+
+- Every `int` is a decimal integer from 1 to 2147483647. A `number` is written as decimal digits with an optional fraction, such as `0.25`, without sign or exponent.
+- A `plugin_paths` entry must be absolute after `~` expansion.
+- `instances` and each instance's `triggers` must be lists of mappings. `triggers` needs at least one entry.
+- `name`, `title` and `plugin` are non-empty. Names are unique across instances.
+- A plugin base name contains no `/`. `builtin.` must be followed by a non-empty id.
+- `pattern` is a non-empty string for `prefix` and `regex`, and an error for `any`. An invalid regex is an error that reports the PCRE2 error offset.
 
 Example:
 
@@ -260,10 +282,12 @@ instances:
 
 ### 8.3 Load and reload
 
-- On startup, an invalid configuration is fatal: the host exits non-zero with a diagnostic.
-- On `reload`, the new configuration is fully parsed and validated before anything changes. If it is invalid, the running state stays untouched and the client receives `error <diagnostic>`.
+- A configuration diagnostic has the form `<config file path>:<line>: <message>`, with 1-based lines, or `<config file path>: <message>` when no line applies.
+- Validation reports every error it finds. A YAML syntax error ends parsing and is the only diagnostic of that attempt.
+- On startup, an invalid configuration does not stop the host. It runs with no instances and shows the configuration errors as host diagnostics (section 7.6). IPC commands keep working, `reload` included.
+- On `reload`, the new configuration is fully parsed and validated before anything changes. If it is invalid, the running instances stay untouched, the host diagnostics are replaced by its errors, and the client receives them in an `error` response.
 - A valid reload destroys all instances (section 10.7), unloads all libraries, then loads and creates the new set in configured order.
-- An instance whose library is missing, has a mismatched ABI version or fails creation is disabled and logged. It does not prevent other instances from loading. `reload` reports such failures in its `error` response after completing the load.
+- An instance whose library is missing, has a mismatched ABI version or fails creation is disabled and becomes a host diagnostic. It does not prevent other instances from loading. `reload` reports such failures in its `error` response after completing the load.
 
 ## 9. Built-in sources
 
@@ -272,7 +296,7 @@ Built-in sources are host-internal instances addressed as `builtin.<id>` and pla
 | Id | Item | Default action |
 |---|---|---|
 | `quit` | "Quit keyboard-launcher" | Terminate host, same as IPC `quit`. |
-| `reload` | "Reload keyboard-launcher" | Hide window, then reload, same as IPC `reload` (section 8.3). Diagnostics go to the log. |
+| `reload` | "Reload keyboard-launcher" | Hide window, then reload, same as IPC `reload` (section 8.3). Diagnostics become host diagnostics (section 7.6). |
 | `help` | One per configured instance | `set_query` to the instance's first `prefix` pattern; none without a `prefix` trigger. |
 
 - `help` lists every configured instance in configuration order, including itself and disabled instances. The title is the instance title. The subtitle holds the plugin name, its description and the instance's triggers, with a disabled instance's failure reason in place of the description.
@@ -315,6 +339,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | set layout | any thread | Set the section layout for a generation. |
 | push items | any thread | Append a batch of items to a generation's section. |
 | set image | any thread | Replace the image of an item identified by (generation, key). |
+| diagnostic | any thread | Report a plugin diagnostic for a generation (section 7.6). Empty or invalid UTF-8 messages and calls beyond the limit are discarded. |
 
 - Every generation-scoped service takes the instance token and a generation number.
 - Calls for superseded generations are accepted and discarded; plugins never need to synchronize with the host to avoid stale updates.
@@ -326,7 +351,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 - Each instance owns one dedicated worker thread. All calls into an instance (`create`, `query`, `visible`, `invoke`, `destroy`) run serially on that thread in enqueue order. Plugin state touched only from these calls needs no locking.
 - A new generation that selects an instance marks the instance's previous generation canceled and enqueues a `query` call. A queued, not yet started `query` call is replaced, and queued `visible` calls of older generations are discarded.
 - `query` receives the generation number and match context, pushes items via host services and returns when it is done. Returning ends item pushing for that generation; later `push items` calls for it are discarded.
-- `set image` and `set layout` stay valid after `query` returns, until the generation is superseded. This lets plugin-owned background threads deliver thumbnails late.
+- `set image`, `set layout` and `diagnostic` stay valid after `query` returns, until the generation is superseded. This lets plugin-owned background threads deliver thumbnails late.
 - The host coalesces incoming pushes and image updates into display updates; arrival order within a section is preserved.
 
 ### 10.5 Visibility hints
@@ -360,6 +385,8 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | String length | 65536 bytes |
 | Actions per item | 32 |
 | Arguments per action | 4096 |
+| Diagnostics per (instance, generation) | 4 |
+
 - The host never blocks its UI thread on a plugin call, with one exception: `destroy` during reload and quit.
 
 ## 11. Illustrative plugin behaviors (non-normative)
@@ -389,4 +416,6 @@ The host passes a service table to `create`, plus an opaque instance token valid
 - Size-prefixed, append-only ABI structs were rejected for now in favor of strict versioning, since the plugin set is small and recompiling is cheap.
 - Raw pixel or encoded-byte image transfer was rejected because file paths plus a host-provided directory suffice.
 - Host-scheduled debouncing, where the host holds back `query` calls, was rejected because it needs main-thread timers and rules for what a held-back section shows.
+- Diagnostics as items without actions were rejected because they would be selectable, count against the item cap and get elided like subtitles.
+- A fatal exit on an invalid startup configuration was rejected because the error would only reach stderr, which a compositor-started host rarely shows.
 - A debounce delay declared in the plugin descriptor was rejected because it delays every trigger of an instance, including ones that should answer instantly.

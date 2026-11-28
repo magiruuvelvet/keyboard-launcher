@@ -39,6 +39,7 @@ static void c_query(void *state, uint64_t generation, const kbl_match *match) {
 
     self->host->set_layout(self->instance, generation, KBL_LAYOUT_GRID);
     self->host->push_items(self->instance, generation, &item, 1);
+    self->host->diagnostic(self->instance, generation, c_str("backend down"));
 }
 
 static uint32_t c_invoke(void *state, kbl_str action_id, kbl_str item_key) {

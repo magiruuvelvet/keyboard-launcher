@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 1, 2026-11-28. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 2, 2026-11-28. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Draft, not ready for implementation.** This document collects rough ideas. It will be revised once most of the application exists. Do not implement any plugin from it before that revision.
 
@@ -33,7 +33,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 
 ### 2.3 Unavailable backends
 
-- When a plugin's backend is unreachable (no socket, no daemon, no bus service), the query yields one item without actions whose title states the problem. The cause is logged.
+- When a plugin's backend is unreachable (no socket, no daemon, no bus service), the query reports a plugin diagnostic (0001 section 7.6) that states the problem. The cause is logged.
 - A backend failure never fails `create`. The plugin tries again on the next query.
 
 ## 3. mpv
