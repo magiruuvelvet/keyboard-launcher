@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: Qt, QML, PCRE2 and rapidyaml build wiring. Next: `KBD_LAUNCHER_X11` with xcb. Plan 0001 is at spec revision 6 and impl revision 3; 0002 is a rough revision 1. The suite has 1 test case, the core probe.
+Last landed: `KBD_LAUNCHER_X11` with xcb and a Qt xcb feature check. Next: the plugin ABI header. Plan 0001 is at spec revision 6 and impl revision 3; 0002 is a rough revision 1. The suite has 1 test case, the core probe.
 
 ## References
 
@@ -25,7 +25,7 @@ Last landed: Qt, QML, PCRE2 and rapidyaml build wiring. Next: `KBD_LAUNCHER_X11`
 The order is the intended implementation order and may be resorted.
 
 1. [x] Build: Qt 6.9, QML module, PCRE2, rapidyaml
-2. [ ] Build: `KBD_LAUNCHER_X11`, xcb
+2. [x] Build: `KBD_LAUNCHER_X11`, xcb
 3. [ ] Plugin ABI header
 4. [ ] Paths, log, env snapshot
 5. [ ] Config: guarded parse, conversion, validation
