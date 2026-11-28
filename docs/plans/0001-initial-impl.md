@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 3, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 4, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 - The stack is C++20 with CMake and Qt 6.9 or newer. The GUI is always built.
 - Threading uses `std::thread` and `std::atomic`; `std::jthread` and stop tokens are not used. String formatting uses the bundled `fmt`.
@@ -20,6 +20,7 @@ Revision 3, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 |---|---|
 | `src/core/plugin_abi.h` | C ABI header, the only core header plugins include. |
 | `src/core/str.h` | `kbl_str` and `std::string_view` conversion. |
+| `src/core/types.h` | Fixed-width integer and float aliases (`u32`, `s64`, `f32`, ...). |
 | `src/core/log.{h,cpp}` | Log lines to stderr, tagged by instance. |
 | `src/core/paths.{h,cpp}` | Runtime, config, temporary and persistent directories. |
 | `src/core/env.{h,cpp}` | Platform variable snapshot and child `envp` construction. |
@@ -91,7 +92,13 @@ Revision 3, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 
 - `src/core/plugin_abi.h` is one plain C header that compiles as C and as C++. Plugins include it and do not link against core.
 - C names carry the `kbl_` prefix. Integer types come from `<stdint.h>` and `<stddef.h>`.
+- Enumerated values are anonymous `enum` constants stored in `uint32_t` fields, since C leaves the size of an enum type to the compiler. Action kinds start at 1, which makes a zero-initialized action invalid.
+- `create(host, instance, &state)` returns false to disable the instance. Every other call takes the plugin's `void *state`; the plugin keeps the host table and the `kbl_instance *` token from `create`. The host defines `struct kbl_instance`.
+- `abi_version` stays the first descriptor field in every version.
+- A C translation unit in the tests implements a plugin, which keeps the header compiling as C11 and checks layout agreement.
 - Strings cross as `kbl_str { const char *ptr; size_t len; }`. An empty string means the field is absent.
+- Host-to-plugin strings point into `std::string` storage, which provides the terminator. Absent ones point to a static `""`.
+- The spec limits are `KBL_MAX_*` constants in the ABI header. Staging checks every length and count against them before any allocation, and computes sizes only from checked values.
 - Each library exports `kbl_plugin_entry`, which returns the static descriptor. A config base name `foo` resolves to `foo.so` in `plugin_paths`. Bundled plugins are `MODULE` targets with `PREFIX ""`.
 - `setting(token, key, index, kbl_str *out)` returns a scalar at index 0, or a list element by index. It returns false past the end.
 - `push_items(token, generation, const kbl_item *items, uint32_t count)` takes an item array. Each item points to its own `kbl_action` array, and the first action is the default. `args` holds the argv for `spawn` and exactly one element for every other kind. `cwd` applies to `spawn` only.
@@ -105,7 +112,7 @@ Revision 3, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 
 - Each instance owns one `std::thread` plus a task deque guarded by a `std::mutex` and a `std::condition_variable`.
 - Enqueuing a `query` replaces a queued `query` in place and drops queued `visible` tasks of older generations. Enqueuing a `visible` replaces a queued `visible`. A `visible` never runs while a `query` is queued ahead of it.
-- Each instance has an `std::atomic<u64>` holding its current generation, with 0 meaning none. "Is cancelled" compares against it without taking a lock. `wait` blocks on a per-instance condition variable with a deadline. The variable is notified whenever the current generation changes, including when `destroy` cancels it.
+- Each instance has an `std::atomic<u64>` holding its current generation, with 0 meaning none. "Is canceled" compares against it without taking a lock. `wait` blocks on a per-instance condition variable with a deadline. The variable is notified whenever the current generation changes, including when `destroy` cancels it.
 - Pushes, image updates and layout changes go into a per-instance staging buffer under its own mutex. The cap, item validation and duplicate-key detection run at staging time, which bounds memory before the main thread drains. Updates whose generation no longer matches are dropped at drain time.
 - `destroy` is the last task. The main thread joins the worker afterwards.
 

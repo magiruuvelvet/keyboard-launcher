@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 6, 2026-11-28. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 7, 2026-11-28. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 ## 1. Scope
 
@@ -284,7 +284,8 @@ Built-in sources are host-internal instances addressed as `builtin.<id>` and pla
 ### 10.1 General rules
 
 - The interface is plain C. No C++ types, Qt types, exceptions or RTTI cross the boundary.
-- Strings cross as UTF-8 pointer plus byte length.
+- Strings cross as UTF-8 pointer plus byte length. An empty string means the field is absent.
+- Every string the host passes to a plugin has a non-null pointer and a NUL byte at position length, which the length does not count. Plugins can therefore hand paths, settings and captures directly to C interfaces. Strings a plugin passes to the host are read by length only and need no terminator.
 - Memory is never freed by the side that did not allocate it. Data passed host to plugin is valid for the duration of the call. Data passed plugin to host is copied before the call returns.
 - Versioning is strict: the library exports a single ABI version number and the host loads only libraries whose version equals its own. Any ABI change increments the version.
 
@@ -308,21 +309,21 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | config directory | any thread | Directory containing the configuration file, for resolving relative paths in settings. |
 | follow up | worker, during `invoke` | Hand over the follow-up action (section 10.6). A later call replaces an earlier one. |
 | log | any thread | Emit a diagnostic line tagged with the instance name. |
-| is cancelled | any thread | True once a generation is superseded. |
-| wait | any thread | Block for a given duration. Returns true when the time is up, or false as soon as the generation is cancelled, including immediately if it already is. Lets plugins debounce or retry without polling. |
+| is canceled | any thread | True once a generation is superseded. |
+| wait | any thread | Block for a given duration. Returns true when the time is up, or false as soon as the generation is canceled, including immediately if it already is. Lets plugins debounce or retry without polling. |
 | set layout | any thread | Set the section layout for a generation. |
 | push items | any thread | Append a batch of items to a generation's section. |
 | set image | any thread | Replace the image of an item identified by (generation, key). |
 
 - Every generation-scoped service takes the instance token and a generation number.
 - Calls for superseded generations are accepted and discarded; plugins never need to synchronize with the host to avoid stale updates.
-- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, an unknown action kind, `spawn` without argv, or any other kind without exactly one payload.
+- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, an unknown action kind, `spawn` without argv, any other kind without exactly one payload, invalid UTF-8, or a limit from section 10.8 exceeded.
 - A generation remains current for an instance until the next query routed to that instance or a query that no longer selects it.
 
 ### 10.4 Threading and lifecycle of a query
 
 - Each instance owns one dedicated worker thread. All calls into an instance (`create`, `query`, `visible`, `invoke`, `destroy`) run serially on that thread in enqueue order. Plugin state touched only from these calls needs no locking.
-- A new generation that selects an instance marks the instance's previous generation cancelled and enqueues a `query` call. A queued, not yet started `query` call is replaced, and queued `visible` calls of older generations are discarded.
+- A new generation that selects an instance marks the instance's previous generation canceled and enqueues a `query` call. A queued, not yet started `query` call is replaced, and queued `visible` calls of older generations are discarded.
 - `query` receives the generation number and match context, pushes items via host services and returns when it is done. Returning ends item pushing for that generation; later `push items` calls for it are discarded.
 - `set image` and `set layout` stay valid after `query` returns, until the generation is superseded. This lets plugin-owned background threads deliver thumbnails late.
 - The host coalesces incoming pushes and image updates into display updates; arrival order within a section is preserved.
@@ -336,19 +337,28 @@ The host passes a service table to `create`, plus an opaque instance token valid
 
 ### 10.6 Invoke
 
-- Activating an `invoke` action marks the instance's current generation cancelled and enqueues `invoke(action id, item key)` on the instance's worker.
+- Activating an `invoke` action marks the instance's current generation canceled and enqueues `invoke(action id, item key)` on the instance's worker.
 - `invoke` returns a disposition: hide the window or keep it shown. When kept shown, the host re-runs the current query as a new generation.
 - During `invoke`, the plugin may hand the host one follow-up action of any kind except `invoke` through a host service. The host copies the action at that point (section 10.1). Once `invoke` returns, the host runs the follow-up as if the user had activated it, ignores the disposition, and the window behaves as the action's kind requires. This allows lazy payloads, such as a secret fetched only on activation.
 - Plugins never start processes or touch the clipboard on behalf of the host. Effects that need those use declarative actions.
 
 ### 10.7 Destroy
 
-- The host marks the current generation cancelled, enqueues `destroy` and waits for the worker thread to finish.
+- The host marks the current generation canceled, enqueues `destroy` and waits for the worker thread to finish.
 - Before `destroy` returns, the plugin must stop and join every thread it started. After `destroy` returns, the instance token is invalid and a temporary private directory is removed (section 6.2).
 
 ### 10.8 Trust and failure
 
 - Plugins are trusted code running in the host's address space. A crash or deadlock in a plugin is a crash or hang of the host; this is accepted in exchange for zero IPC overhead and a single ABI contract.
+- Plugin-supplied lengths and counts never corrupt host memory. The host checks each one against the limits below before allocating or computing a size, uses overflow-checked size arithmetic, and validates its own copy rather than rereading plugin memory. A violating item is dropped (section 10.3); any other violating call is discarded and logged.
+- A length or count within the limits that exceeds the plugin's actual buffer still makes the host read past it. That is a plugin defect under the trust model above; it can crash the host but never write outside host-owned memory.
+- A batch is read up to the remaining item cap of the section (section 7.2); entries beyond it are never accessed.
+
+| Limit | Value |
+|---|---|
+| String length | 65536 bytes |
+| Actions per item | 32 |
+| Arguments per action | 4096 |
 - The host never blocks its UI thread on a plugin call, with one exception: `destroy` during reload and quit.
 
 ## 11. Illustrative plugin behaviors (non-normative)

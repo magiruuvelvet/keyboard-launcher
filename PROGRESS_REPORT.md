@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `KBD_LAUNCHER_X11` with xcb and a Qt xcb feature check. Next: the plugin ABI header. Plan 0001 is at spec revision 6 and impl revision 3; 0002 is a rough revision 1. The suite has 1 test case, the core probe.
+Last landed: the plugin ABI header, `str.h` and `types.h`. Next: paths, log and the env snapshot. Plan 0001 is at spec revision 7 and impl revision 4; 0002 is a rough revision 1. The suite has 3 test cases.
 
 ## References
 
@@ -26,7 +26,7 @@ The order is the intended implementation order and may be resorted.
 
 1. [x] Build: Qt 6.9, QML module, PCRE2, rapidyaml
 2. [x] Build: `KBD_LAUNCHER_X11`, xcb
-3. [ ] Plugin ABI header
+3. [x] Plugin ABI header
 4. [ ] Paths, log, env snapshot
 5. [ ] Config: guarded parse, conversion, validation
 6. [ ] Triggers: prefix, regex, captures
@@ -51,3 +51,4 @@ The order is the intended implementation order and may be resorted.
 
 - 2026-11-28: Qt Quick replaces the Qt Widgets preference. Mixed grid and list sections, the popup shadow and the CSS-like styling would need a fully custom-painted results view in Widgets. QML stays purely declarative.
 - 2026-11-28: Children get the host's original environment back instead of a Wayland-only removal of X11 selectors. The host knows which variables it overrode, so no session detection is needed.
+- 2026-11-28: Host-to-plugin strings are NUL-terminated, while plugin-to-host strings stay length-only. Plugins pass paths and settings to C interfaces without copying, and slices stay free. Plugin lengths and counts are capped and checked before allocation, which keeps a wrong length from corrupting host memory.

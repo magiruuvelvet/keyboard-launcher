@@ -1,0 +1,151 @@
+/* plugin ABI, plain C, compiles as C11 and as C++20. the only core header plugins include.
+ *
+ * memory is never freed by the side that did not allocate it. data passed host to plugin is
+ * valid for the duration of the call unless stated otherwise; data passed plugin to host is
+ * copied before the call returns. any change to this file increments KBL_ABI_VERSION. */
+
+#ifndef KBD_LAUNCHER_CORE_PLUGIN_ABI_H
+#define KBD_LAUNCHER_CORE_PLUGIN_ABI_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+#define KBD_LAUNCHER_C_ABI extern "C"
+#else
+#define KBD_LAUNCHER_C_ABI
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum {
+    KBL_ABI_VERSION = 1,
+};
+
+/* UTF-8; an empty string means the field is absent. strings from the host always have a
+ * non-null ptr and ptr[len] == '\0'. strings to the host are read by len only and need no
+ * terminator */
+typedef struct kbl_str {
+    const char *ptr;
+    size_t len;
+} kbl_str;
+
+/* exceeding one drops the item, or discards and logs any other call */
+enum {
+    KBL_MAX_STR_LEN = 65536,
+    KBL_MAX_ACTIONS = 32,
+    KBL_MAX_ARGS = 4096,
+};
+
+/* kinds start at 1, which makes a zero-initialized action invalid */
+enum {
+    KBL_ACTION_SPAWN = 1,
+    KBL_ACTION_OPEN = 2,
+    KBL_ACTION_COPY = 3,
+    KBL_ACTION_SET_QUERY = 4,
+    KBL_ACTION_INVOKE = 5,
+};
+
+/* kbl_action.flags */
+enum {
+    KBL_ACTION_SENSITIVE = 1, /* copy only */
+};
+
+/* args is the argv for spawn and exactly one element for every other kind: the path or URL,
+ * the text, or the action id. cwd applies to spawn only */
+typedef struct kbl_action {
+    kbl_str label;
+    uint32_t kind;
+    uint32_t flags;
+    const kbl_str *args;
+    uint32_t arg_count;
+    kbl_str cwd;
+} kbl_action;
+
+/* image is an absolute file path or an icon theme name. actions[0] is the default action */
+typedef struct kbl_item {
+    kbl_str key;
+    kbl_str title;
+    kbl_str subtitle;
+    kbl_str image;
+    kbl_str completion;
+    const kbl_action *actions;
+    uint32_t action_count;
+} kbl_item;
+
+enum {
+    KBL_LAYOUT_LIST = 0,
+    KBL_LAYOUT_GRID = 1,
+};
+
+/* kbl_plugin.invoke return value */
+enum {
+    KBL_INVOKE_HIDE = 0,
+    KBL_INVOKE_KEEP_SHOWN = 1,
+};
+
+/* captures[0] is the full query; unset regex groups are empty */
+typedef struct kbl_match {
+    kbl_str query;
+    uint32_t trigger_index;
+    const kbl_str *captures;
+    uint32_t capture_count;
+} kbl_match;
+
+/* opaque instance token, valid until destroy returns */
+typedef struct kbl_instance kbl_instance;
+
+/* host services. every entry is callable from any thread unless stated otherwise. calls for a
+ * superseded generation are accepted and discarded */
+typedef struct kbl_host {
+    /* index 0 is a scalar value or the first list element; false past the end or for an unknown
+     * key. the string stays valid until destroy returns */
+    bool (*setting)(kbl_instance *instance, kbl_str key, uint32_t index, kbl_str *out);
+    uint32_t (*item_cap)(kbl_instance *instance);
+    /* both stay valid until destroy returns */
+    kbl_str (*private_dir)(kbl_instance *instance);
+    kbl_str (*config_dir)(kbl_instance *instance);
+    /* worker thread during invoke only. copies the action; a later call replaces it. an invoke
+     * action is rejected */
+    void (*follow_up)(kbl_instance *instance, const kbl_action *action);
+    void (*log)(kbl_instance *instance, kbl_str message);
+    bool (*is_canceled)(kbl_instance *instance, uint64_t generation);
+    /* true when the time is up, false as soon as the generation is canceled */
+    bool (*wait)(kbl_instance *instance, uint64_t generation, uint32_t milliseconds);
+    void (*set_layout)(kbl_instance *instance, uint64_t generation, uint32_t layout);
+    /* discarded once query has returned for the generation */
+    void (*push_items)(kbl_instance *instance, uint64_t generation, const kbl_item *items, uint32_t count);
+    void (*set_image)(kbl_instance *instance, uint64_t generation, kbl_str key, kbl_str image);
+} kbl_host;
+
+/* all calls run serially on the instance's worker thread. host and instance stay valid until
+ * destroy returns. a false return from create disables the instance; the plugin logs why
+ * before returning. destroy stops and joins every thread the plugin started. visible may be
+ * null */
+typedef struct kbl_plugin {
+    /* stays the first field in every ABI version, which lets the host check it before anything else */
+    uint32_t abi_version;
+    kbl_str id;
+    kbl_str name;
+    kbl_str description;
+    bool (*create)(const kbl_host *host, kbl_instance *instance, void **state);
+    void (*destroy)(void *state);
+    void (*query)(void *state, uint64_t generation, const kbl_match *match);
+    uint32_t (*invoke)(void *state, kbl_str action_id, kbl_str item_key);
+    void (*visible)(void *state, uint64_t generation, const kbl_str *keys, uint32_t count);
+} kbl_plugin;
+
+typedef const kbl_plugin *(*kbl_plugin_entry_fn)(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+/* exported by every plugin library; returns a static descriptor */
+#define KBL_PLUGIN_ENTRY_SYMBOL "kbl_plugin_entry"
+KBD_LAUNCHER_C_ABI const kbl_plugin *kbl_plugin_entry(void);
+
+#endif

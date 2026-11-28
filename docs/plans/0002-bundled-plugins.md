@@ -113,7 +113,7 @@ Looks up records with the syntax `dns <type> <domain>`.
 - Supported types are `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV` and `TXT`, matched case-insensitively. For `PTR`, an IPv4 or IPv6 literal is converted to its reverse name.
 - On the suggestion trigger, the plugin lists the supported types whose name starts with the partial type. Each completion is the query with the partial type replaced by the full type plus a trailing space.
 - Lookups go to the system's configured recursive resolvers. The hosts file and other name service sources are not consulted.
-- On the lookup trigger, `query` first calls the host's `wait` service with `debounce_ms` (0001 section 10.3) and returns without a lookup if the generation was cancelled meanwhile. Only the latest query of a typing burst therefore reaches the network. Type suggestions are pushed without waiting. A lookup still in flight when cancelled is abandoned.
+- On the lookup trigger, `query` first calls the host's `wait` service with `debounce_ms` (0001 section 10.3) and returns without a lookup if the generation was canceled meanwhile. Only the latest query of a typing burst therefore reaches the network. Type suggestions are pushed without waiting. A lookup still in flight when canceled is abandoned.
 - Each answer record becomes one item in answer order. The title is the record data in presentation format, with TXT strings concatenated unquoted. The subtitle is type, TTL and owner name. The only action is `copy` of the title.
 - An unknown type, a non-success response code (such as `NXDOMAIN` or `SERVFAIL`), an empty answer or a timeout yields one item without actions naming the outcome.
 
