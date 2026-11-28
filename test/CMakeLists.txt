@@ -1,9 +1,11 @@
 add_executable(kbd_launcher_tests
     sanitizer_options.cpp
 
+    core/env_test.cpp
+    core/log_test.cpp
+    core/paths_test.cpp
     core/plugin_abi_c.c
     core/plugin_abi_test.cpp
-    core/probe_test.cpp
 )
 set_target_properties(kbd_launcher_tests PROPERTIES
     OUTPUT_NAME kbd-launcher-tests

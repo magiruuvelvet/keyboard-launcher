@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 7, 2026-11-28. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 8, 2026-11-28. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 ## 1. Scope
 
@@ -40,7 +40,8 @@ Client exit codes are `0` for success, `1` when no host is running, `2` for usag
 
 ### 3.2 Singleton lock
 
-- The runtime directory is `$XDG_RUNTIME_DIR/keyboard-launcher/`, falling back to `/tmp/keyboard-launcher-<uid>/`; it is created with mode `0700`.
+- The runtime directory is `$XDG_RUNTIME_DIR/keyboard-launcher/`, falling back to `/tmp/keyboard-launcher-<uid>/`. It is created with mode `0700` and checked like the temporary root (section 6.2).
+- Relative values of `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `TMPDIR` count as unset. `~` stands for `$HOME`, falling back to the user database entry; the host exits non-zero if neither yields an absolute path.
 - The host takes an exclusive advisory lock (`flock`) on `lock` inside the runtime directory and holds it for its lifetime. The kernel releases it on any exit, including crashes; a stale lock is therefore impossible.
 - Only after acquiring the lock does the host remove any leftover `socket` file and bind a new one. A socket file without a held lock is always stale.
 
@@ -108,7 +109,7 @@ Each instance receives from the host a private, writable directory for derived f
 - `<name>` is the instance name; the directory is exclusive to that instance for its lifetime.
 - The instance owns the contents. The host only guarantees that the directory exists when `create` is called.
 - At startup, after acquiring the singleton lock, the host removes the whole `instances/` subtree of the temporary root. This clears leftovers from a crashed host.
-- The temporary root is created with mode `0700`. The host refuses to use it if it is a symlink or not owned by the host's uid, since `/tmp` is shared.
+- The temporary root is created with mode `0700`. The host refuses to use it if it is a symlink, not owned by the host's uid, or grants any group or other permission, since `/tmp` is shared.
 - A persistent directory is a cache: the user may delete it at any time, and plugins must regenerate missing contents. Renaming or removing an instance orphans its persistent directory; the host does not track or clean those.
 
 ### 6.3 Action
@@ -308,7 +309,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | private directory | any thread | Path of the instance's writable directory (section 6.2). |
 | config directory | any thread | Directory containing the configuration file, for resolving relative paths in settings. |
 | follow up | worker, during `invoke` | Hand over the follow-up action (section 10.6). A later call replaces an earlier one. |
-| log | any thread | Emit a diagnostic line tagged with the instance name. |
+| log | any thread | Emit a diagnostic line on stderr tagged with the instance name. Control bytes are escaped as `\xNN`, which keeps each message on one line. |
 | is canceled | any thread | True once a generation is superseded. |
 | wait | any thread | Block for a given duration. Returns true when the time is up, or false as soon as the generation is canceled, including immediately if it already is. Lets plugins debounce or retry without polling. |
 | set layout | any thread | Set the section layout for a generation. |

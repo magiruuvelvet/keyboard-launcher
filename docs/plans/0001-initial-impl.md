@@ -1,10 +1,8 @@
 # keyboard-launcher: initial implementation
 
-Revision 4, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 5, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
-- The stack is C++20 with CMake and Qt 6.9 or newer. The GUI is always built.
-- Threading uses `std::thread` and `std::atomic`; `std::jthread` and stop tokens are not used. String formatting uses the bundled `fmt`.
-- C++20 modules are not used. Plugin libraries are CMake `MODULE` libraries, which are shared libraries meant only for `dlopen`.
+- Threading uses `std::thread` and `std::atomic`; `std::jthread` and stop tokens are not used.
 
 ## Module boundaries
 
@@ -12,18 +10,11 @@ Revision 4, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 - `src/plugins/<name>` holds the bundled plugin libraries and is free of Qt. `src/plugins/builtin` is the only exception.
 - `src/ui` is the Qt GUI application, with `src/ui/main.cpp` as the Qt entry point. It is the only module that converts between Qt and C++ types.
 - Core does not depend on `builtin`. `main()` passes the builtin descriptors to the host as a table keyed by id.
-- Platform-bound files are selected with `kbd_launcher_platform_sources`, so an unported system fails at configure time.
 
 ## Source tree
 
 | Path | Contents |
 |---|---|
-| `src/core/plugin_abi.h` | C ABI header, the only core header plugins include. |
-| `src/core/str.h` | `kbl_str` and `std::string_view` conversion. |
-| `src/core/types.h` | Fixed-width integer and float aliases (`u32`, `s64`, `f32`, ...). |
-| `src/core/log.{h,cpp}` | Log lines to stderr, tagged by instance. |
-| `src/core/paths.{h,cpp}` | Runtime, config, temporary and persistent directories. |
-| `src/core/env.{h,cpp}` | Platform variable snapshot and child `envp` construction. |
 | `src/core/config.{h,cpp}` | Config struct, defaults, validation. |
 | `src/core/config_yaml.cpp` | rapidyaml guarded parse and tree-to-config conversion. |
 | `src/core/trigger.{h,cpp}` | Trigger compilation and matching. |
@@ -33,7 +24,7 @@ Revision 4, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 | `src/core/host.{h,cpp}` | Host state, routing, generations, command queue, reload. |
 | `src/core/plugin_loader.h`, `plugin_loader_posix.cpp` | `dlopen`, `dlsym`, ABI version check. |
 | `src/core/wake.h`, `wake_linux.cpp`, `wake_pipe.cpp` | Wakeup descriptor: `eventfd` on Linux, a self-pipe elsewhere. |
-| `src/core/lock.h`, `lock_posix.cpp` | Runtime directory and singleton `flock`. |
+| `src/core/lock.h`, `lock_posix.cpp` | Singleton `flock` in the directory from `paths_prepare_private_root`. |
 | `src/core/ipc.h`, `ipc_posix.cpp` | IPC thread and client. |
 | `src/core/spawn.h`, `spawn_posix.cpp` | Detached child start. |
 | `src/plugins/builtin/builtin.{h,cpp}` | `quit` and `reload` descriptors. |
@@ -49,27 +40,13 @@ Revision 4, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 | `test/core/*_test.cpp` | One test file per core module. |
 | `test/ui/*_test.cpp` | Model, key filter, QML source rules. |
 | `test/plugins/*_test.cpp` | Bundled plugins, loaded through the real loader. |
-| `cmake/` | Auxiliary CMake files. |
-| `libs/` | Bundled dependencies as git submodules. |
-| `build/` | Build output, one subdirectory per CMake preset. |
 
-## Build
+## X11
 
-- `find_package(Qt6 6.9 REQUIRED COMPONENTS Gui Qml Quick)`, then `qt_standard_project_setup(REQUIRES 6.9)`. The QML files form a `qt_add_qml_module` on the `kbd_launcher` executable, compiled ahead of time by `qmlcachegen`.
-- `KBD_LAUNCHER_X11` is an option that defaults to on for Linux and the BSDs and to off elsewhere. When it is on, the build requires `xcb` through `pkg_check_modules(IMPORTED_TARGET)` and defines `KBD_LAUNCHER_X11`.
 - With `KBD_LAUNCHER_X11` on, `main()` forces the xcb platform (see child processes) and activation uses `x11_activate_xcb.cpp`. With it off, Qt picks its default platform and activation is just `requestActivate`. The xcb code has no XWayland-specific path and behaves the same on a real X server.
 
-## Dependencies
+## Config parsing
 
-| Library | Source | Use | Configuration |
-|---|---|---|---|
-| Qt 6.9+ | System | GUI. | `Gui`, `Qml`, `Quick`. |
-| fmt | Submodule | String formatting. | Exceptions and locale disabled. |
-| rapidyaml | Submodule | `config.yaml` parsing. | Standalone mode with its vendored `c4core`; default callbacks without exceptions. |
-| PCRE2 | System, `libpcre2-8` via `pkg_check_modules` | `regex` triggers. `std::regex` throws, and POSIX `regex.h` has no `\S`. | Works with and without JIT support. |
-| xcb | System, optional | Window activation. | Only with `KBD_LAUNCHER_X11`. |
-
-- Submodules are added with `add_subdirectory(... EXCLUDE_FROM_ALL SYSTEM)` and built with exceptions disabled.
 - The rapidyaml error callback must not return. A dedicated parse function calls `std::setjmp` and passes the jump context to the parser through the callback `user_data`; the callback stores the message and location and calls `std::longjmp`. Only trivially destructible locals may exist between the `setjmp` and the parse call.
 - Parser and tree memory goes through allocator callbacks backed by a per-parse arena. A `longjmp` out of the parser therefore leaks nothing, because the arena is released as a whole.
 - Converting the tree into the config struct happens outside the guarded region. It uses only the checking accessors (`find_child`, `is_map`, `is_seq`, `has_val`), so rapidyaml's error callback never fires while host objects with destructors are alive. Unknown keys, wrong types and nested mappings are reported from there with line numbers, which come from parser locations.
@@ -88,24 +65,13 @@ Revision 4, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 - `quit` fills its reply slot before teardown begins. Teardown signals the shutdown descriptor and joins the IPC thread once it has written that reply.
 - The client side connects, writes the command, and blocks on the reply with no timeout, because `reload` waits for every instance's `destroy`.
 
-## Plugin ABI
+## Plugin ABI, host side
 
-- `src/core/plugin_abi.h` is one plain C header that compiles as C and as C++. Plugins include it and do not link against core.
-- C names carry the `kbl_` prefix. Integer types come from `<stdint.h>` and `<stddef.h>`.
-- Enumerated values are anonymous `enum` constants stored in `uint32_t` fields, since C leaves the size of an enum type to the compiler. Action kinds start at 1, which makes a zero-initialized action invalid.
-- `create(host, instance, &state)` returns false to disable the instance. Every other call takes the plugin's `void *state`; the plugin keeps the host table and the `kbl_instance *` token from `create`. The host defines `struct kbl_instance`.
-- `abi_version` stays the first descriptor field in every version.
-- A C translation unit in the tests implements a plugin, which keeps the header compiling as C11 and checks layout agreement.
-- Strings cross as `kbl_str { const char *ptr; size_t len; }`. An empty string means the field is absent.
+- The host defines `struct kbl_instance`.
 - Host-to-plugin strings point into `std::string` storage, which provides the terminator. Absent ones point to a static `""`.
-- The spec limits are `KBL_MAX_*` constants in the ABI header. Staging checks every length and count against them before any allocation, and computes sizes only from checked values.
-- Each library exports `kbl_plugin_entry`, which returns the static descriptor. A config base name `foo` resolves to `foo.so` in `plugin_paths`. Bundled plugins are `MODULE` targets with `PREFIX ""`.
-- `setting(token, key, index, kbl_str *out)` returns a scalar at index 0, or a list element by index. It returns false past the end.
-- `push_items(token, generation, const kbl_item *items, uint32_t count)` takes an item array. Each item points to its own `kbl_action` array, and the first action is the default. `args` holds the argv for `spawn` and exactly one element for every other kind. `cwd` applies to `spawn` only.
-- The host copies a batch before `push_items` returns.
-- `kbl_action` has a `flags` field; `KBL_ACTION_SENSITIVE` applies to `copy`.
-- `invoke` returns a disposition enum. `follow_up(token, const kbl_action *)` copies the action into the instance's pending follow-up slot, and the host consumes that slot after `invoke` returns. The plugin can therefore wipe a secret payload right after the call.
-- The descriptor carries `id`, `name` and `description` as `kbl_str`.
+- Staging checks every length and count against the `KBL_MAX_*` constants before any allocation, and computes sizes only from checked values.
+- A config base name `foo` resolves to `foo.so` in `plugin_paths`.
+- `follow_up` copies the action into the instance's pending follow-up slot, and the host consumes that slot after `invoke` returns. The plugin can therefore wipe a secret payload right after the call.
 - Builtin sources implement the same descriptor and run on the same worker machinery. Their `invoke` reaches `quit` and `reload` through a control table that the host passes to builtin `create`.
 
 ## Instance workers
@@ -128,9 +94,8 @@ Revision 4, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 
 ## Child processes
 
-- With `KBD_LAUNCHER_X11` on, `main()` does the following before `QGuiApplication` is created and before any thread starts. It snapshots the platform variables it overrides (`QT_QPA_PLATFORM`) with `std::getenv`, recording each original value or that it was unset, then sets `QT_QPA_PLATFORM=xcb`.
-- A child's `envp` is the current environment with every snapshotted variable restored to its original value, or left out if it was unset.
-- The parent builds `envp` and argv and resolves the executable against `PATH` before `fork`. After `fork`, only async-signal-safe calls are made: `setsid`, a second `fork`, `chdir`, `open("/dev/null")`, `dup2`, closing all descriptors above 2, then `execve`. The intermediate child `_exit`s and the parent reaps it right away.
+- With `KBD_LAUNCHER_X11` on, the host path of `main()` calls `env_override(QT_QPA_PLATFORM, xcb)` before `QGuiApplication` is created and before any thread starts.
+- The parent builds the `char *` arrays for argv and `env_child_environment` and resolves the executable against `PATH` before `fork`. After `fork`, only async-signal-safe calls are made: `setsid`, a second `fork`, `chdir`, `open("/dev/null")`, `dup2`, closing all descriptors above 2, then `execve`. The intermediate child `_exit`s and the parent reaps it right away.
 - `open` resolves to `xdg-open <target>` and is started the same way.
 
 ## UI

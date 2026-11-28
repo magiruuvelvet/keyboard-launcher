@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the plugin ABI header, `str.h` and `types.h`. Next: paths, log and the env snapshot. Plan 0001 is at spec revision 7 and impl revision 4; 0002 is a rough revision 1. The suite has 3 test cases.
+Last landed: paths, log and the env snapshot. Next: the guarded config parse, conversion and validation. Plan 0001 is at spec revision 8 and impl revision 5; 0002 is a rough revision 1. The suite has 14 test cases. The xcb override in `main()` waits for role dispatch.
 
 ## References
 
@@ -27,7 +27,7 @@ The order is the intended implementation order and may be resorted.
 1. [x] Build: Qt 6.9, QML module, PCRE2, rapidyaml
 2. [x] Build: `KBD_LAUNCHER_X11`, xcb
 3. [x] Plugin ABI header
-4. [ ] Paths, log, env snapshot
+4. [x] Paths, log, env snapshot
 5. [ ] Config: guarded parse, conversion, validation
 6. [ ] Triggers: prefix, regex, captures
 7. [ ] Plugin loader, ABI version check
@@ -35,7 +35,7 @@ The order is the intended implementation order and may be resorted.
 9. [ ] Results: staging, cap, item validation
 10. [ ] Host: routing, generations, wake fd, drain
 11. [ ] Selection: modes, navigation
-12. [ ] Singleton lock, IPC thread, client
+12. [ ] Singleton lock, IPC thread, client, role dispatch, xcb override
 13. [ ] Spawn, open, copy, sensitive copy
 14. [ ] Builtin quit, reload, help; reload flow
 15. [ ] UI: window, placement, activation, focus loss
@@ -52,3 +52,4 @@ The order is the intended implementation order and may be resorted.
 - 2026-11-28: Qt Quick replaces the Qt Widgets preference. Mixed grid and list sections, the popup shadow and the CSS-like styling would need a fully custom-painted results view in Widgets. QML stays purely declarative.
 - 2026-11-28: Children get the host's original environment back instead of a Wayland-only removal of X11 selectors. The host knows which variables it overrode, so no session detection is needed.
 - 2026-11-28: Host-to-plugin strings are NUL-terminated, while plugin-to-host strings stay length-only. Plugins pass paths and settings to C interfaces without copying, and slices stay free. Plugin lengths and counts are capped and checked before allocation, which keeps a wrong length from corrupting host memory.
+- 2026-11-28: The runtime directory and the temporary root are also refused when they grant group or other permissions. Both can fall back to the shared `/tmp`, and an existing directory with wider permissions would leak the socket and instance files.

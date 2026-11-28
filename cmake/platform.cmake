@@ -44,14 +44,16 @@ if(KBD_LAUNCHER_PLATFORM_POSIX)
 endif()
 
 # usage: kbd_launcher_platform_sources(<out_var> <module> [WHEN <option> | UNLESS <option>]
-#                                      [ALL <files...>] LINUX <files...> FREEBSD <files...> ...)
-# a file shared by several systems is listed under each of them, or under ALL when every
-# system takes it. a module chosen by a build option as much as by the system takes one call
-# per value: WHEN applies the call only while the option is on and UNLESS only while it's off,
-# and a call that doesn't apply yields no files and records nothing. a module without files
-# for the current system is recorded and reported by kbd_launcher_platform_check()
+#                                      [ALL <files...>] [POSIX <files...>] [BSD <files...>]
+#                                      LINUX <files...> FREEBSD <files...> ...)
+# a file shared by several systems is listed under each of them, under POSIX or BSD when every
+# system of that group takes it, or under ALL when every system does. a module chosen by a
+# build option as much as by the system takes one call per value: WHEN applies the call only
+# while the option is on and UNLESS only while it's off, and a call that doesn't apply yields
+# no files and records nothing. a module without files for the current system is recorded and
+# reported by kbd_launcher_platform_check()
 function(kbd_launcher_platform_sources out_var module)
-    cmake_parse_arguments(PARSE_ARGV 2 arg "" "WHEN;UNLESS" "ALL;${KBD_LAUNCHER_PLATFORM_SYSTEMS}")
+    cmake_parse_arguments(PARSE_ARGV 2 arg "" "WHEN;UNLESS" "ALL;POSIX;BSD;${KBD_LAUNCHER_PLATFORM_SYSTEMS}")
     if(arg_UNPARSED_ARGUMENTS)
         message(FATAL_ERROR "kbd_launcher_platform_sources(${module}): unexpected arguments '${arg_UNPARSED_ARGUMENTS}'")
     endif()
@@ -78,6 +80,13 @@ function(kbd_launcher_platform_sources out_var module)
         return()
     endif()
     set(sources ${arg_ALL} ${arg_${KBD_LAUNCHER_PLATFORM}})
+    if(KBD_LAUNCHER_PLATFORM_POSIX)
+        list(APPEND sources ${arg_POSIX})
+    endif()
+    if(KBD_LAUNCHER_PLATFORM_BSD)
+        list(APPEND sources ${arg_BSD})
+    endif()
+    list(REMOVE_DUPLICATES sources)
     if(NOT sources)
         set_property(GLOBAL APPEND PROPERTY KBD_LAUNCHER_MISSING_PLATFORM_MODULES "${module}")
     endif()
