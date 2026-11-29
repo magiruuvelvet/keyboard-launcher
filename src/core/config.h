@@ -22,6 +22,7 @@ struct config_trigger final {
     trigger_match match = trigger_match::any;
     std::string pattern;
     u32 line = 0;
+    u32 pattern_line = 0;
 };
 
 // a scalar setting has exactly one value

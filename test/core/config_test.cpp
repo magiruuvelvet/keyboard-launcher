@@ -108,6 +108,7 @@ instances:
       empty: ""
       unset:
 )yaml");
+
     INFO(dump(p));
     REQUIRE(p.diagnostics.empty());
     const config &cfg = p.cfg;
@@ -179,6 +180,7 @@ instances:
     triggers:
       - match: any
 )");
+
     INFO(dump(p));
     CHECK(has(p, 2, "window.width: expected an integer from 1 to 2147483647"));
     CHECK(has(p, 3, "window: unknown key 'height'"));
@@ -266,6 +268,7 @@ TEST_CASE("config: instance fields", "[config]") {
       - "any"
   - 42
 )");
+
     INFO(dump(p));
     CHECK(has(p, 2, "instances[0]: missing key 'name'"));
     CHECK(has(p, 2, "instances[0]: missing key 'plugin'"));
@@ -304,6 +307,7 @@ TEST_CASE("config: settings", "[config]") {
       key: 1
       key: 2
 )");
+
     INFO(dump(p));
     CHECK(has(p, 6, "instances[0].settings.nested: nested mappings are not allowed"));
     CHECK(has(p, 9, "instances[0].settings.list_of_lists[0]: expected a string"));
@@ -322,10 +326,40 @@ TEST_CASE("config: strings must be UTF-8 without NUL", "[config]") {
         "    triggers: [{match: any}]\n"
         "    settings:\n"
         "      \"\xfe\": x\n");
+
     INFO(dump(p));
     CHECK(has(p, 3, "instances[0].title: invalid UTF-8"));
     CHECK(has(p, 4, "instances[0].plugin: contains a NUL byte"));
     CHECK(has(p, 7, "instances[0].settings.\xfe: invalid UTF-8"));
+}
+
+TEST_CASE("config: invalid regex patterns", "[config]") {
+    const parsed p = parse(R"yaml(instances:
+  - name: "a"
+    plugin: "p"
+    triggers:
+      - match: regex
+        pattern: "ok(.*)"
+      - match: regex
+        pattern: "(open"
+      - match: prefix
+        pattern: "(open"
+  - name: "b"
+    plugin: "p"
+    triggers:
+      - match: regex
+        pattern: "x)"
+)yaml");
+
+    INFO(dump(p));
+    REQUIRE(p.cfg.instances.size() == 2);
+    CHECK(p.cfg.instances[0].triggers[1].pattern_line == 8);
+    REQUIRE(p.diagnostics.size() == 2);
+    CHECK(p.diagnostics[0].line == 8);
+    CHECK(p.diagnostics[0].message.starts_with("instances[0].triggers[1].pattern: invalid regex at offset 5: "));
+    CHECK(p.cfg.instances[1].triggers[0].line == 14);
+    CHECK(p.diagnostics[1].line == 15);
+    CHECK(p.diagnostics[1].message.starts_with("instances[1].triggers[0].pattern: invalid regex at offset 2: "));
 }
 
 TEST_CASE("config: anchors, aliases and merge keys", "[config]") {
@@ -343,6 +377,7 @@ TEST_CASE("config: anchors, aliases and merge keys", "[config]") {
   - <<: *first
     name: "b"
 )");
+
     INFO(dump(merged));
     CHECK(merged.diagnostics.empty());
     REQUIRE(merged.cfg.instances.size() == 2);

@@ -1,5 +1,7 @@
 #include "core/config.h"
 
+#include "core/trigger.h"
+
 #include <fmt/format.h>
 
 #include <algorithm>
@@ -82,6 +84,25 @@ bool config_validate(const config &cfg, std::vector<config_diagnostic> *diagnost
         } else if (plugin == CONFIG_BUILTIN_PREFIX) {
             add(diagnostics, instance.line,
                 fmt::format("instances[{}].plugin: '{}' needs an id", i, CONFIG_BUILTIN_PREFIX));
+        }
+
+        for (std::size_t t = 0; t < instance.triggers.size(); ++t) {
+            const config_trigger &source = instance.triggers[t];
+
+            // an empty pattern was already reported by the conversion
+            if (source.match != trigger_match::regex || source.pattern.empty()) {
+                continue;
+            }
+
+            trigger compiled;
+            trigger_error error;
+
+            if (!trigger_compile(source, &compiled, &error)) {
+                add(diagnostics, source.pattern_line,
+                    fmt::format(
+                        "instances[{}].triggers[{}].pattern: invalid regex at offset {}: {}", i, t, error.offset,
+                        error.message));
+            }
         }
     }
     return diagnostics->size() == before;

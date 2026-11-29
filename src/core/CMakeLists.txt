@@ -9,6 +9,7 @@ add_library(kbd_launcher_core STATIC
     env.cpp
     log.cpp
     paths.cpp
+    trigger.cpp
     utf8.cpp
     ${core_platform_sources}
 )

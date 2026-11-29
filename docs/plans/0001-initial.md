@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 9, 2026-11-28. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 10, 2026-11-29. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 ## 1. Scope
 
@@ -141,6 +141,7 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 | `regex` | The pattern matches the full query (anchored at both ends). | 0 is the full query, 1..n are the groups. |
 
 - An empty query selects no instance and shows no results.
+- A regex whose matching fails, for example on a PCRE2 resource limit, does not match.
 - The match context passed to the plugin consists of the query, the matching trigger's index and its captures.
 - A selected instance may return nothing; zero items are a normal outcome and render no section.
 
@@ -229,7 +230,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 - `instances` and each instance's `triggers` must be lists of mappings. `triggers` needs at least one entry.
 - `name`, `title` and `plugin` are non-empty. Names are unique across instances.
 - A plugin base name contains no `/`. `builtin.` must be followed by a non-empty id.
-- `pattern` is a non-empty string for `prefix` and `regex`, and an error for `any`. An invalid regex is an error that reports the PCRE2 error offset.
+- `pattern` is a non-empty string for `prefix` and `regex`, and an error for `any`. An invalid regex is an error on the `pattern` line that reports the PCRE2 error offset. `\C` is invalid, since it could split a UTF-8 sequence in a capture.
 
 Example:
 

@@ -7,6 +7,7 @@ add_executable(kbd_launcher_tests
     core/paths_test.cpp
     core/plugin_abi_c.c
     core/plugin_abi_test.cpp
+    core/trigger_test.cpp
     core/utf8_test.cpp
 )
 

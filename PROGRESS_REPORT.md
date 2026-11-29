@@ -1,6 +1,6 @@
 # Progress report
 
-Last updated 2026-11-28.
+Last updated 2026-11-29.
 
 This report tracks where the implementation stands relative to the plan. It is updated as items land, following these rules.
 
@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the guarded config parse, conversion and validation. Next: trigger compilation and matching, which adds regex errors to the config diagnostics. Plan 0001 is at spec revision 9 and impl revision 6; 0002 is a rough revision 2. The suite has 29 test cases. The xcb override in `main()` waits for role dispatch.
+Last landed: trigger compilation and matching, with regex errors in the config diagnostics. Next: the plugin loader and its ABI version check. Plan 0001 is at spec revision 10 and impl revision 7; 0002 is a rough revision 2. The suite has 37 test cases. The xcb override in `main()` waits for role dispatch.
 
 ## References
 
@@ -29,7 +29,7 @@ The order is the intended implementation order and may be resorted.
 3. [x] Plugin ABI header
 4. [x] Paths, log, env snapshot
 5. [x] Config: guarded parse, conversion, validation, UTF-8 check
-6. [ ] Triggers: prefix, regex, captures, regex diagnostics
+6. [x] Triggers: prefix, regex, captures, regex diagnostics
 7. [ ] Plugin loader, ABI version check
 8. [ ] Instance workers, task deque, host services
 9. [ ] Results: staging, cap, item validation, plugin diagnostics
@@ -55,3 +55,4 @@ The order is the intended implementation order and may be resorted.
 - 2026-11-28: Diagnostics get their own non-selectable, fully wrapped rows: a pinned host section and per-generation plugin rows through a new host service. An invalid startup config no longer exits; the host runs without instances and shows the errors. The ABI version stays 1, since nothing is released.
 - 2026-11-28: Config line numbers come from scalar offsets mapped onto the original source, not from rapidyaml locations. `val_location` raises an error for scalars that filtering moved into the arena, which would fire outside the guarded parse.
 - 2026-11-28: The runtime directory and the temporary root are also refused when they grant group or other permissions. Both can fall back to the shared `/tmp`, and an existing directory with wider permissions would leak the socket and instance files.
+- 2026-11-29: Regex triggers also compile with `PCRE2_NEVER_BACKSLASH_C`. `\C` matches a single byte even in UTF mode, which could hand plugins a capture that is not valid UTF-8.

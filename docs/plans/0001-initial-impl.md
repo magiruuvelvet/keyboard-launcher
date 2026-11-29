@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 6, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 7, 2026-11-29. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 - Threading uses `std::thread` and `std::atomic`; `std::jthread` and stop tokens are not used.
 
@@ -77,8 +77,7 @@ Revision 6, 2026-11-28. Specification: [`0001-initial.md`](0001-initial.md). UI 
 
 ## Routing and results
 
-- Triggers are compiled when the config loads. `prefix` keeps the pattern bytes. `regex` compiles with `PCRE2_UTF | PCRE2_ANCHORED | PCRE2_ENDANCHORED | PCRE2_MATCH_INVALID_UTF`, then tries `pcre2_jit_compile` and ignores the result, since `pcre2_match` uses JIT code only when it exists. An invalid pattern is a config error that reports the PCRE2 offset.
-- Each regex trigger owns its match data, created at load. Matching runs on the main thread only.
+- The host compiles a `trigger` set per instance when it creates the instance, and calls `trigger_select` on the main thread only.
 - A query change increments the host-wide generation counter. Every instance whose first matching trigger selects it gets the new generation and a `query` task. Its match context carries copies of the query and its captures, with unset groups as empty strings. Every other instance with a current generation is set to 0 and its section is dropped.
 - Core keeps one section per instance: generation, layout, items, and a key-to-index map for `set image` and selection tracking.
 - Selection lives in core. Navigation takes the section list and the grid column count, which `src/ui` derives from the window width and `Theme` cell metrics. That keeps spec 7.4 and 7.5 testable without Qt.

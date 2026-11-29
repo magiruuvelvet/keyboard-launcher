@@ -514,6 +514,7 @@ void convert_trigger(converter *c, id_type node, std::string_view where, config_
         } else if (pattern == NO_NODE) {
             report_missing(c, node, where, "pattern");
         } else {
+            trigger.pattern_line = node_line(*c, pattern);
             read_text(c, pattern, field(where, "pattern"), &trigger.pattern);
         }
     }
