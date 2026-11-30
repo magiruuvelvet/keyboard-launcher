@@ -138,7 +138,7 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 |---|---|---|
 | `any` | Query is non-empty. | 0 is the full query. |
 | `prefix` | Query starts with the pattern (byte-exact). | 0 is the full query, 1 is the remainder after the prefix. |
-| `regex` | The pattern matches the full query (anchored at both ends). | 0 is the full query, 1..n are the groups. |
+| `regex` | The pattern, in PCRE2 syntax, matches the full query (anchored at both ends). | 0 is the full query, 1..n are the groups. |
 
 - An empty query selects no instance and shows no results.
 - A regex whose matching fails, for example on a PCRE2 resource limit, does not match.

@@ -88,7 +88,7 @@ enum {
     KBL_INVOKE_KEEP_SHOWN = 1,
 };
 
-/* captures[0] is the full query; unset regex groups are empty */
+/* captures[0] is the full query; regex triggers use PCRE2 syntax and unset groups are empty */
 typedef struct kbl_match {
     kbl_str query;
     uint32_t trigger_index;

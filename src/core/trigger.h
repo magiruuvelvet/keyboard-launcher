@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-// compiled pattern plus its match data; keeps pcre2.h out of this header
+// opaque PCRE2 state
 struct trigger_regex;
 
 struct trigger_regex_free final {
