@@ -2,6 +2,8 @@
 
 Revision 7, 2026-11-29. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
+Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
+
 - Threading uses `std::thread` and `std::atomic`; `std::jthread` and stop tokens are not used.
 
 ## Module boundaries

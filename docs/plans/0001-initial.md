@@ -2,6 +2,8 @@
 
 Revision 10, 2026-11-29. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
+Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
+
 ## 1. Scope
 
 keyboard-launcher is a resident, keyboard-driven launcher for Linux desktops. A single long-lived host process owns the window, the configuration and all loaded plugins. A short-lived client invocation of the same executable controls the host over IPC; window managers and compositors bind that client command to keys instead of relying on global shortcuts.
