@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 7, 2026-11-29. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 8, 2026-12-01. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -18,12 +18,10 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 | Path | Contents |
 |---|---|
 | `src/core/diagnostics.{h,cpp}` | Host diagnostic list. |
-| `src/core/trigger.{h,cpp}` | Trigger compilation and matching. |
 | `src/core/results.{h,cpp}` | Per-instance sections, item validation, cap. |
 | `src/core/selection.{h,cpp}` | Selection modes and keyboard navigation. |
 | `src/core/instance.{h,cpp}` | Worker thread, task deque, host service table, staging buffer. |
 | `src/core/host.{h,cpp}` | Host state, routing, generations, command queue, reload. |
-| `src/core/plugin_loader.h`, `plugin_loader_posix.cpp` | `dlopen`, `dlsym`, ABI version check. |
 | `src/core/wake.h`, `wake_linux.cpp`, `wake_pipe.cpp` | Wakeup descriptor: `eventfd` on Linux, a self-pipe elsewhere. |
 | `src/core/lock.h`, `lock_posix.cpp` | Singleton `flock` in the directory from `paths_prepare_private_root`. |
 | `src/core/ipc.h`, `ipc_posix.cpp` | IPC thread and client. |
@@ -65,7 +63,6 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 - The host defines `struct kbl_instance`.
 - Host-to-plugin strings point into `std::string` storage, which provides the terminator. Absent ones point to a static `""`.
 - Staging checks every length and count against the `KBL_MAX_*` constants before any allocation, and computes sizes only from checked values.
-- A config base name `foo` resolves to `foo.so` in `plugin_paths`.
 - `follow_up` copies the action into the instance's pending follow-up slot, and the host consumes that slot after `invoke` returns. The plugin can therefore wipe a secret payload right after the call.
 - Builtin sources implement the same descriptor and run on the same worker machinery. Their `invoke` reaches `quit` and `reload` through a control table that the host passes to builtin `create`.
 

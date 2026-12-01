@@ -1,3 +1,26 @@
+# loader test libraries
+set(test_plugin_dir "${CMAKE_CURRENT_BINARY_DIR}/plugins")
+
+function(kbd_launcher_test_plugin variant)
+    set(target kbd_launcher_test_plugin_${variant})
+    add_library(${target} MODULE core/plugin_loader_fixture.c)
+    set_target_properties(${target} PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME fixture-${variant}
+        LIBRARY_OUTPUT_DIRECTORY "${test_plugin_dir}"
+        C_STANDARD 11
+        C_STANDARD_REQUIRED ON
+        C_EXTENSIONS OFF
+    )
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src")
+    target_compile_definitions(${target} PRIVATE ${ARGN})
+    target_link_libraries(${target} PRIVATE kbd_launcher_first_party)
+endfunction()
+
+kbd_launcher_test_plugin(valid)
+kbd_launcher_test_plugin(abi KBL_TEST_ABI_OFFSET=1)
+kbd_launcher_test_plugin(no_entry KBL_TEST_NO_ENTRY)
+
 add_executable(kbd_launcher_tests
     sanitizer_options.cpp
 
@@ -7,18 +30,32 @@ add_executable(kbd_launcher_tests
     core/paths_test.cpp
     core/plugin_abi_c.c
     core/plugin_abi_test.cpp
+    core/plugin_loader_test.cpp
     core/trigger_test.cpp
     core/utf8_test.cpp
 )
 
 # test/ holds the shared test_ helpers
 target_include_directories(kbd_launcher_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+
+# the directory of one variant is the directory of all; multi-config generators add a subdirectory
+target_compile_definitions(kbd_launcher_tests PRIVATE
+    KBD_LAUNCHER_TEST_PLUGIN_DIR="$<TARGET_FILE_DIR:kbd_launcher_test_plugin_valid>"
+)
+
+add_dependencies(kbd_launcher_tests
+    kbd_launcher_test_plugin_valid
+    kbd_launcher_test_plugin_abi
+    kbd_launcher_test_plugin_no_entry
+)
+
 set_target_properties(kbd_launcher_tests PROPERTIES
     OUTPUT_NAME kbd-launcher-tests
     C_STANDARD 11
     C_STANDARD_REQUIRED ON
     C_EXTENSIONS OFF
 )
+
 target_link_libraries(kbd_launcher_tests PRIVATE
     kbd_launcher_first_party
     kbd_launcher_core

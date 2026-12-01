@@ -1,6 +1,6 @@
 # Progress report
 
-Last updated 2026-11-29.
+Last updated 2026-12-01.
 
 This report tracks where the implementation stands relative to the plan. It is updated as items land, following these rules.
 
@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: trigger compilation and matching, with regex errors in the config diagnostics. Next: the plugin loader and its ABI version check. Plan 0001 is at spec revision 10 and impl revision 7; 0002 is a rough revision 2. The suite has 37 test cases. The xcb override in `main()` waits for role dispatch.
+Last landed: the plugin loader with its ABI version and descriptor checks. Next: instance workers, the task deque and host services. Plan 0001 is at spec revision 11 and impl revision 8; 0002 is a rough revision 2. The suite has 43 test cases. The xcb override in `main()` waits for role dispatch.
 
 ## References
 
@@ -30,7 +30,7 @@ The order is the intended implementation order and may be resorted.
 4. [x] Paths, log, env snapshot
 5. [x] Config: guarded parse, conversion, validation, UTF-8 check
 6. [x] Triggers: prefix, regex, captures, regex diagnostics
-7. [ ] Plugin loader, ABI version check
+7. [x] Plugin loader, ABI version check, descriptor check
 8. [ ] Instance workers, task deque, host services
 9. [ ] Results: staging, cap, item validation, plugin diagnostics
 10. [ ] Host: routing, generations, wake fd, drain, host diagnostics

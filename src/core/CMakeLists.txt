@@ -2,6 +2,9 @@ kbd_launcher_platform_sources(core_platform_sources core
     LINUX paths_posix.cpp env_posix.cpp
     BSD paths_posix.cpp env_posix.cpp
 )
+kbd_launcher_platform_sources(plugin_loader_sources plugin_loader
+    POSIX plugin_loader_posix.cpp
+)
 
 add_library(kbd_launcher_core STATIC
     config.cpp
@@ -9,16 +12,20 @@ add_library(kbd_launcher_core STATIC
     env.cpp
     log.cpp
     paths.cpp
+    plugin_loader.cpp
     trigger.cpp
     utf8.cpp
     ${core_platform_sources}
+    ${plugin_loader_sources}
 )
+
 # src/ is the include root: "core/…", "ui/…"
 target_include_directories(kbd_launcher_core PUBLIC "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kbd_launcher_core
     PUBLIC
         fmt::fmt
     PRIVATE
+        ${CMAKE_DL_LIBS}
         kbd_launcher_first_party
         kbd_launcher_pcre2
         ryml
