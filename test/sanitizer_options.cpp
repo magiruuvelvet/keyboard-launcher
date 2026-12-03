@@ -10,6 +10,9 @@ extern "C" const char *__ubsan_default_options() {
     return "print_stacktrace=1:halt_on_error=1";
 }
 
+// on x86_64 musl, every longjmp aborts TSan with "can't find longjmp buf": its interceptor always
+// reverses glibc's stack pointer mangling of jmp_buf, which musl doesn't apply. the config parser
+// guard longjmps on invalid YAML, so TSan runs on musl exclude "[config]"; glibc is unaffected
 extern "C" const char *__tsan_default_options() {
     return "halt_on_error=1";
 }

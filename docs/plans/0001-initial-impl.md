@@ -44,6 +44,10 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 - Focus loss hides the window; `host_window_visible` then reports it to the host like any other visibility change.
 - The `reload` IPC command answers `reload is not implemented` until the reload flow replaces it in `run_command`.
 
+## Configuration parsing
+
+rapidyaml's error callbacks must not return, so with exceptions off the parse guard `longjmp`s out of an arena-backed parser. That skips destructors, restricts the guarded region to trivially destructible locals, and makes TSan abort on musl, whose unmangled `jmp_buf` stack pointer TSan misreads. A later replacement is either a C YAML parser with status returns, such as libyaml, or a softfork of rapidyaml whose parser propagates errors as return values. Either one removes the guard and the arena.
+
 ## Plugin ABI, host side
 
 - Builtin sources implement the same descriptor and run on the same worker machinery. Their `invoke` reaches `quit` and `reload` through a control table that the host passes to builtin `create`.
