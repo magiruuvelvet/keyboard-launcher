@@ -1,5 +1,7 @@
 #include "core/paths.h"
 
+#include "core/log.h"
+
 #include <fmt/format.h>
 
 #include <cerrno>
@@ -45,9 +47,14 @@ std::string failure(std::string_view what, const std::string &path, int err) {
 }
 
 bool make_dir(const std::string &path, std::string *error) {
-    if (::mkdir(path.c_str(), 0700) == 0 || errno == EEXIST) {
+    if (::mkdir(path.c_str(), 0700) == 0) {
+        log_debug("{}: created", path);
         return true;
     }
+    if (errno == EEXIST) {
+        return true;
+    }
+
     const int err = errno;
 
     // some systems report EACCES or EROFS for an existing directory in a protected parent
@@ -55,7 +62,9 @@ bool make_dir(const std::string &path, std::string *error) {
     if (::stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
         return true;
     }
+
     *error = failure("create", path, err);
+    log_debug("{}: cannot create: {}", path, std::strerror(err));
     return false;
 }
 
@@ -140,8 +149,15 @@ bool paths_remove_tree(const std::string &dir, std::string *error) {
 
     // entries that vanish during the walk count as removed
     if (err == 0 || err == ENOENT) {
+        log_debug(
+            "{}: {}", dir,
+            err == 0   ? "removed"
+            : rc == -1 ? "nothing to remove"
+                       : "removed, entries vanished during nftw");
         return true;
     }
+
     *error = failure("remove", dir, err);
+    log_debug("{}: cannot remove: {}", dir, std::strerror(err));
     return false;
 }
