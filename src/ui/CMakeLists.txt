@@ -4,6 +4,7 @@ qt_standard_project_setup(REQUIRES 6.9)
 # testable files compile into the test binary directly, see test/CMakeLists.txt
 qt_add_executable(kbd_launcher
     app.cpp
+    clipboard.cpp
     main.cpp
 )
 set_target_properties(kbd_launcher PROPERTIES OUTPUT_NAME kbd-launcher)

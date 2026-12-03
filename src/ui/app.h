@@ -1,6 +1,8 @@
 #pragma once
 
 #include "core/host.h"
+#include "core/types.h"
+#include "ui/clipboard.h"
 
 #include <QMetaObject>
 
@@ -14,6 +16,7 @@ class QWindow;
 // the host's display side: owns the host and delivers its wake descriptor to host_on_wake
 class App final : public HostSink {
     QWindow *window;
+    Clipboard clipboard;
     host_ptr h;
     // declared after h: it goes first, while the descriptor it watches is still open
     std::unique_ptr<QSocketNotifier> notifier;
@@ -33,6 +36,7 @@ public:
     void window_show() override;
     void window_hide() override;
     void query_replaced(std::string_view query) override;
+    void clipboard_copy(std::string_view text, bool sensitive, u32 clear_seconds) override;
     void quit_requested() override;
 
     App(const App &) = delete;

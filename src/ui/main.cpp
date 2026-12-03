@@ -113,6 +113,7 @@ int run_host(int argc, char **argv) {
 
     host_params params;
     params.paths = paths;
+    params.env = std::move(env);
     params.serve_ipc = true;
     config_load(paths.config_file, paths.home, &params.cfg, &params.config_errors);
 

@@ -61,6 +61,10 @@ void App::window_hide() {
 
 void App::query_replaced(std::string_view) {}
 
+void App::clipboard_copy(std::string_view text, bool sensitive, u32 clear_seconds) {
+    this->clipboard.copy(text, sensitive, clear_seconds);
+}
+
 void App::quit_requested() {
     QCoreApplication::quit();
 }
