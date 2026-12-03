@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 12, 2026-12-03. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 13, 2026-12-03. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -21,6 +21,7 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 | `src/core/spawn.h`, `spawn_posix.cpp` | Detached child start. |
 | `src/plugins/builtin/builtin.{h,cpp}` | `quit` and `reload` descriptors. |
 | `src/ui/app.{h,cpp}` | Window placement and activation, focus loss, forwarding section, selection and query changes to the model. |
+| `src/ui/clipboard.{h,cpp}` | CLIPBOARD ownership, sensitive clear timer, overwritten text buffer. |
 | `src/ui/key_filter.{h,cpp}` | Window event filter, Alt tap. |
 | `src/ui/result_model.{h,cpp}` | Flat row model and view sink implementation. |
 | `src/ui/theme.{h,cpp}` | Metrics and colors singleton. |
@@ -49,7 +50,7 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 
 ## Routing and results
 
-- Activation and `host_on_wake` share one action dispatch: `spawn` and `open` go to the spawn module, `copy` and `set_query` to new `HostSink` entries, and `invoke` to `instance_invoke`. A drained `invoke_result` runs its follow-up through it, or else forces a new generation for the unchanged query on keep shown, which `host_set_query` skips, or hides through the sink.
+- Activation and `host_on_wake` share one action dispatch: `spawn` and `open` go to the spawn module, `copy` to `HostSink::clipboard_copy`, `set_query` to `host_set_query` plus `HostSink::query_replaced`, and `invoke` to `instance_invoke`. A drained `invoke_result` runs its follow-up through it, or else forces a new generation for the unchanged query on keep shown, which `host_set_query` skips, or hides through the sink.
 - `src/ui` derives the grid column count for `host_navigate` from the window width and `Theme` cell metrics, and passes Left and Right to the `TextInput` when `host_navigate` returns false.
 - `src/ui` flattens sections into header, list and grid rows. A grid row exposes its cells as a `QVariantList` of maps, which a `Repeater` consumes through plain references. An image update emits `dataChanged` for the affected row only.
 - After every scroll, resize or row change, `src/ui` computes the visible keys of each instance from `contentY`, with a margin of one viewport height. Core enqueues `visible` only when an instance's key set actually changed.

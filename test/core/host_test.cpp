@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -67,6 +68,10 @@ public:
 
     void query_replaced(std::string_view query) override {
         this->events.push_back(fmt::format("query '{}'", query));
+    }
+
+    void clipboard_copy(std::string_view text, bool sensitive, u32 clear_seconds) override {
+        this->events.push_back(fmt::format("copy '{}' {} {}", text, sensitive, clear_seconds));
     }
 
     void quit_requested() override {
@@ -178,10 +183,88 @@ const kbl_plugin DIR_PLUGIN = make_plugin(+[](const kbl_host *host, kbl_instance
     return echo_create(host, instance, state);
 });
 
+kbl_action make_action(u32 kind, std::span<const kbl_str> args) {
+    kbl_action action{};
+    action.label = str_from("label");
+    action.kind = kind;
+    action.args = args.data();
+    action.arg_count = static_cast<u32>(args.size());
+    return action;
+}
+
+// "<action id> <item key>" per invoke call, written by the worker
+std::mutex act_invokes_mutex;
+std::vector<std::string> act_invokes;
+
+enum {
+    ACT_COPY,
+    ACT_SET_QUERY,
+    ACT_KEEP,
+    ACT_HIDE,
+    ACT_FOLLOW,
+    ACT_SPAWN,
+    ACT_COUNT,
+};
+
+// one item "k" with an action of every kind
+void act_query(void *state, u64 generation, const kbl_match *) {
+    const echo_state *act = static_cast<const echo_state *>(state);
+    const kbl_str copy_args[] = {str_from("secret")};
+    const kbl_str query_args[] = {str_from("a next")};
+    const kbl_str keep_args[] = {str_from("keep")};
+    const kbl_str hide_args[] = {str_from("hide")};
+    const kbl_str follow_args[] = {str_from("follow")};
+    // runs in the host's home, the scratch root
+    const kbl_str spawn_args[] = {str_from("/bin/sh"), str_from("-c"), str_from(": > spawned")};
+
+    kbl_action actions[ACT_COUNT];
+    actions[ACT_COPY] = make_action(KBL_ACTION_COPY, copy_args);
+    actions[ACT_COPY].flags = KBL_ACTION_SENSITIVE;
+    actions[ACT_SET_QUERY] = make_action(KBL_ACTION_SET_QUERY, query_args);
+    actions[ACT_KEEP] = make_action(KBL_ACTION_INVOKE, keep_args);
+    actions[ACT_HIDE] = make_action(KBL_ACTION_INVOKE, hide_args);
+    actions[ACT_FOLLOW] = make_action(KBL_ACTION_INVOKE, follow_args);
+    actions[ACT_SPAWN] = make_action(KBL_ACTION_SPAWN, spawn_args);
+
+    kbl_item item{};
+    item.key = str_from("k");
+    item.title = str_from("title");
+    item.actions = actions;
+    item.action_count = ACT_COUNT;
+    act->host->push_items(act->instance, generation, &item, 1);
+}
+
+u32 act_invoke(void *state, kbl_str action_id, kbl_str item_key) {
+    const echo_state *act = static_cast<const echo_state *>(state);
+    const std::string_view id = str_view(action_id);
+    {
+        const std::lock_guard<std::mutex> lock{act_invokes_mutex};
+        act_invokes.push_back(fmt::format("{} {}", id, str_view(item_key)));
+    }
+    if (id == "follow") {
+        const kbl_str args[] = {str_from("followed")};
+        const kbl_action action = make_action(KBL_ACTION_SET_QUERY, args);
+        act->host->follow_up(act->instance, &action);
+        // ignored in favor of the follow-up
+        return KBL_INVOKE_KEEP_SHOWN;
+    }
+    return id == "keep" ? KBL_INVOKE_KEEP_SHOWN : KBL_INVOKE_HIDE;
+}
+
+kbl_plugin make_act_plugin() {
+    kbl_plugin plugin = make_plugin(echo_create);
+    plugin.query = act_query;
+    plugin.invoke = act_invoke;
+    return plugin;
+}
+
+const kbl_plugin ACT_PLUGIN = make_act_plugin();
+
 const std::vector<host_builtin> BUILTINS = {
     {"echo", &ECHO_PLUGIN},
     {"refuse", &REFUSE_PLUGIN},
     {"dir", &DIR_PLUGIN},
+    {"act", &ACT_PLUGIN},
 };
 
 host_paths scratch_paths(const std::string &root) {
@@ -501,6 +584,93 @@ TEST_CASE("host: IPC commands", "[host]") {
 
     h.reset();
     CHECK(::access(paths.socket_file.c_str(), F_OK) != 0);
+}
+
+namespace {
+
+bool has_event(const TestSink &sink, std::string_view event) {
+    return std::find(sink.events.begin(), sink.events.end(), event) != sink.events.end();
+}
+
+std::vector<std::string> take_act_invokes() {
+    const std::lock_guard<std::mutex> lock{act_invokes_mutex};
+    std::vector<std::string> out = std::move(act_invokes);
+    act_invokes.clear();
+    return out;
+}
+
+// shows the window the way the UI reports it and waits for the selected item of a fresh query
+void show_with_item(host *h, std::string_view query) {
+    host_window_visible(h, true);
+    host_set_query(h, query);
+    REQUIRE(pump(h, [h] {
+        return !host_section(h, 0).items.empty() && host_selection(h).active;
+    }));
+}
+
+} // namespace
+
+TEST_CASE("host: activation runs every action kind", "[host]") {
+    const test_scratch_dir scratch;
+    TestSink sink;
+    config cfg;
+    cfg.sensitive_clear_seconds = 7;
+    cfg.instances = {make_instance("act", "builtin.act", {make_trigger(trigger_match::any, "")})};
+    host_ptr h = start_host(scratch, std::move(cfg), &sink);
+    take_act_invokes();
+
+    CHECK_FALSE(host_activate(h.get(), ACT_COPY));
+    show_with_item(h.get(), "q");
+    CHECK_FALSE(host_activate(h.get(), ACT_COUNT));
+    sink.events.clear();
+
+    SECTION("copy hides and clears the query") {
+        CHECK(host_activate(h.get(), ACT_COPY));
+        CHECK(sink.events == std::vector<std::string>{"copy 'secret' true 7", "hide", "reset 0", "query ''"});
+        CHECK_FALSE(host_shown(h.get()));
+    }
+
+    SECTION("set_query keeps the window shown") {
+        CHECK(host_activate(h.get(), ACT_SET_QUERY));
+        CHECK(sink.events == std::vector<std::string>{"reset 0", "query 'a next'"});
+        CHECK(host_shown(h.get()));
+        CHECK(host_section(h.get(), 0).generation == 2);
+    }
+
+    SECTION("invoke with keep shown re-runs the unchanged query") {
+        CHECK(host_activate(h.get(), ACT_KEEP));
+        REQUIRE(pump(h.get(), [&h] {
+            return host_section(h.get(), 0).generation == 2 && !host_section(h.get(), 0).items.empty();
+        }));
+        CHECK(host_shown(h.get()));
+        CHECK_FALSE(has_event(sink, "query 'q'"));
+        CHECK(take_act_invokes() == std::vector<std::string>{"keep k"});
+    }
+
+    SECTION("invoke with hide") {
+        CHECK(host_activate(h.get(), ACT_HIDE));
+        REQUIRE(pump(h.get(), [&h] {
+            return !host_shown(h.get());
+        }));
+        CHECK(sink.events == std::vector<std::string>{"hide", "reset 0", "query ''"});
+        CHECK(take_act_invokes() == std::vector<std::string>{"hide k"});
+    }
+
+    SECTION("a follow-up replaces the disposition") {
+        CHECK(host_activate(h.get(), ACT_FOLLOW));
+        REQUIRE(pump(h.get(), [&sink] {
+            return has_event(sink, "query 'followed'");
+        }));
+        CHECK(host_shown(h.get()));
+        CHECK(host_section(h.get(), 0).generation == 2);
+        CHECK(take_act_invokes() == std::vector<std::string>{"follow k"});
+    }
+
+    SECTION("spawn starts the process in home and hides") {
+        CHECK(host_activate(h.get(), ACT_SPAWN));
+        CHECK_FALSE(host_shown(h.get()));
+        CHECK(test_wait_for_file(paths_join(scratch.path, "spawned"), TEST_TIMEOUT_MS));
+    }
 }
 
 TEST_CASE("host: private directories", "[host]") {

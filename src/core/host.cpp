@@ -1,9 +1,11 @@
 #include "core/host.h"
 
 #include "core/diagnostics.h"
+#include "core/env.h"
 #include "core/instance.h"
 #include "core/log.h"
 #include "core/plugin_loader.h"
+#include "core/spawn.h"
 #include "core/trigger.h"
 #include "core/wake.h"
 
@@ -11,7 +13,11 @@
 
 #include <atomic>
 #include <new>
+#include <span>
+#include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -30,6 +36,9 @@ struct host_instance final {
 struct host final {
     HostSink *sink = nullptr;
     std::string temporary_root; // the only tree the host removes anything from
+    std::string home;           // working directory of spawned processes without a cwd
+    std::vector<std::string> child_environment;
+    u32 sensitive_clear_seconds = 0;
     wake_ptr wake;
     std::atomic<bool> pending{false};
     ipc_server_ptr ipc; // null without serve_ipc
@@ -179,6 +188,31 @@ void report_selection(host *h, const selection &before) {
     }
 }
 
+// a selected instance gets h->query with a query call, every other instance's section is cleared
+void start_generation(host *h) {
+    const u64 generation = ++h->last_generation;
+    for (u32 i = 0; i < h->instances.size(); ++i) {
+        host_instance &hi = h->instances[i];
+        if (hi.instance == nullptr) {
+            continue;
+        }
+
+        trigger_hit hit;
+        if (trigger_select(hi.triggers, h->query, &hit)) {
+            instance_query(hi.instance.get(), generation, h->query, hit);
+            reset_section(h, i, generation);
+        } else if (hi.results.generation != 0) {
+            instance_cancel(hi.instance.get());
+            reset_section(h, i, 0);
+        }
+    }
+
+    const selection before = h->selected;
+    selection_reset(&h->selected);
+    selection_update(&h->selected, h->sections);
+    report_selection(h, before);
+}
+
 void clear_query(host *h) {
     if (h->query.empty()) {
         return;
@@ -212,6 +246,70 @@ void set_shown(host *h, bool shown, window_origin origin) {
     }
     if (!shown) {
         clear_query(h);
+    }
+}
+
+void start_process(
+    const host *h, std::string_view instance, std::span<const std::string> argv, const std::string &cwd) {
+    std::string error;
+    if (!spawn_detached(argv, cwd, h->child_environment, &error)) {
+        log_write(instance, error);
+    }
+}
+
+// action is a copy: hiding and replacing the query clear the section it came from. item_key is
+// empty for a follow-up, which is never an invoke
+void run_action(host *h, u32 index, const result_action &action, std::string_view item_key) {
+    // validation guarantees a payload; an action without one does nothing
+    if (action.args.empty()) {
+        return;
+    }
+
+    host_instance &hi = h->instances[index];
+    switch (action.kind) {
+        case action_kind::spawn:
+            start_process(h, hi.name, action.args, action.cwd.empty() ? h->home : action.cwd);
+            set_shown(h, false, WINDOW_BY_HOST);
+            break;
+        case action_kind::open: {
+            // TODO: don't hardcode non-portable code here
+            const std::string argv[] = {"xdg-open", action.args[0]};
+            start_process(h, hi.name, argv, h->home);
+            set_shown(h, false, WINDOW_BY_HOST);
+            break;
+        }
+        case action_kind::copy:
+            h->sink->clipboard_copy(action.args[0], action.sensitive, h->sensitive_clear_seconds);
+            set_shown(h, false, WINDOW_BY_HOST);
+            break;
+        case action_kind::set_query:
+            // reported even when unchanged, which still puts the cursor at the end
+            host_set_query(h, action.args[0]);
+            h->sink->query_replaced(action.args[0]);
+            break;
+        case action_kind::invoke:
+            if (hi.instance != nullptr && !item_key.empty()) {
+                instance_invoke(hi.instance.get(), action.args[0], std::string{item_key});
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+struct finished_invoke final {
+    u32 instance = 0;
+    invoke_result result;
+};
+
+void finish_invoke(host *h, const finished_invoke &finished) {
+    const invoke_result &result = finished.result;
+    if (result.follow_up.has_value()) {
+        run_action(h, finished.instance, *result.follow_up, {});
+    } else if (result.keep_shown) {
+        start_generation(h);
+    } else {
+        set_shown(h, false, WINDOW_BY_HOST);
     }
 }
 
@@ -266,6 +364,9 @@ host_ptr host_create(host_params params, std::string *error) {
 
     h->sink = params.sink;
     h->temporary_root = params.paths.temporary_root;
+    h->home = params.paths.home;
+    h->child_environment = env_child_environment(params.env);
+    h->sensitive_clear_seconds = params.cfg.sensitive_clear_seconds;
     h->wake = wake_open(error);
     if (h->wake == nullptr) {
         return nullptr;
@@ -319,6 +420,8 @@ void host_on_wake(host *h) {
     }
 
     const selection before = h->selected;
+    // completed after draining, since they can start a generation or hide, clearing sections
+    std::vector<finished_invoke> invokes;
     for (u32 i = 0; i < h->instances.size(); ++i) {
         host_instance &hi = h->instances[i];
         instance_updates updates;
@@ -336,10 +439,17 @@ void host_on_wake(host *h) {
         if (results_apply(&hi.results, &updates.section, &change)) {
             h->sink->section_changed(i, change);
         }
+        for (invoke_result &result : updates.invokes) {
+            invokes.push_back(finished_invoke{i, std::move(result)});
+        }
     }
 
     selection_update(&h->selected, h->sections);
     report_selection(h, before);
+
+    for (const finished_invoke &finished : invokes) {
+        finish_invoke(h, finished);
+    }
 }
 
 void host_set_query(host *h, std::string_view query) {
@@ -347,28 +457,7 @@ void host_set_query(host *h, std::string_view query) {
         return;
     }
     h->query.assign(query);
-    const u64 generation = ++h->last_generation;
-
-    for (u32 i = 0; i < h->instances.size(); ++i) {
-        host_instance &hi = h->instances[i];
-        if (hi.instance == nullptr) {
-            continue;
-        }
-
-        trigger_hit hit;
-        if (trigger_select(hi.triggers, query, &hit)) {
-            instance_query(hi.instance.get(), generation, query, hit);
-            reset_section(h, i, generation);
-        } else if (hi.results.generation != 0) {
-            instance_cancel(hi.instance.get());
-            reset_section(h, i, 0);
-        }
-    }
-
-    const selection before = h->selected;
-    selection_reset(&h->selected);
-    selection_update(&h->selected, h->sections);
-    report_selection(h, before);
+    start_generation(h);
 }
 
 bool host_shown(const host *h) {
@@ -415,4 +504,21 @@ bool host_select(host *h, u32 instance, u32 item) {
     const bool selected = selection_select(&h->selected, h->sections, instance, item);
     report_selection(h, before);
     return selected;
+}
+
+bool host_activate(host *h, u32 action) {
+    const selection &s = h->selected;
+    if (!s.active || s.instance >= h->instances.size()) {
+        return false;
+    }
+    const section &results = h->instances[s.instance].results;
+    if (s.item >= results.items.size() || action >= results.items[s.item].actions.size()) {
+        return false;
+    }
+
+    const result_item &item = results.items[s.item];
+    const result_action chosen = item.actions[action];
+    const std::string key = item.key;
+    run_action(h, s.instance, chosen, key);
+    return true;
 }

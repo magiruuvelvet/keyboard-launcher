@@ -37,6 +37,7 @@ add_executable(kbd_launcher_tests
     core/plugin_loader_test.cpp
     core/results_test.cpp
     core/selection_test.cpp
+    core/spawn_test.cpp
     core/trigger_test.cpp
     core/utf8_test.cpp
 )

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/config.h"
+#include "core/env.h"
 #include "core/ipc.h"
 #include "core/paths.h"
 #include "core/plugin_abi.h"
@@ -39,6 +40,10 @@ public:
     // that may follow a no-op
     virtual void query_replaced(std::string_view query) = 0;
 
+    // places text on the clipboard. a sensitive copy is marked for clipboard managers and given
+    // up after clear_seconds if the selection still holds it
+    virtual void clipboard_copy(std::string_view text, bool sensitive, u32 clear_seconds) = 0;
+
     // quit was acknowledged; the UI ends its event loop and then destroys the host
     virtual void quit_requested() = 0;
 };
@@ -56,6 +61,8 @@ struct host_params final {
     // diagnostics
     std::vector<std::string> config_errors;
     std::vector<host_builtin> builtins;
+    // the variables the host overrode on itself, restored for spawned processes
+    env_snapshot env;
     HostSink *sink = nullptr; // required; outlives the host
     // serves commands on paths.socket_file, which needs the singleton lock held
     bool serve_ipc = false;
@@ -78,8 +85,9 @@ host_ptr host_create(host_params params, std::string *error);
 // polls readable while worker updates or an IPC command wait for host_on_wake
 int host_wake_fd(const host *h);
 
-// runs a waiting IPC command, then drains every instance into its section and reports the
-// changes to the sink
+// runs a waiting IPC command, drains every instance into its section and reports the changes to
+// the sink, then completes finished invokes: a follow-up action runs as if activated, otherwise
+// keep shown re-runs the current query as a new generation and anything else hides the window
 void host_on_wake(host *h);
 
 // whether the host considers the window shown; it starts hidden
@@ -110,3 +118,8 @@ bool host_navigate(host *h, selection_move move, u32 columns);
 
 // a pointer selection; false for an item that doesn't exist
 bool host_select(host *h, u32 instance, u32 item);
+
+// runs action, 0 being the default, of the selected item: spawn, open and copy hide the window,
+// set_query replaces the query and invoke leaves the window to the plugin's result. false when
+// nothing is selected or the item has no such action
+bool host_activate(host *h, u32 action);

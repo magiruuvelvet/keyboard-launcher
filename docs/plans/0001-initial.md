@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 16, 2026-12-03. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 17, 2026-12-03. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -74,7 +74,8 @@ Client exit codes are `0` for success, `1` when no host is running, `2` for usag
 All processes started by the host (actions of kind `spawn` and `open`, section 6.3) obey these rules.
 
 - The child is fully detached: new session, not a child of the host after startup (double fork or equivalent), stdin/stdout/stderr bound to `/dev/null`, no inherited file descriptors besides those three.
-- The working directory is the action's `cwd` if given, else `$HOME`.
+- The working directory is the action's `cwd` if given, else `$HOME`. A `cwd` that is not an absolute path to a directory is a failure to start.
+- A program name containing `/` is a path, resolved against the working directory when relative. Any other name is searched in the `PATH` of the child's environment, or the system default search path without one; relative `PATH` elements, including empty ones, are skipped.
 - The environment is the one the host was started with. Variables the host changes on itself to force X11 are restored to their original value, or removed if they were originally unset. In a Wayland session, launched applications therefore pick their native backend unless the user's environment says otherwise.
 - The host does not wait for, track or reap the launched program beyond what detaching requires.
 - Failure to start is logged; it is not reported to the plugin.

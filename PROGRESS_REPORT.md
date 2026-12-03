@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the singleton lock, IPC server and client, role dispatch and the xcb override. Next: activation and action kinds. Plan 0001 is at spec revision 16 and impl revision 12; 0002 is a rough revision 2. The suite has 86 test cases. The host path under xcb is untested here, since the sandbox has no X server.
+Last landed: activation, invoke results, detached spawn, open and the clipboard. Next: the builtins and the reload flow. Plan 0001 is at spec revision 17 and impl revision 13; 0002 is a rough revision 2. The suite has 91 test cases. The clipboard and the xcb path have no automated test yet and need checking on the host.
 
 ## References
 
@@ -36,7 +36,7 @@ The order is the intended implementation order and may be resorted.
 10. [x] Host: routing, generations, wake fd, drain, host diagnostics
 11. [x] Selection: modes, navigation, diagnostic rows skipped
 12. [x] Singleton lock, IPC thread, multi-line reply, client, role dispatch, xcb override
-13. [ ] Activation, invoke results, spawn, open, copy, sensitive copy
+13. [x] Activation, invoke results, spawn, open, copy, sensitive copy
 14. [ ] Builtin quit, reload, help; reload flow, degraded start
 15. [ ] UI: window, placement, activation, focus loss, ESC closes the window
 16. [ ] UI: theme, result model, diagnostic rows, QML delegates
@@ -48,6 +48,8 @@ The order is the intended implementation order and may be resorted.
 22. [ ] 0002 plugins: dns, virsh, pass
 
 ## Changelog
+
+- 2026-12-03: Spawn searches the child environment's `PATH`, skipping relative elements, and refuses a relative `cwd`. Otherwise what starts would depend on the host's own working directory, which nobody configures.
 
 - 2026-12-03: The IPC thread serves one connection at a time with a single reply slot instead of a command queue. Commands run in arrival order on the main thread either way, and one slot leaves no queue to drain at shutdown. The host owns the server and the shown state, and hiding clears the query.
 

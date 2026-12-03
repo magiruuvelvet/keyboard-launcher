@@ -28,3 +28,13 @@ std::vector<std::string> env_child_entries(const env_snapshot &snapshot, const c
     }
     return entries;
 }
+
+std::optional<std::string_view> env_entry_value(std::span<const std::string> entries, std::string_view name) {
+    for (const std::string &entry : entries) {
+        const std::string_view view{entry};
+        if (view.size() > name.size() && view.starts_with(name) && view[name.size()] == '=') {
+            return view.substr(name.size() + 1);
+        }
+    }
+    return std::nullopt;
+}

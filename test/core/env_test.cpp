@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <unistd.h>
@@ -38,6 +40,13 @@ TEST_CASE("env: child entries restore originals", "[env]") {
 TEST_CASE("env: empty snapshot passes the environment through", "[env]") {
     const char *const environ_list[] = {"A=1", "B=2", nullptr};
     CHECK(env_child_entries(env_snapshot{}, environ_list) == std::vector<std::string>{"A=1", "B=2"});
+}
+
+TEST_CASE("env: entry lookup", "[env]") {
+    const std::vector<std::string> entries = {"PATHX=1", "PATH=", "PATH=/bin"};
+    CHECK(env_entry_value(entries, "PATH") == std::optional<std::string_view>{""});
+    CHECK(env_entry_value(entries, "PATHX") == std::optional<std::string_view>{"1"});
+    CHECK_FALSE(env_entry_value(entries, "PAT").has_value());
 }
 
 TEST_CASE("env: override keeps the first original", "[env]") {
