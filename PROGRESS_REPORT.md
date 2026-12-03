@@ -8,7 +8,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 - TODO items are keyword based, never full sentences.
 - A finished item is checked off without adding anything. If what landed differs from the item, the item is rewritten at its current length.
 - Unchecked items are rewritten as the implementation materializes and upcoming work becomes concrete.
-- The changelog keeps only entries with a clear justification, such as deviations from the plan, technology changes or hard problems that got solved. Routine progress stays out of it. An entry stays under 80 words, preferably 30 to 50, and states the decision and its reason rather than the investigation.
+- The changelog keeps only entries with a clear justification, such as deviations from the plan, technology changes or hard problems that got solved. Routine progress stays out of it. An entry stays under 80 words, preferably 30 to 50, and states the decision and its reason rather than the investigation. Entries are dated bullets in reverse chronological order with a blank line between consecutive entries. New entries go at the top.
 
 ## Status
 
