@@ -1,0 +1,576 @@
+#include "core/instance.h"
+
+#include "core/log.h"
+#include "core/str.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <concepts>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <new>
+#include <optional>
+#include <string>
+#include <thread>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace {
+
+struct instance_task final {
+    enum kind_t {
+        TASK_QUERY,
+        TASK_VISIBLE,
+        TASK_INVOKE,
+        TASK_DESTROY,
+    };
+
+    kind_t kind = TASK_DESTROY;
+    u64 generation = 0;
+    u32 trigger_index = 0;
+    std::string query;
+    std::vector<std::string> strings; // captures for query, keys for visible
+    std::string action_id;
+    std::string item_key;
+};
+
+// per-generation bookkeeping survives drains; updates is what the next drain hands over
+struct instance_staging final {
+    u64 generation = 0;
+    u64 query_generation = 0; // the generation whose query call is running, 0 between calls
+    u32 accepted = 0;
+    u32 diagnostic_count = 0;
+    std::unordered_set<std::string> keys;
+    instance_updates updates;
+    bool pending = false;
+};
+
+} // namespace
+
+struct kbl_instance final {
+    // immutable while the worker runs
+    std::string name;
+    const kbl_plugin *plugin = nullptr;
+    std::vector<config_setting> settings;
+    u32 item_cap = 0;
+    std::string private_dir;
+    std::string config_dir;
+    instance_notify notify;
+
+    // worker only
+    void *plugin_state = nullptr;
+    std::optional<result_action> follow_up;
+
+    std::mutex queue_mutex;
+    std::condition_variable queue_changed;
+    std::deque<instance_task> tasks;
+    bool closed = false;
+
+    // written under state_mutex, read without it by is_canceled
+    std::atomic<u64> generation{0};
+
+    std::mutex state_mutex;
+    std::condition_variable generation_changed;
+    instance_staging staging;
+
+    std::thread worker;
+};
+
+namespace {
+
+// the instance whose invoke runs on this thread, which confines follow_up to it
+thread_local kbl_instance *invoking = nullptr;
+
+bool canceled(const kbl_instance *instance, u64 generation) {
+    return generation == 0 || instance->generation.load(std::memory_order_acquire) != generation;
+}
+
+// a generation-scoped update is accepted only for the current generation, and a push only while
+// its query call runs. state_mutex held
+bool staging_open(const instance_staging &staging, u64 generation) {
+    return generation != 0 && staging.generation == generation;
+}
+
+bool staging_pushable(const instance_staging &staging, u64 generation) {
+    return staging_open(staging, generation) && staging.query_generation == generation;
+}
+
+// runs fn under state_mutex; fn returns true when it staged something. the notification happens
+// after unlocking and only on the transition from drained to pending
+template<std::invocable<instance_staging &> F>
+void stage(kbl_instance *instance, F fn) {
+    bool wake = false;
+    {
+        const std::lock_guard<std::mutex> lock{instance->state_mutex};
+        if (fn(instance->staging)) {
+            wake = !instance->staging.pending;
+            instance->staging.pending = true;
+        }
+    }
+    if (wake && instance->notify.fn != nullptr) {
+        instance->notify.fn(instance->notify.context);
+    }
+}
+
+void set_generation(kbl_instance *instance, u64 generation) {
+    {
+        const std::lock_guard<std::mutex> lock{instance->state_mutex};
+        instance_staging &staging = instance->staging;
+        staging.generation = generation;
+        staging.accepted = 0;
+        staging.diagnostic_count = 0;
+        staging.keys.clear();
+        staging.updates.layout.reset();
+        staging.updates.items.clear();
+        staging.updates.images.clear();
+        staging.updates.diagnostics.clear();
+        staging.pending = staging.updates.created.has_value() || !staging.updates.invokes.empty();
+        instance->generation.store(generation, std::memory_order_release);
+    }
+    instance->generation_changed.notify_all();
+}
+
+void enqueue(kbl_instance *instance, instance_task task) {
+    {
+        const std::lock_guard<std::mutex> lock{instance->queue_mutex};
+        if (instance->closed) {
+            return;
+        }
+
+        std::deque<instance_task> &tasks = instance->tasks;
+        if (task.kind == instance_task::TASK_QUERY) {
+            const u64 generation = task.generation;
+            std::erase_if(tasks, [generation](const instance_task &queued) {
+                return queued.kind == instance_task::TASK_VISIBLE && queued.generation < generation;
+            });
+        }
+
+        // a query or visible task replaces a queued one of its kind in place
+        const instance_task::kind_t kind = task.kind;
+        const auto queued = std::find_if(tasks.begin(), tasks.end(), [kind](const instance_task &other) {
+            return other.kind == kind;
+        });
+        const bool replaceable = kind == instance_task::TASK_QUERY || kind == instance_task::TASK_VISIBLE;
+        if (replaceable && queued != tasks.end()) {
+            *queued = std::move(task);
+        } else {
+            tasks.push_back(std::move(task));
+        }
+    }
+    instance->queue_changed.notify_one();
+}
+
+bool next_task(kbl_instance *instance, instance_task *out) {
+    std::unique_lock<std::mutex> lock{instance->queue_mutex};
+    instance->queue_changed.wait(lock, [instance] {
+        return !instance->tasks.empty();
+    });
+    *out = std::move(instance->tasks.front());
+    instance->tasks.pop_front();
+    return out->kind != instance_task::TASK_DESTROY;
+}
+
+void set_query_generation(kbl_instance *instance, u64 generation) {
+    const std::lock_guard<std::mutex> lock{instance->state_mutex};
+    instance->staging.query_generation = generation;
+}
+
+std::vector<kbl_str> str_list(const std::vector<std::string> &strings) {
+    std::vector<kbl_str> out;
+    out.reserve(strings.size());
+    for (const std::string &s : strings) {
+        out.push_back(str_from(s));
+    }
+    return out;
+}
+
+void run_task(kbl_instance *instance, instance_task *task) {
+    const kbl_plugin *plugin = instance->plugin;
+    switch (task->kind) {
+        case instance_task::TASK_QUERY: {
+            const std::vector<kbl_str> captures = str_list(task->strings);
+            kbl_match match{};
+            match.query = str_from(task->query);
+            match.trigger_index = task->trigger_index;
+            match.captures = captures.data();
+            match.capture_count = static_cast<u32>(captures.size());
+
+            set_query_generation(instance, task->generation);
+            plugin->query(instance->plugin_state, task->generation, &match);
+            set_query_generation(instance, 0);
+            break;
+        }
+        case instance_task::TASK_VISIBLE: {
+            const std::vector<kbl_str> keys = str_list(task->strings);
+            plugin->visible(instance->plugin_state, task->generation, keys.data(), static_cast<u32>(keys.size()));
+            break;
+        }
+        case instance_task::TASK_INVOKE: {
+            instance->follow_up.reset();
+            invoking = instance;
+            const u32 disposition =
+                plugin->invoke(instance->plugin_state, str_from(task->action_id), str_from(task->item_key));
+            invoking = nullptr;
+
+            // any value other than keep shown hides, the inert choice for an unknown disposition
+            invoke_result result;
+            result.keep_shown = disposition == KBL_INVOKE_KEEP_SHOWN;
+            result.follow_up = std::move(instance->follow_up);
+            instance->follow_up.reset();
+            stage(instance, [&result](instance_staging &staging) {
+                staging.updates.invokes.push_back(std::move(result));
+                return true;
+            });
+            break;
+        }
+        case instance_task::TASK_DESTROY:
+        default:
+            break;
+    }
+}
+
+const kbl_host *host_services();
+
+void worker_main(kbl_instance *instance) {
+    const bool created = instance->plugin->create(host_services(), instance, &instance->plugin_state);
+    stage(instance, [created](instance_staging &staging) {
+        staging.updates.created = created;
+        return true;
+    });
+
+    if (!created) {
+        const std::lock_guard<std::mutex> lock{instance->queue_mutex};
+        instance->closed = true;
+        instance->tasks.clear();
+        return;
+    }
+
+    instance_task task;
+    while (next_task(instance, &task)) {
+        run_task(instance, &task);
+    }
+    instance->plugin->destroy(instance->plugin_state);
+}
+
+// copies a plugin string for a service call; a violation is logged and the call discarded
+bool service_string(const kbl_instance *instance, const char *service, kbl_str value, std::string *out) {
+    const str_status status = str_copy(value, out);
+    if (status != str_status::ok) {
+        log_print(instance->name, "{} discarded: {}", service, str_status_message("argument", value, status));
+        return false;
+    }
+    return true;
+}
+
+bool host_setting(kbl_instance *instance, kbl_str key, u32 index, kbl_str *out) {
+    std::string name;
+    if (out == nullptr || !service_string(instance, "setting", key, &name)) {
+        return false;
+    }
+
+    for (const config_setting &setting : instance->settings) {
+        if (setting.key == name) {
+            if (index >= setting.values.size()) {
+                return false;
+            }
+            *out = str_from(setting.values[index]);
+            return true;
+        }
+    }
+    return false;
+}
+
+u32 host_item_cap(kbl_instance *instance) {
+    return instance->item_cap;
+}
+
+kbl_str host_private_dir(kbl_instance *instance) {
+    return str_from(instance->private_dir);
+}
+
+kbl_str host_config_dir(kbl_instance *instance) {
+    return str_from(instance->config_dir);
+}
+
+void host_follow_up(kbl_instance *instance, const kbl_action *action) {
+    if (invoking != instance) {
+        log_print(instance->name, "follow_up discarded: called outside invoke");
+        return;
+    }
+    if (action == nullptr) {
+        log_print(instance->name, "follow_up discarded: no action");
+        return;
+    }
+
+    result_action copy;
+    std::string error;
+    if (!results_copy_action(*action, &copy, &error)) {
+        log_print(instance->name, "follow_up discarded: {}", error);
+        return;
+    }
+    if (copy.kind == action_kind::invoke) {
+        log_print(instance->name, "follow_up discarded: invoke can't be a follow-up");
+        return;
+    }
+    instance->follow_up = std::move(copy);
+}
+
+void host_log(kbl_instance *instance, kbl_str message) {
+    std::string text;
+    if (service_string(instance, "log", message, &text)) {
+        log_write(instance->name, text);
+    }
+}
+
+bool host_is_canceled(kbl_instance *instance, u64 generation) {
+    return canceled(instance, generation);
+}
+
+bool host_wait(kbl_instance *instance, u64 generation, u32 milliseconds) {
+    std::unique_lock<std::mutex> lock{instance->state_mutex};
+    const bool stopped =
+        instance->generation_changed.wait_for(lock, std::chrono::milliseconds{milliseconds}, [instance, generation] {
+            return canceled(instance, generation);
+        });
+    return !stopped;
+}
+
+void host_set_layout(kbl_instance *instance, u64 generation, u32 layout) {
+    section_layout value;
+    if (!results_layout(layout, &value)) {
+        log_print(instance->name, "set_layout discarded: layout {} is unknown", layout);
+        return;
+    }
+
+    stage(instance, [generation, value](instance_staging &staging) {
+        if (!staging_open(staging, generation)) {
+            return false;
+        }
+        staging.updates.layout = value;
+        return true;
+    });
+}
+
+// remaining cap of a running query's generation, 0 once it is superseded or has returned
+u32 push_room(kbl_instance *instance, u64 generation) {
+    const std::lock_guard<std::mutex> lock{instance->state_mutex};
+    const instance_staging &staging = instance->staging;
+    if (!staging_pushable(staging, generation)) {
+        return 0;
+    }
+    return instance->item_cap - std::min(staging.accepted, instance->item_cap);
+}
+
+void host_push_items(kbl_instance *instance, u64 generation, const kbl_item *items, u32 count) {
+    const u32 room = push_room(instance, generation);
+    if (room == 0 || count == 0) {
+        return;
+    }
+    if (items == nullptr) {
+        log_print(instance->name, "push_items discarded: items is null with count {}", count);
+        return;
+    }
+
+    // copying happens outside the lock; entries past the remaining cap are never read
+    std::vector<result_item> copies;
+    copies.reserve(std::min(room, count));
+    for (u32 i = 0; i < count && copies.size() < room; ++i) {
+        result_item item;
+        std::string error;
+        if (results_copy_item(items[i], &item, &error)) {
+            copies.push_back(std::move(item));
+        } else {
+            log_print(instance->name, "item {} dropped: {}", i, error);
+        }
+    }
+
+    // another thread may have pushed for the same generation since push_room
+    std::vector<std::string> duplicates;
+    const u32 cap = instance->item_cap;
+    stage(instance, [generation, cap, &copies, &duplicates](instance_staging &staging) {
+        if (!staging_pushable(staging, generation)) {
+            return false;
+        }
+
+        const u32 before = staging.accepted;
+        for (result_item &item : copies) {
+            if (staging.accepted >= cap) {
+                break;
+            }
+            if (!staging.keys.insert(item.key).second) {
+                duplicates.push_back(std::move(item.key));
+                continue;
+            }
+            staging.updates.items.push_back(std::move(item));
+            ++staging.accepted;
+        }
+        return staging.accepted != before;
+    });
+
+    for (const std::string &key : duplicates) {
+        log_print(instance->name, "item dropped: key {} was already pushed", key);
+    }
+}
+
+void host_set_image(kbl_instance *instance, u64 generation, kbl_str key, kbl_str image) {
+    image_update update;
+    if (!service_string(instance, "set_image", key, &update.key) ||
+        !service_string(instance, "set_image", image, &update.image)) {
+        return;
+    }
+
+    // a key outside the section, such as one beyond the cap, has nothing to update
+    stage(instance, [generation, &update](instance_staging &staging) {
+        if (!staging_open(staging, generation) || !staging.keys.contains(update.key)) {
+            return false;
+        }
+        staging.updates.images.push_back(std::move(update));
+        return true;
+    });
+}
+
+void host_diagnostic(kbl_instance *instance, u64 generation, kbl_str message) {
+    std::string text;
+    if (message.len == 0 || !service_string(instance, "diagnostic", message, &text)) {
+        return;
+    }
+
+    bool over_limit = false;
+    stage(instance, [generation, &text, &over_limit](instance_staging &staging) {
+        if (!staging_open(staging, generation)) {
+            return false;
+        }
+        if (staging.diagnostic_count >= KBL_MAX_DIAGNOSTICS) {
+            over_limit = true;
+            return false;
+        }
+        ++staging.diagnostic_count;
+        staging.updates.diagnostics.push_back(std::move(text));
+        return true;
+    });
+
+    if (over_limit) {
+        log_print(instance->name, "diagnostic discarded: the limit is {} per generation", +KBL_MAX_DIAGNOSTICS);
+    }
+}
+
+const kbl_host HOST_SERVICES = {
+    host_setting,
+    host_item_cap,
+    host_private_dir,
+    host_config_dir,
+    host_follow_up,
+    host_log,
+    host_is_canceled,
+    host_wait,
+    host_set_layout,
+    host_push_items,
+    host_set_image,
+    host_diagnostic,
+};
+
+const kbl_host *host_services() {
+    return &HOST_SERVICES;
+}
+
+} // namespace
+
+void instance_destroy::operator()(kbl_instance *instance) const {
+    // pruning comes first; canceling wakes the worker, which must not pick up a doomed task
+    {
+        const std::lock_guard<std::mutex> lock{instance->queue_mutex};
+        if (!instance->closed) {
+            // both belong to canceled generations and could not show anything
+            std::erase_if(instance->tasks, [](const instance_task &task) {
+                return task.kind == instance_task::TASK_QUERY || task.kind == instance_task::TASK_VISIBLE;
+            });
+            instance_task task;
+            task.kind = instance_task::TASK_DESTROY;
+            instance->tasks.push_back(std::move(task));
+            instance->closed = true;
+        }
+    }
+    instance->queue_changed.notify_one();
+    set_generation(instance, 0);
+
+    if (instance->worker.joinable()) {
+        instance->worker.join();
+    }
+    delete instance;
+}
+
+instance_ptr instance_start(instance_params params) {
+    kbl_instance *instance = new (std::nothrow) kbl_instance{};
+    if (instance == nullptr) {
+        return nullptr;
+    }
+
+    instance->name = std::move(params.name);
+    instance->plugin = params.plugin;
+    instance->settings = std::move(params.settings);
+    instance->item_cap = params.item_cap;
+    instance->private_dir = std::move(params.private_dir);
+    instance->config_dir = std::move(params.config_dir);
+    instance->notify = params.notify;
+    instance->worker = std::thread{worker_main, instance};
+    return instance_ptr{instance};
+}
+
+void instance_query(kbl_instance *instance, u64 generation, std::string_view query, const trigger_hit &hit) {
+    set_generation(instance, generation);
+
+    instance_task task;
+    task.kind = instance_task::TASK_QUERY;
+    task.generation = generation;
+    task.trigger_index = hit.trigger_index;
+    task.query.assign(query);
+    task.strings = hit.captures;
+    enqueue(instance, std::move(task));
+}
+
+void instance_cancel(kbl_instance *instance) {
+    set_generation(instance, 0);
+}
+
+void instance_visible(kbl_instance *instance, u64 generation, std::vector<std::string> keys) {
+    if (instance->plugin->visible == nullptr) {
+        return;
+    }
+
+    instance_task task;
+    task.kind = instance_task::TASK_VISIBLE;
+    task.generation = generation;
+    task.strings = std::move(keys);
+    enqueue(instance, std::move(task));
+}
+
+void instance_invoke(kbl_instance *instance, std::string action_id, std::string item_key) {
+    set_generation(instance, 0);
+
+    instance_task task;
+    task.kind = instance_task::TASK_INVOKE;
+    task.action_id = std::move(action_id);
+    task.item_key = std::move(item_key);
+    enqueue(instance, std::move(task));
+}
+
+u64 instance_generation(const kbl_instance *instance) {
+    return instance->generation.load(std::memory_order_acquire);
+}
+
+bool instance_drain(kbl_instance *instance, instance_updates *out) {
+    const std::lock_guard<std::mutex> lock{instance->state_mutex};
+    instance_staging &staging = instance->staging;
+    if (!staging.pending) {
+        return false;
+    }
+
+    *out = std::move(staging.updates);
+    out->generation = staging.generation;
+    staging.updates = instance_updates{};
+    staging.pending = false;
+    return true;
+}

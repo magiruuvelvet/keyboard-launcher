@@ -9,12 +9,12 @@
 enum class trigger_match {
     any,
     prefix,
-    regex
+    regex,
 };
 
 enum class private_dir_kind {
     temporary,
-    persistent
+    persistent,
 };
 
 // lines are 1-based; 0 means none applies

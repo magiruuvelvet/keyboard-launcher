@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 8, 2026-12-01. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 9, 2026-12-03. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -18,9 +18,8 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 | Path | Contents |
 |---|---|
 | `src/core/diagnostics.{h,cpp}` | Host diagnostic list. |
-| `src/core/results.{h,cpp}` | Per-instance sections, item validation, cap. |
+| `src/core/results.{h,cpp}` | Per-instance sections, applying drained `instance_updates`. |
 | `src/core/selection.{h,cpp}` | Selection modes and keyboard navigation. |
-| `src/core/instance.{h,cpp}` | Worker thread, task deque, host service table, staging buffer. |
 | `src/core/host.{h,cpp}` | Host state, routing, generations, command queue, reload. |
 | `src/core/wake.h`, `wake_linux.cpp`, `wake_pipe.cpp` | Wakeup descriptor: `eventfd` on Linux, a self-pipe elsewhere. |
 | `src/core/lock.h`, `lock_posix.cpp` | Singleton `flock` in the directory from `paths_prepare_private_root`. |
@@ -60,25 +59,14 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 
 ## Plugin ABI, host side
 
-- The host defines `struct kbl_instance`.
-- Host-to-plugin strings point into `std::string` storage, which provides the terminator. Absent ones point to a static `""`.
-- Staging checks every length and count against the `KBL_MAX_*` constants before any allocation, and computes sizes only from checked values.
-- `follow_up` copies the action into the instance's pending follow-up slot, and the host consumes that slot after `invoke` returns. The plugin can therefore wipe a secret payload right after the call.
 - Builtin sources implement the same descriptor and run on the same worker machinery. Their `invoke` reaches `quit` and `reload` through a control table that the host passes to builtin `create`.
-
-## Instance workers
-
-- Each instance owns one `std::thread` plus a task deque guarded by a `std::mutex` and a `std::condition_variable`.
-- Enqueuing a `query` replaces a queued `query` in place and drops queued `visible` tasks of older generations. Enqueuing a `visible` replaces a queued `visible`. A `visible` never runs while a `query` is queued ahead of it.
-- Each instance has an `std::atomic<u64>` holding its current generation, with 0 meaning none. "Is canceled" compares against it without taking a lock. `wait` blocks on a per-instance condition variable with a deadline. The variable is notified whenever the current generation changes, including when `destroy` cancels it.
-- Pushes, image updates, layout changes and plugin diagnostics go into a per-instance staging buffer under its own mutex. The cap, the diagnostic limit, item validation and duplicate-key detection run at staging time, which bounds memory before the main thread drains. Updates whose generation no longer matches are dropped at drain time.
-- `destroy` is the last task. The main thread joins the worker afterwards.
 
 ## Routing and results
 
 - The host compiles a `trigger` set per instance when it creates the instance, and calls `trigger_select` on the main thread only.
 - A query change increments the host-wide generation counter. Every instance whose first matching trigger selects it gets the new generation and a `query` task. Its match context carries copies of the query and its captures, with unset groups as empty strings. Every other instance with a current generation is set to 0 and its section is dropped.
 - Core keeps one section per instance: generation, layout, items, and a key-to-index map for `set image` and selection tracking.
+- `host_on_wake` calls `instance_drain` for every instance and drops drained updates whose generation no longer matches the section's. It applies `created` as enablement or a host diagnostic, and each `invoke_result` as a follow-up action or a disposition.
 - Selection lives in core. Navigation takes the section list and the grid column count, which `src/ui` derives from the window width and `Theme` cell metrics. That keeps spec 7.4 and 7.5 testable without Qt.
 - `src/ui` flattens sections into header, list and grid rows. A grid row exposes its cells as a `QVariantList` of maps, which a `Repeater` consumes through plain references. An image update emits `dataChanged` for the affected row only.
 - After every scroll, resize or row change, `src/ui` computes the visible keys of each instance from `contentY`, with a margin of one viewport height. Core enqueues `visible` only when an instance's key set actually changed.

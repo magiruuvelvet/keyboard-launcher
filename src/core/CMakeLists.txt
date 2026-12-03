@@ -6,13 +6,18 @@ kbd_launcher_platform_sources(plugin_loader_sources plugin_loader
     POSIX plugin_loader_posix.cpp
 )
 
+find_package(Threads REQUIRED)
+
 add_library(kbd_launcher_core STATIC
     config.cpp
     config_yaml.cpp
     env.cpp
+    instance.cpp
     log.cpp
     paths.cpp
     plugin_loader.cpp
+    results.cpp
+    str.cpp
     trigger.cpp
     utf8.cpp
     ${core_platform_sources}
@@ -23,6 +28,7 @@ add_library(kbd_launcher_core STATIC
 target_include_directories(kbd_launcher_core PUBLIC "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kbd_launcher_core
     PUBLIC
+        Threads::Threads
         fmt::fmt
     PRIVATE
         ${CMAKE_DL_LIBS}

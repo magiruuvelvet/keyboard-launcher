@@ -1,0 +1,179 @@
+#include "core/results.h"
+
+#include "core/str.h"
+
+#include <fmt/format.h>
+
+#include <concepts>
+#include <string>
+#include <string_view>
+
+namespace {
+
+// field is formatted only on failure, which keeps the common path free of formatting
+template<std::invocable Field>
+bool copy_string(kbl_str value, std::string *out, std::string *error, Field field) {
+    const str_status status = str_copy(value, out);
+    if (status != str_status::ok) {
+        *error = str_status_message(field(), value, status);
+        return false;
+    }
+    return true;
+}
+
+bool copy_optional(
+    kbl_str value, std::string_view prefix, std::string_view name, std::string *out, std::string *error) {
+    return copy_string(value, out, error, [prefix, name] {
+        return fmt::format("{}{}", prefix, name);
+    });
+}
+
+bool copy_required(
+    kbl_str value, std::string_view prefix, std::string_view name, std::string *out, std::string *error) {
+    if (value.len == 0) {
+        *error = fmt::format("{}{} is missing", prefix, name);
+        return false;
+    }
+    return copy_optional(value, prefix, name, out, error);
+}
+
+bool kind_from(u32 value, action_kind *out) {
+    switch (value) {
+        case KBL_ACTION_SPAWN:
+            *out = action_kind::spawn;
+            return true;
+        case KBL_ACTION_OPEN:
+            *out = action_kind::open;
+            return true;
+        case KBL_ACTION_COPY:
+            *out = action_kind::copy;
+            return true;
+        case KBL_ACTION_SET_QUERY:
+            *out = action_kind::set_query;
+            return true;
+        case KBL_ACTION_INVOKE:
+            *out = action_kind::invoke;
+            return true;
+        default:
+            return false;
+    }
+}
+
+const char *kind_name(action_kind kind) {
+    switch (kind) {
+        case action_kind::spawn:
+            return "spawn";
+        case action_kind::open:
+            return "open";
+        case action_kind::copy:
+            return "copy";
+        case action_kind::set_query:
+            return "set_query";
+        case action_kind::invoke:
+            return "invoke";
+        default:
+            return "unknown";
+    }
+}
+
+// prefix names the action in messages, such as "actions[2]."
+bool copy_action(const kbl_action &action, std::string_view prefix, result_action *out, std::string *error) {
+    if (!kind_from(action.kind, &out->kind)) {
+        *error = fmt::format("{}kind {} is unknown", prefix, action.kind);
+        return false;
+    }
+
+    const char *kind = kind_name(out->kind);
+    if (out->kind == action_kind::spawn) {
+        if (action.arg_count == 0) {
+            *error = fmt::format("{}args is empty, spawn needs an argv", prefix);
+            return false;
+        }
+        if (action.arg_count > KBL_MAX_ARGS) {
+            *error = fmt::format("{}args has {} entries, the limit is {}", prefix, action.arg_count, +KBL_MAX_ARGS);
+            return false;
+        }
+    } else if (action.arg_count != 1) {
+        *error = fmt::format("{}args has {} entries, {} needs exactly 1", prefix, action.arg_count, kind);
+        return false;
+    }
+
+    if (action.args == nullptr) {
+        *error = fmt::format("{}args is null with count {}", prefix, action.arg_count);
+        return false;
+    }
+
+    // the program for spawn, the only payload for every other kind
+    if (action.args[0].len == 0) {
+        *error = fmt::format("{}args[0] is empty, {} needs it", prefix, kind);
+        return false;
+    }
+
+    if (!copy_required(action.label, prefix, "label", &out->label, error)) {
+        return false;
+    }
+
+    out->args.resize(action.arg_count);
+    for (u32 i = 0; i < action.arg_count; ++i) {
+        const auto field = [prefix, i] {
+            return fmt::format("{}args[{}]", prefix, i);
+        };
+        if (!copy_string(action.args[i], &out->args[i], error, field)) {
+            return false;
+        }
+    }
+
+    out->cwd.clear();
+    if (out->kind == action_kind::spawn && !copy_optional(action.cwd, prefix, "cwd", &out->cwd, error)) {
+        return false;
+    }
+
+    out->sensitive = out->kind == action_kind::copy && (action.flags & KBL_ACTION_SENSITIVE) != 0;
+    return true;
+}
+
+} // namespace
+
+bool results_copy_action(const kbl_action &action, result_action *out, std::string *error) {
+    return copy_action(action, "", out, error);
+}
+
+bool results_copy_item(const kbl_item &item, result_item *out, std::string *error) {
+    if (!copy_required(item.key, "", "key", &out->key, error) ||
+        !copy_required(item.title, "", "title", &out->title, error) ||
+        !copy_optional(item.subtitle, "", "subtitle", &out->subtitle, error) ||
+        !copy_optional(item.image, "", "image", &out->image, error) ||
+        !copy_optional(item.completion, "", "completion", &out->completion, error)) {
+        return false;
+    }
+
+    if (item.action_count > KBL_MAX_ACTIONS) {
+        *error = fmt::format("actions has {} entries, the limit is {}", item.action_count, +KBL_MAX_ACTIONS);
+        return false;
+    }
+    if (item.action_count != 0 && item.actions == nullptr) {
+        *error = fmt::format("actions is null with count {}", item.action_count);
+        return false;
+    }
+
+    out->actions.resize(item.action_count);
+    for (u32 i = 0; i < item.action_count; ++i) {
+        if (!copy_action(item.actions[i], fmt::format("actions[{}].", i), &out->actions[i], error)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool results_layout(u32 value, section_layout *out) {
+    switch (value) {
+        case KBL_LAYOUT_LIST:
+            *out = section_layout::list;
+            return true;
+        case KBL_LAYOUT_GRID:
+            *out = section_layout::grid;
+            return true;
+        default:
+            return false;
+    }
+}

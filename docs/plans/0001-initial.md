@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 11, 2026-12-01. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 12, 2026-12-03. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -349,12 +349,15 @@ The host passes a service table to `create`, plus an opaque instance token valid
 
 - Every generation-scoped service takes the instance token and a generation number.
 - Calls for superseded generations are accepted and discarded; plugins never need to synchronize with the host to avoid stale updates.
-- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, an unknown action kind, `spawn` without argv, any other kind without exactly one payload, invalid UTF-8, or a limit from section 10.8 exceeded.
+- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, an action without a label, an unknown action kind, `spawn` without argv or with an empty program, any other kind without exactly one non-empty payload, invalid UTF-8, or a limit from section 10.8 exceeded.
+- The `sensitive` flag is ignored on kinds other than `copy`, and `cwd` on kinds other than `spawn`.
+- `set image` for a key not in the generation's section, such as one beyond the item cap, is discarded.
 - A generation remains current for an instance until the next query routed to that instance or a query that no longer selects it.
 
 ### 10.4 Threading and lifecycle of a query
 
 - Each instance owns one dedicated worker thread. All calls into an instance (`create`, `query`, `visible`, `invoke`, `destroy`) run serially on that thread in enqueue order. Plugin state touched only from these calls needs no locking.
+- `create` is the first call. When it fails, no further call reaches the instance, `destroy` included; the plugin releases its partial state before returning.
 - A new generation that selects an instance marks the instance's previous generation canceled and enqueues a `query` call. A queued, not yet started `query` call is replaced, and queued `visible` calls of older generations are discarded.
 - `query` receives the generation number and match context, pushes items via host services and returns when it is done. Returning ends item pushing for that generation; later `push items` calls for it are discarded.
 - `set image`, `set layout` and `diagnostic` stay valid after `query` returns, until the generation is superseded. This lets plugin-owned background threads deliver thumbnails late.
@@ -370,13 +373,13 @@ The host passes a service table to `create`, plus an opaque instance token valid
 ### 10.6 Invoke
 
 - Activating an `invoke` action marks the instance's current generation canceled and enqueues `invoke(action id, item key)` on the instance's worker.
-- `invoke` returns a disposition: hide the window or keep it shown. When kept shown, the host re-runs the current query as a new generation.
+- `invoke` returns a disposition: hide the window or keep it shown. Any other value hides. When kept shown, the host re-runs the current query as a new generation.
 - During `invoke`, the plugin may hand the host one follow-up action of any kind except `invoke` through a host service. The host copies the action at that point (section 10.1). Once `invoke` returns, the host runs the follow-up as if the user had activated it, ignores the disposition, and the window behaves as the action's kind requires. This allows lazy payloads, such as a secret fetched only on activation.
 - Plugins never start processes or touch the clipboard on behalf of the host. Effects that need those use declarative actions.
 
 ### 10.7 Destroy
 
-- The host marks the current generation canceled, enqueues `destroy` and waits for the worker thread to finish.
+- The host discards queued `query` and `visible` calls, enqueues `destroy`, marks the current generation canceled and waits for the worker thread to finish. Queued `invoke` calls still run before `destroy`.
 - Before `destroy` returns, the plugin must stop and join every thread it started. After `destroy` returns, the instance token is invalid and a temporary private directory is removed (section 6.2).
 
 ### 10.8 Trust and failure

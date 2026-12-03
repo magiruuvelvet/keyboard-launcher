@@ -1,0 +1,561 @@
+#include "core/instance.h"
+#include "core/plugin_abi.h"
+#include "core/results.h"
+#include "core/str.h"
+#include "core/trigger.h"
+#include "core/types.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <fmt/format.h>
+
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace {
+
+constexpr auto TEST_TIMEOUT = std::chrono::seconds{10};
+
+// plugin state shared with the test thread. handlers run on the worker
+struct probe final {
+    const kbl_host *host = nullptr;
+    kbl_instance *instance = nullptr;
+    std::function<bool(probe *)> on_create;
+    std::function<void(probe *, u64, const kbl_match *)> on_query;
+    std::function<u32(probe *, kbl_str, kbl_str)> on_invoke;
+
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::vector<std::string> calls; // recorded once a call returns
+    u32 notifications = 0;
+    bool query_entered = false;
+    bool released = false;
+};
+
+// create has no context argument; instance_start runs one probe at a time
+probe *starting_probe = nullptr;
+
+void record(probe *p, std::string call) {
+    {
+        const std::lock_guard<std::mutex> lock{p->mutex};
+        p->calls.push_back(std::move(call));
+    }
+    p->changed.notify_all();
+}
+
+template<typename Pred>
+bool wait_until(probe *p, Pred pred) {
+    std::unique_lock<std::mutex> lock{p->mutex};
+    return p->changed.wait_for(lock, TEST_TIMEOUT, pred);
+}
+
+bool wait_calls(probe *p, std::size_t count) {
+    return wait_until(p, [p, count] {
+        return p->calls.size() >= count;
+    });
+}
+
+std::vector<std::string> calls(probe *p) {
+    const std::lock_guard<std::mutex> lock{p->mutex};
+    return p->calls;
+}
+
+std::string joined(const kbl_str *strings, u32 count) {
+    std::string out;
+    for (u32 i = 0; i < count; ++i) {
+        out += ' ';
+        out += str_view(strings[i]);
+    }
+    return out;
+}
+
+const kbl_plugin PROBE_PLUGIN = [] {
+    kbl_plugin plugin{};
+    plugin.abi_version = KBL_ABI_VERSION;
+    plugin.id = str_from("probe");
+    plugin.create = +[](const kbl_host *host, kbl_instance *instance, void **state) -> bool {
+        probe *p = starting_probe;
+        p->host = host;
+        p->instance = instance;
+        *state = p;
+        const bool ok = p->on_create ? p->on_create(p) : true;
+        record(p, "create");
+        return ok;
+    };
+    plugin.destroy = +[](void *state) {
+        record(static_cast<probe *>(state), "destroy");
+    };
+    plugin.query = +[](void *state, u64 generation, const kbl_match *match) {
+        probe *p = static_cast<probe *>(state);
+        if (p->on_query) {
+            p->on_query(p, generation, match);
+        }
+        record(p, fmt::format("query {}{}", generation, joined(match->captures, match->capture_count)));
+    };
+    plugin.invoke = +[](void *state, kbl_str action_id, kbl_str item_key) -> u32 {
+        probe *p = static_cast<probe *>(state);
+        const u32 disposition = p->on_invoke ? p->on_invoke(p, action_id, item_key) : KBL_INVOKE_HIDE;
+        record(p, fmt::format("invoke {} {}", str_view(action_id), str_view(item_key)));
+        return disposition;
+    };
+    plugin.visible = +[](void *state, u64 generation, const kbl_str *keys, u32 count) {
+        record(static_cast<probe *>(state), fmt::format("visible {}{}", generation, joined(keys, count)));
+    };
+    return plugin;
+}();
+
+instance_params make_params(probe *p) {
+    instance_params params;
+    params.name = "probe";
+    params.plugin = &PROBE_PLUGIN;
+    params.item_cap = 100;
+    params.notify.context = p;
+    params.notify.fn = +[](void *context) {
+        probe *target = static_cast<probe *>(context);
+        {
+            const std::lock_guard<std::mutex> lock{target->mutex};
+            ++target->notifications;
+        }
+        target->changed.notify_all();
+    };
+    return params;
+}
+
+// returns once the outcome of create is staged
+instance_ptr start(probe *p, instance_params params) {
+    starting_probe = p;
+    instance_ptr instance = instance_start(std::move(params));
+    REQUIRE(instance != nullptr);
+    REQUIRE(wait_until(p, [p] {
+        return p->notifications >= 1;
+    }));
+    return instance;
+}
+
+void run_query(kbl_instance *instance, u64 generation, std::vector<std::string> captures) {
+    trigger_hit hit;
+    hit.captures = std::move(captures);
+    instance_query(instance, generation, hit.captures.empty() ? "" : hit.captures[0], hit);
+}
+
+instance_updates drain(kbl_instance *instance) {
+    instance_updates updates;
+    REQUIRE(instance_drain(instance, &updates));
+    return updates;
+}
+
+kbl_item make_item(std::string_view key) {
+    kbl_item item{};
+    item.key = str_from(key);
+    item.title = str_from(key);
+    return item;
+}
+
+std::vector<std::string> keys_of(const instance_updates &updates) {
+    std::vector<std::string> keys;
+    for (const result_item &item : updates.items) {
+        keys.push_back(item.key);
+    }
+    return keys;
+}
+
+void enter_query(probe *p) {
+    {
+        const std::lock_guard<std::mutex> lock{p->mutex};
+        p->query_entered = true;
+    }
+    p->changed.notify_all();
+}
+
+bool wait_query_entered(probe *p) {
+    return wait_until(p, [p] {
+        return p->query_entered;
+    });
+}
+
+// query handlers blocking the worker
+void block_until_canceled(probe *p, u64 generation, const kbl_match *) {
+    enter_query(p);
+    p->host->wait(p->instance, generation, 60000);
+}
+
+void block_until_released(probe *p, u64, const kbl_match *) {
+    enter_query(p);
+    wait_until(p, [p] {
+        return p->released;
+    });
+}
+
+void release(probe *p) {
+    {
+        const std::lock_guard<std::mutex> lock{p->mutex};
+        p->released = true;
+    }
+    p->changed.notify_all();
+}
+
+} // namespace
+
+TEST_CASE("instance: create receives the host services", "[instance]") {
+    probe p;
+    std::vector<std::string> seen;
+    p.on_create = [&seen](probe *self) {
+        kbl_str value{};
+        const auto get = [self, &value](std::string_view key, u32 index) {
+            return self->host->setting(self->instance, str_from(key), index, &value);
+        };
+        if (get("dir", 0)) {
+            seen.push_back(std::string{str_view(value)} + (value.ptr[value.len] == '\0' ? "|nul" : "|none"));
+        }
+        if (get("roots", 1)) {
+            seen.emplace_back(str_view(value));
+        }
+        seen.push_back(get("roots", 2) ? "past end" : "no roots[2]");
+        seen.push_back(get("missing", 0) ? "missing" : "no missing");
+        seen.push_back(self->host->setting(self->instance, kbl_str{nullptr, 3}, 0, &value) ? "null" : "no null");
+        seen.push_back(std::to_string(self->host->item_cap(self->instance)));
+        seen.emplace_back(str_view(self->host->private_dir(self->instance)));
+        seen.emplace_back(str_view(self->host->config_dir(self->instance)));
+        return true;
+    };
+
+    instance_params params = make_params(&p);
+    params.settings = {{"dir", {"/a"}}, {"roots", {"/x", "/y"}}};
+    params.item_cap = 7;
+    params.private_dir = "/private";
+    params.config_dir = "/config";
+    instance_ptr instance = start(&p, std::move(params));
+
+    const instance_updates updates = drain(instance.get());
+    CHECK(updates.created == true);
+    CHECK(
+        seen ==
+        std::vector<std::string>{"/a|nul", "/y", "no roots[2]", "no missing", "no null", "7", "/private", "/config"});
+
+    instance.reset();
+    CHECK(calls(&p) == std::vector<std::string>{"create", "destroy"});
+}
+
+TEST_CASE("instance: a failed create disables the instance", "[instance]") {
+    probe p;
+    p.on_create = [](probe *) {
+        return false;
+    };
+    instance_ptr instance = start(&p, make_params(&p));
+
+    CHECK(drain(instance.get()).created == false);
+    run_query(instance.get(), 1, {"q"});
+    instance_invoke(instance.get(), "a", "k");
+    instance.reset();
+    CHECK(calls(&p) == std::vector<std::string>{"create"});
+}
+
+TEST_CASE("instance: a query stages layout, items, images and diagnostics", "[instance]") {
+    probe p;
+    std::string match_text;
+    p.on_query = [&match_text](probe *self, u64 generation, const kbl_match *match) {
+        match_text = fmt::format(
+            "{} {} {} {}", str_view(match->query), match->trigger_index, match->capture_count,
+            match->captures[1].ptr[match->captures[1].len] == '\0');
+        const kbl_host *host = self->host;
+        host->set_layout(self->instance, generation, KBL_LAYOUT_GRID);
+        host->set_layout(self->instance, generation, 7);
+        const kbl_item first[] = {make_item("a"), make_item("b")};
+        host->push_items(self->instance, generation, first, 2);
+        const kbl_item second[] = {make_item("c")};
+        host->push_items(self->instance, generation, second, 1);
+        host->set_image(self->instance, generation, str_from("b"), str_from("/b.png"));
+        host->set_image(self->instance, generation, str_from("unknown"), str_from("/u.png"));
+        host->diagnostic(self->instance, generation, str_from("slow disk"));
+    };
+    instance_ptr instance = start(&p, make_params(&p));
+    REQUIRE(drain(instance.get()).created == true);
+
+    trigger_hit hit;
+    hit.trigger_index = 2;
+    hit.captures = {"vid foo", "foo"};
+    instance_query(instance.get(), 5, "vid foo", hit);
+    REQUIRE(wait_calls(&p, 2));
+    CHECK(calls(&p)[1] == "query 5 vid foo foo");
+    CHECK(match_text == "vid foo 2 2 true");
+    CHECK(instance_generation(instance.get()) == 5);
+
+    instance_updates updates = drain(instance.get());
+    CHECK_FALSE(updates.created.has_value());
+    CHECK(updates.generation == 5);
+    CHECK(updates.layout == section_layout::grid);
+    CHECK(keys_of(updates) == std::vector<std::string>{"a", "b", "c"});
+    REQUIRE(updates.images.size() == 1);
+    CHECK(updates.images[0].key == "b");
+    CHECK(updates.images[0].image == "/b.png");
+    CHECK(updates.diagnostics == std::vector<std::string>{"slow disk"});
+
+    // one notification for create, one for everything the query staged before the drain
+    CHECK(wait_until(&p, [&p] {
+        return p.notifications == 2;
+    }));
+    CHECK_FALSE(instance_drain(instance.get(), &updates));
+}
+
+TEST_CASE("instance: the item cap bounds how much of a batch is read", "[instance]") {
+    probe p;
+    p.on_query = [](probe *self, u64 generation, const kbl_match *) {
+        // the count lies about the array; ASan flags any read past the cap
+        kbl_item batch[] = {make_item("x"), make_item("a"), make_item("b")};
+        batch[0].title = kbl_str{nullptr, 0};
+        self->host->push_items(self->instance, generation, batch, 1000);
+        self->host->push_items(self->instance, generation, batch + 1, 1);
+    };
+    instance_params params = make_params(&p);
+    params.item_cap = 2;
+    instance_ptr instance = start(&p, std::move(params));
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_calls(&p, 2));
+    CHECK(keys_of(drain(instance.get())) == std::vector<std::string>{"a", "b"});
+}
+
+TEST_CASE("instance: duplicate and invalid items are dropped, the rest of the batch kept", "[instance]") {
+    probe p;
+    p.on_query = [](probe *self, u64 generation, const kbl_match *) {
+        kbl_item batch[] = {make_item("a"), make_item("a"), make_item("bad"), make_item("b")};
+        batch[2].key = kbl_str{nullptr, 0};
+        self->host->push_items(self->instance, generation, batch, 4);
+        self->host->push_items(self->instance, generation, batch + 3, 1);
+    };
+    instance_ptr instance = start(&p, make_params(&p));
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_calls(&p, 2));
+    CHECK(keys_of(drain(instance.get())) == std::vector<std::string>{"a", "b"});
+}
+
+TEST_CASE("instance: after query returns only pushes are discarded", "[instance]") {
+    probe p;
+    p.on_query = [](probe *self, u64 generation, const kbl_match *) {
+        const kbl_item item = make_item("a");
+        self->host->push_items(self->instance, generation, &item, 1);
+    };
+    instance_ptr instance = start(&p, make_params(&p));
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_calls(&p, 2));
+    drain(instance.get());
+
+    // a plugin-owned thread delivering late
+    const kbl_item late = make_item("late");
+    p.host->push_items(p.instance, 1, &late, 1);
+    p.host->set_image(p.instance, 1, str_from("a"), str_from("/a.png"));
+    p.host->set_layout(p.instance, 1, KBL_LAYOUT_GRID);
+    p.host->diagnostic(p.instance, 1, str_from("late"));
+
+    const instance_updates updates = drain(instance.get());
+    CHECK(updates.items.empty());
+    CHECK(updates.images.size() == 1);
+    CHECK(updates.layout == section_layout::grid);
+    CHECK(updates.diagnostics == std::vector<std::string>{"late"});
+}
+
+TEST_CASE("instance: a superseded generation is canceled and its updates discarded", "[instance]") {
+    probe p;
+    p.on_query = [](probe *self, u64 generation, const kbl_match *) {
+        const kbl_item item = make_item("a");
+        self->host->push_items(self->instance, generation, &item, 1);
+    };
+    instance_ptr instance = start(&p, make_params(&p));
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_calls(&p, 2));
+    CHECK_FALSE(p.host->is_canceled(p.instance, 1));
+    CHECK(p.host->wait(p.instance, 1, 1));
+
+    run_query(instance.get(), 2, {"qq"});
+    REQUIRE(wait_calls(&p, 3));
+    CHECK(p.host->is_canceled(p.instance, 1));
+    CHECK_FALSE(p.host->is_canceled(p.instance, 2));
+    CHECK(p.host->is_canceled(p.instance, 0));
+    CHECK_FALSE(p.host->wait(p.instance, 1, 60000));
+
+    p.host->set_image(p.instance, 1, str_from("a"), str_from("/a.png"));
+    p.host->diagnostic(p.instance, 1, str_from("stale"));
+    const instance_updates updates = drain(instance.get());
+    CHECK(updates.generation == 2);
+    CHECK(keys_of(updates) == std::vector<std::string>{"a"});
+    CHECK(updates.images.empty());
+    CHECK(updates.diagnostics.empty());
+
+    instance_cancel(instance.get());
+    CHECK(instance_generation(instance.get()) == 0);
+    CHECK(p.host->is_canceled(p.instance, 2));
+}
+
+TEST_CASE("instance: wait returns false once the generation is canceled", "[instance]") {
+    probe p;
+    p.on_query = block_until_canceled;
+    instance_ptr instance = start(&p, make_params(&p));
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_query_entered(&p));
+    instance_cancel(instance.get());
+    REQUIRE(wait_calls(&p, 2));
+    CHECK(calls(&p)[1] == "query 1 q");
+}
+
+TEST_CASE("instance: plugin diagnostics are limited per generation", "[instance]") {
+    probe p;
+    p.on_query = [](probe *self, u64 generation, const kbl_match *) {
+        self->host->diagnostic(self->instance, generation, kbl_str{"", 0});
+        self->host->diagnostic(self->instance, generation, str_from("\xFF"));
+        for (u32 i = 0; i < KBL_MAX_DIAGNOSTICS + 2; ++i) {
+            const std::string text = fmt::format("d{}", i);
+            self->host->diagnostic(self->instance, generation, str_from(text));
+        }
+    };
+    instance_ptr instance = start(&p, make_params(&p));
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_calls(&p, 2));
+    CHECK(drain(instance.get()).diagnostics == std::vector<std::string>{"d0", "d1", "d2", "d3"});
+
+    run_query(instance.get(), 2, {"q"});
+    REQUIRE(wait_calls(&p, 3));
+    CHECK(drain(instance.get()).diagnostics.size() == KBL_MAX_DIAGNOSTICS);
+}
+
+TEST_CASE("instance: task deque replacement rules", "[instance]") {
+    probe p;
+    p.on_query = [](probe *self, u64 generation, const kbl_match *match) {
+        if (generation == 1) {
+            block_until_released(self, generation, match);
+        }
+    };
+    instance_ptr instance = start(&p, make_params(&p));
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_query_entered(&p));
+
+    SECTION("a query replaces a queued query and drops older visible tasks") {
+        instance_visible(instance.get(), 1, {"a"});
+        run_query(instance.get(), 2, {"q2"});
+        instance_visible(instance.get(), 2, {"b"});
+        run_query(instance.get(), 3, {"q3"});
+        instance_visible(instance.get(), 3, {"c", "d"});
+        release(&p);
+        REQUIRE(wait_calls(&p, 4));
+        CHECK(calls(&p) == std::vector<std::string>{"create", "query 1 q", "query 3 q3", "visible 3 c d"});
+    }
+    SECTION("a visible replaces a queued visible in place") {
+        run_query(instance.get(), 2, {"q2"});
+        instance_visible(instance.get(), 2, {"a"});
+        instance_invoke(instance.get(), "act", "key");
+        instance_visible(instance.get(), 2, {"b"});
+        release(&p);
+        REQUIRE(wait_calls(&p, 5));
+        CHECK(
+            calls(&p) ==
+            std::vector<std::string>{"create", "query 1 q", "query 2 q2", "visible 2 b", "invoke act key"});
+    }
+}
+
+TEST_CASE("instance: invoke cancels the generation and hands over a follow-up", "[instance]") {
+    probe p;
+    const kbl_str text[] = {str_from("secret")};
+    const kbl_str id[] = {str_from("again")};
+    p.on_invoke = [&text, &id](probe *self, kbl_str action_id, kbl_str) -> u32 {
+        kbl_action action{};
+        action.label = str_from("Copy");
+        action.kind = KBL_ACTION_COPY;
+        action.flags = KBL_ACTION_SENSITIVE;
+        action.args = text;
+        action.arg_count = 1;
+
+        if (str_view(action_id) == "copy") {
+            kbl_action first = action;
+            first.label = str_from("First");
+            self->host->follow_up(self->instance, &first);
+            self->host->follow_up(self->instance, &action);
+
+            kbl_action invoke = action;
+            invoke.kind = KBL_ACTION_INVOKE;
+            invoke.args = id;
+            self->host->follow_up(self->instance, &invoke);
+            self->host->follow_up(self->instance, nullptr);
+            return KBL_INVOKE_KEEP_SHOWN;
+        }
+        return str_view(action_id) == "keep" ? KBL_INVOKE_KEEP_SHOWN : 7;
+    };
+    instance_ptr instance = start(&p, make_params(&p));
+    drain(instance.get());
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_calls(&p, 2));
+    instance_invoke(instance.get(), "copy", "k");
+    CHECK(instance_generation(instance.get()) == 0);
+    CHECK(p.host->is_canceled(p.instance, 1));
+    instance_invoke(instance.get(), "keep", "k");
+    instance_invoke(instance.get(), "unknown", "k");
+    REQUIRE(wait_calls(&p, 5));
+
+    // outside invoke, from the test thread
+    const kbl_action stray = [&text] {
+        kbl_action action{};
+        action.label = str_from("Stray");
+        action.kind = KBL_ACTION_OPEN;
+        action.args = text;
+        action.arg_count = 1;
+        return action;
+    }();
+    p.host->follow_up(p.instance, &stray);
+
+    const instance_updates updates = drain(instance.get());
+    REQUIRE(updates.invokes.size() == 3);
+    CHECK(updates.invokes[0].keep_shown);
+    REQUIRE(updates.invokes[0].follow_up.has_value());
+    CHECK(updates.invokes[0].follow_up->label == "Copy");
+    CHECK(updates.invokes[0].follow_up->kind == action_kind::copy);
+    CHECK(updates.invokes[0].follow_up->sensitive);
+    CHECK(updates.invokes[0].follow_up->args == std::vector<std::string>{"secret"});
+    CHECK(updates.invokes[1].keep_shown);
+    CHECK_FALSE(updates.invokes[1].follow_up.has_value());
+    CHECK_FALSE(updates.invokes[2].keep_shown);
+    CHECK_FALSE(updates.invokes[2].follow_up.has_value());
+}
+
+TEST_CASE("instance: destroy drops queued query and visible tasks and runs last", "[instance]") {
+    probe p;
+    p.on_query = block_until_released;
+    instance_ptr instance = start(&p, make_params(&p));
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_query_entered(&p));
+    instance_invoke(instance.get(), "act", "key");
+    run_query(instance.get(), 2, {"q2"});
+    instance_visible(instance.get(), 2, {"a"});
+
+    // destroy cancels generation 2 only after pruning the queue, which wait observes
+    std::thread destroyer{[&instance] {
+        instance.reset();
+    }};
+    CHECK_FALSE(p.host->wait(p.instance, 2, 10000));
+    release(&p);
+    destroyer.join();
+    CHECK(calls(&p) == std::vector<std::string>{"create", "query 1 q", "invoke act key", "destroy"});
+}
+
+TEST_CASE("instance: destroy cancels a running query", "[instance]") {
+    probe p;
+    p.on_query = block_until_canceled;
+    instance_ptr instance = start(&p, make_params(&p));
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_query_entered(&p));
+    instance.reset();
+    CHECK(calls(&p) == std::vector<std::string>{"create", "query 1 q", "destroy"});
+}

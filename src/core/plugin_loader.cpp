@@ -1,7 +1,6 @@
 #include "core/plugin_loader.h"
 
 #include "core/str.h"
-#include "core/utf8.h"
 
 #include <fmt/format.h>
 
@@ -12,28 +11,11 @@
 namespace {
 
 bool read_string(std::string_view field, kbl_str value, std::string *out, std::string *error) {
-    if (value.len == 0) {
-        out->clear();
-        return true;
-    }
-
-    if (value.ptr == nullptr) {
-        *error = fmt::format("descriptor {} is null with length {}", field, value.len);
+    const str_status status = str_copy(value, out);
+    if (status != str_status::ok) {
+        *error = str_status_message(fmt::format("descriptor {}", field), value, status);
         return false;
     }
-
-    if (value.len > KBL_MAX_STR_LEN) {
-        *error = fmt::format("descriptor {} is {} bytes long, the limit is {}", field, value.len, +KBL_MAX_STR_LEN);
-        return false;
-    }
-
-    const std::string_view view = str_view(value);
-    if (!utf8_valid(view)) {
-        *error = fmt::format("descriptor {} is not valid UTF-8", field);
-        return false;
-    }
-
-    out->assign(view);
     return true;
 }
 

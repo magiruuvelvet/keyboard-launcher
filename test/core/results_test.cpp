@@ -1,0 +1,193 @@
+#include "core/plugin_abi.h"
+#include "core/results.h"
+#include "core/str.h"
+#include "core/types.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+#include <vector>
+
+namespace {
+
+kbl_action make_action(u32 kind, const kbl_str *args, u32 arg_count) {
+    kbl_action action{};
+    action.label = str_from("Run");
+    action.kind = kind;
+    action.args = args;
+    action.arg_count = arg_count;
+    return action;
+}
+
+kbl_item make_item(const kbl_action *actions, u32 action_count) {
+    kbl_item item{};
+    item.key = str_from("k");
+    item.title = str_from("Title");
+    item.actions = actions;
+    item.action_count = action_count;
+    return item;
+}
+
+std::string action_rejection(const kbl_action &action) {
+    result_action out;
+    std::string error;
+    CHECK_FALSE(results_copy_action(action, &out, &error));
+    return error;
+}
+
+std::string item_rejection(const kbl_item &item) {
+    result_item out;
+    std::string error;
+    CHECK_FALSE(results_copy_item(item, &out, &error));
+    return error;
+}
+
+} // namespace
+
+TEST_CASE("results: an item is copied with its actions", "[results]") {
+    const kbl_str argv[] = {str_from("mpv"), str_from(""), str_from("/v/a.mkv")};
+    const kbl_str text[] = {str_from("secret")};
+    kbl_action actions[] = {make_action(KBL_ACTION_SPAWN, argv, 3), make_action(KBL_ACTION_COPY, text, 1)};
+    actions[0].cwd = str_from("/v");
+    actions[0].flags = KBL_ACTION_SENSITIVE;
+    actions[1].flags = KBL_ACTION_SENSITIVE | 0x80;
+    actions[1].cwd = str_from("/ignored");
+
+    kbl_item item = make_item(actions, 2);
+    item.subtitle = str_from("Sub");
+    item.image = str_from("video-x-generic");
+    item.completion = str_from("a.mkv");
+
+    result_item out;
+    std::string error;
+    REQUIRE(results_copy_item(item, &out, &error));
+    CHECK(out.key == "k");
+    CHECK(out.title == "Title");
+    CHECK(out.subtitle == "Sub");
+    CHECK(out.image == "video-x-generic");
+    CHECK(out.completion == "a.mkv");
+    REQUIRE(out.actions.size() == 2);
+
+    CHECK(out.actions[0].kind == action_kind::spawn);
+    CHECK(out.actions[0].label == "Run");
+    CHECK(out.actions[0].args == std::vector<std::string>{"mpv", "", "/v/a.mkv"});
+    CHECK(out.actions[0].cwd == "/v");
+    CHECK_FALSE(out.actions[0].sensitive);
+
+    CHECK(out.actions[1].kind == action_kind::copy);
+    CHECK(out.actions[1].args == std::vector<std::string>{"secret"});
+    CHECK(out.actions[1].cwd.empty());
+    CHECK(out.actions[1].sensitive);
+}
+
+TEST_CASE("results: an item without actions is valid", "[results]") {
+    const kbl_item item = make_item(nullptr, 0);
+    result_item out;
+    std::string error;
+    REQUIRE(results_copy_item(item, &out, &error));
+    CHECK(out.actions.empty());
+}
+
+TEST_CASE("results: action rejections", "[results]") {
+    const kbl_str one[] = {str_from("x")};
+    const kbl_str two[] = {str_from("x"), str_from("y")};
+    const kbl_str empty[] = {str_from("")};
+
+    SECTION("unknown kind") {
+        CHECK(action_rejection(make_action(0, one, 1)) == "kind 0 is unknown");
+        CHECK(action_rejection(make_action(KBL_ACTION_INVOKE + 1, one, 1)) == "kind 6 is unknown");
+    }
+    SECTION("spawn without argv") {
+        CHECK(action_rejection(make_action(KBL_ACTION_SPAWN, nullptr, 0)) == "args is empty, spawn needs an argv");
+    }
+    SECTION("spawn with an empty program") {
+        CHECK(action_rejection(make_action(KBL_ACTION_SPAWN, empty, 1)) == "args[0] is empty, spawn needs it");
+    }
+    SECTION("too many arguments") {
+        const std::vector<kbl_str> args(KBL_MAX_ARGS + 1, str_from("a"));
+        CHECK(
+            action_rejection(make_action(KBL_ACTION_SPAWN, args.data(), KBL_MAX_ARGS + 1)) ==
+            "args has 4097 entries, the limit is 4096");
+    }
+    SECTION("payload count") {
+        CHECK(action_rejection(make_action(KBL_ACTION_OPEN, two, 2)) == "args has 2 entries, open needs exactly 1");
+        CHECK(
+            action_rejection(make_action(KBL_ACTION_SET_QUERY, nullptr, 0)) ==
+            "args has 0 entries, set_query needs exactly 1");
+    }
+    SECTION("empty payload") {
+        CHECK(action_rejection(make_action(KBL_ACTION_COPY, empty, 1)) == "args[0] is empty, copy needs it");
+    }
+    SECTION("null args") {
+        CHECK(action_rejection(make_action(KBL_ACTION_INVOKE, nullptr, 1)) == "args is null with count 1");
+    }
+    SECTION("missing label") {
+        kbl_action action = make_action(KBL_ACTION_OPEN, one, 1);
+        action.label = kbl_str{nullptr, 0};
+        CHECK(action_rejection(action) == "label is missing");
+    }
+    SECTION("argument violations") {
+        const std::string long_arg(KBL_MAX_STR_LEN + 1, 'a');
+        const kbl_str args[] = {str_from("x"), str_from(long_arg), str_from("\xED\xA0\x80")};
+        CHECK(
+            action_rejection(make_action(KBL_ACTION_SPAWN, args, 2)) ==
+            "args[1] is 65537 bytes long, the limit is 65536");
+        CHECK(
+            action_rejection(make_action(KBL_ACTION_SPAWN, args + 1, 1)) ==
+            "args[0] is 65537 bytes long, the limit is 65536");
+        const kbl_str invalid[] = {str_from("x"), args[2]};
+        CHECK(action_rejection(make_action(KBL_ACTION_SPAWN, invalid, 2)) == "args[1] is not valid UTF-8");
+    }
+    SECTION("cwd") {
+        kbl_action action = make_action(KBL_ACTION_SPAWN, one, 1);
+        action.cwd = kbl_str{nullptr, 4};
+        CHECK(action_rejection(action) == "cwd is null with length 4");
+    }
+}
+
+TEST_CASE("results: item rejections", "[results]") {
+    const kbl_str one[] = {str_from("x")};
+
+    SECTION("missing key") {
+        kbl_item item = make_item(nullptr, 0);
+        item.key = kbl_str{"", 0};
+        CHECK(item_rejection(item) == "key is missing");
+    }
+    SECTION("missing title") {
+        kbl_item item = make_item(nullptr, 0);
+        item.title = kbl_str{nullptr, 0};
+        CHECK(item_rejection(item) == "title is missing");
+    }
+    SECTION("invalid UTF-8 in an optional field") {
+        kbl_item item = make_item(nullptr, 0);
+        item.subtitle = str_from("\xC0\xAF");
+        CHECK(item_rejection(item) == "subtitle is not valid UTF-8");
+    }
+    SECTION("null string with a length") {
+        kbl_item item = make_item(nullptr, 0);
+        item.image = kbl_str{nullptr, 2};
+        CHECK(item_rejection(item) == "image is null with length 2");
+    }
+    SECTION("too many actions") {
+        const std::vector<kbl_action> actions(KBL_MAX_ACTIONS + 1, make_action(KBL_ACTION_OPEN, one, 1));
+        CHECK(
+            item_rejection(make_item(actions.data(), KBL_MAX_ACTIONS + 1)) ==
+            "actions has 33 entries, the limit is 32");
+    }
+    SECTION("null actions") {
+        CHECK(item_rejection(make_item(nullptr, 2)) == "actions is null with count 2");
+    }
+    SECTION("an invalid action names its index") {
+        const kbl_action actions[] = {make_action(KBL_ACTION_OPEN, one, 1), make_action(9, one, 1)};
+        CHECK(item_rejection(make_item(actions, 2)) == "actions[1].kind 9 is unknown");
+    }
+}
+
+TEST_CASE("results: layout values", "[results]") {
+    section_layout layout = section_layout::list;
+    CHECK(results_layout(KBL_LAYOUT_GRID, &layout));
+    CHECK(layout == section_layout::grid);
+    CHECK(results_layout(KBL_LAYOUT_LIST, &layout));
+    CHECK(layout == section_layout::list);
+    CHECK_FALSE(results_layout(2, &layout));
+}

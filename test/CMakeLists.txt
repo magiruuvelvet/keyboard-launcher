@@ -26,11 +26,13 @@ add_executable(kbd_launcher_tests
 
     core/config_test.cpp
     core/env_test.cpp
+    core/instance_test.cpp
     core/log_test.cpp
     core/paths_test.cpp
     core/plugin_abi_c.c
     core/plugin_abi_test.cpp
     core/plugin_loader_test.cpp
+    core/results_test.cpp
     core/trigger_test.cpp
     core/utf8_test.cpp
 )

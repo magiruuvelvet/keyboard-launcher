@@ -82,7 +82,7 @@ enum {
     KBL_LAYOUT_GRID = 1,
 };
 
-/* kbl_plugin.invoke return value */
+/* kbl_plugin.invoke return value; any other value hides */
 enum {
     KBL_INVOKE_HIDE = 0,
     KBL_INVOKE_KEEP_SHOWN = 1,
@@ -126,9 +126,9 @@ typedef struct kbl_host {
 } kbl_host;
 
 /* all calls run serially on the instance's worker thread. host and instance stay valid until
- * destroy returns. a false return from create disables the instance; the plugin logs why
- * before returning. destroy stops and joins every thread the plugin started. visible may be
- * null */
+ * destroy returns. a false return from create disables the instance without a destroy call; the
+ * plugin releases its partial state and logs why before returning. destroy stops and joins every
+ * thread the plugin started. visible may be null */
 typedef struct kbl_plugin {
     /* stays the first field in every ABI version, which lets the host check it before anything else */
     uint32_t abi_version;
