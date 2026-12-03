@@ -26,6 +26,7 @@ AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
 AllowShortLambdasOnASingleLine: None
 AllowShortEnumsOnASingleLine: false
+EnumTrailingComma: Insert
 AllowShortCaseLabelsOnASingleLine: false
 AlignConsecutiveShortCaseStatements:
   Enabled: false
