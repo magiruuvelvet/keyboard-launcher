@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include <ftw.h>
@@ -44,6 +46,26 @@ std::string home_from_passwd(uid_t uid) {
 
 std::string failure(std::string_view what, const std::string &path, int err) {
     return fmt::format("cannot {} {}: {}", what, path, std::strerror(err));
+}
+
+// path with every symlink, ".." and repeated slash resolved; false with err otherwise
+bool resolve(const std::string &path, std::string *out, int *err) {
+    char *resolved = ::realpath(path.c_str(), nullptr);
+    if (resolved == nullptr) {
+        *err = errno;
+        return false;
+    }
+    out->assign(resolved);
+    std::free(resolved);
+    return true;
+}
+
+// both resolved; the prefix has to end at a separator and path must not be base itself
+bool strictly_inside(const std::string &base, const std::string &path) {
+    if (path.size() <= base.size() || !path.starts_with(base)) {
+        return false;
+    }
+    return base.back() == '/' || path[base.size()] == '/';
 }
 
 bool make_dir(const std::string &path, std::string *error) {
@@ -135,29 +157,67 @@ bool paths_make_dirs(const std::string &dir, std::string *error) {
     return true;
 }
 
-bool paths_remove_tree(const std::string &dir, std::string *error) {
-    // FTW_PHYS reports symlinks as entries instead of following them; FTW_DEPTH visits
-    // children before their directory. a nonzero callback result ends the walk and is returned
+bool paths_remove_tree(const std::string &base, const std::string &dir, std::string *error) {
+    std::string_view trimmed = dir;
+    while (trimmed.size() > 1 && trimmed.back() == '/') {
+        trimmed.remove_suffix(1);
+    }
+    const std::size_t slash = trimmed.rfind('/');
+    const std::string_view name = slash == std::string_view::npos ? trimmed : trimmed.substr(slash + 1);
+    const std::string parent = slash == std::string_view::npos ? std::string{"."}
+                               : slash == 0                    ? std::string{"/"}
+                                                               : std::string{trimmed.substr(0, slash)};
+
+    // the last component stays unresolved, which removes a symlink rather than its target
+    std::string resolved_base;
+    std::string resolved_parent;
+    int err = 0;
+    const bool resolved = name != "." &&
+                          name != ".." &&
+                          !name.empty() &&
+                          resolve(base, &resolved_base, &err) &&
+                          resolve(parent, &resolved_parent, &err);
+    if (!resolved && err == ENOENT) {
+        log_debug("{}: nothing to remove", dir);
+        return true;
+    }
+    if (!resolved && err != 0) {
+        *error = failure("resolve", dir, err);
+        log_debug("{}: cannot resolve: {}", dir, std::strerror(err));
+        return false;
+    }
+
+    const std::string target = paths_join(resolved_parent, name);
+    if (!resolved || !strictly_inside(resolved_base, target)) {
+        *error = fmt::format("refusing to remove {}: not inside {}", dir, base);
+        log_debug("{}: refusing to remove, not inside {}", dir, base);
+        return false;
+    }
+
+    // FTW_PHYS reports symlinks as entries instead of following them; FTW_MOUNT stays on the
+    // target's filesystem, which leaves a mount inside the tree and its mount point in place;
+    // FTW_DEPTH visits children before their directory. a nonzero callback result ends the walk
+    // and is returned
     const int rc = ::nftw(
-        dir.c_str(),
+        target.c_str(),
         +[](const char *path, const struct stat *, int, struct FTW *) -> int {
             return std::remove(path) == 0 ? 0 : errno;
         },
-        REMOVE_TREE_OPEN_FDS, FTW_DEPTH | FTW_PHYS);
+        REMOVE_TREE_OPEN_FDS, FTW_DEPTH | FTW_PHYS | FTW_MOUNT);
 
-    const int err = rc == -1 ? errno : rc;
+    err = rc == -1 ? errno : rc;
 
     // entries that vanish during the walk count as removed
     if (err == 0 || err == ENOENT) {
         log_debug(
-            "{}: {}", dir,
+            "{}: {}", target,
             err == 0   ? "removed"
             : rc == -1 ? "nothing to remove"
                        : "removed, entries vanished during nftw");
         return true;
     }
 
-    *error = failure("remove", dir, err);
-    log_debug("{}: cannot remove: {}", dir, std::strerror(err));
+    *error = failure("remove", target, err);
+    log_debug("{}: cannot remove: {}", target, std::strerror(err));
     return false;
 }

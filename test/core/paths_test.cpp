@@ -146,8 +146,69 @@ TEST_CASE("paths: nested creation and removal", "[paths]") {
     REQUIRE(::symlink(outside.c_str(), paths_join(nested, "link").c_str()) == 0);
 
     const std::string tree = paths_join(scratch.path, "a");
-    REQUIRE(paths_remove_tree(tree, &error));
+    REQUIRE(paths_remove_tree(scratch.path, tree, &error));
     CHECK_FALSE(exists(tree));
     CHECK(exists(paths_join(outside, "keep")));
-    CHECK(paths_remove_tree(tree, &error));
+    CHECK(paths_remove_tree(scratch.path, tree, &error));
+}
+
+// every probe targets a directory inside the scratch directory, which bounds the damage of a
+// broken check to it
+TEST_CASE("paths: tree removal stays strictly inside its base", "[paths]") {
+    const test_scratch_dir scratch;
+    std::string error;
+
+    const std::string base = paths_join(scratch.path, "base");
+    const std::string victim = paths_join(scratch.path, "victim");
+    REQUIRE(paths_make_dirs(paths_join(base, "tree/sub"), &error));
+    REQUIRE(paths_make_dirs(paths_join(victim, "sub"), &error));
+    touch(paths_join(victim, "keep"));
+
+    SECTION("the base itself") {
+        CHECK_FALSE(paths_remove_tree(base, base, &error));
+        CHECK(error == "refusing to remove " + base + ": not inside " + base);
+        CHECK_FALSE(paths_remove_tree(base, base + "/", &error));
+        CHECK(exists(paths_join(base, "tree")));
+    }
+    SECTION("a last component of . or ..") {
+        CHECK_FALSE(paths_remove_tree(base, paths_join(base, "tree/."), &error));
+        CHECK_FALSE(paths_remove_tree(base, paths_join(base, "tree/sub/.."), &error));
+        CHECK(exists(paths_join(base, "tree/sub")));
+    }
+    SECTION("an escape through ..") {
+        CHECK_FALSE(paths_remove_tree(base, paths_join(base, "../victim"), &error));
+        CHECK_FALSE(paths_remove_tree(base, paths_join(base, "tree/../../victim/sub"), &error));
+        CHECK(exists(paths_join(victim, "sub")));
+    }
+    SECTION("a sibling sharing the base as a name prefix") {
+        const std::string sibling = base + "-sibling";
+        REQUIRE(paths_make_dirs(sibling, &error));
+        CHECK_FALSE(paths_remove_tree(base, sibling, &error));
+        CHECK(exists(sibling));
+    }
+    SECTION("a symlinked parent pointing outside") {
+        const std::string link = paths_join(base, "link");
+        REQUIRE(::symlink(victim.c_str(), link.c_str()) == 0);
+        CHECK_FALSE(paths_remove_tree(base, paths_join(link, "sub"), &error));
+        CHECK(exists(paths_join(victim, "sub")));
+    }
+    SECTION("a symlink as the target goes, its outside target stays") {
+        const std::string link = paths_join(base, "link");
+        REQUIRE(::symlink(victim.c_str(), link.c_str()) == 0);
+        REQUIRE(paths_remove_tree(base, link, &error));
+        CHECK_FALSE(exists(link));
+        CHECK(exists(paths_join(victim, "keep")));
+    }
+    SECTION("a symlinked base resolves to the same tree") {
+        const std::string alias = paths_join(scratch.path, "alias");
+        REQUIRE(::symlink(base.c_str(), alias.c_str()) == 0);
+        REQUIRE(paths_remove_tree(alias, paths_join(base, "tree"), &error));
+        CHECK_FALSE(exists(paths_join(base, "tree")));
+    }
+    SECTION("missing paths are nothing to remove") {
+        CHECK(paths_remove_tree(base, paths_join(base, "none"), &error));
+        CHECK(paths_remove_tree(base, paths_join(base, "none/deeper"), &error));
+        CHECK(paths_remove_tree(paths_join(scratch.path, "no-base"), paths_join(scratch.path, "no-base/x"), &error));
+    }
+    CHECK(exists(paths_join(victim, "keep")));
 }

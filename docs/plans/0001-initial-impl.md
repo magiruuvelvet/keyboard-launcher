@@ -49,7 +49,7 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 
 ## IPC
 
-- After taking the singleton lock and before `host_create`, the host path removes `instances_dir` with `paths_remove_tree`.
+- After taking the singleton lock and before `host_create`, the host path removes `instances_dir` with `paths_remove_tree`, based at `temporary_root`.
 - A dedicated `std::thread` owns the listen socket. It `poll`s the listen socket together with a shutdown descriptor, accepts a connection, checks the peer uid, and reads one line with a 500 ms deadline. Connections that time out or send an over-long or malformed line get no command.
 - A parsed command goes into the command queue along with a reply slot. The IPC thread waits on the slot's condition variable, writes the reply line and closes the connection.
 - `quit` fills its reply slot before teardown begins. Teardown signals the shutdown descriptor and joins the IPC thread once it has written that reply.

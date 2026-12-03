@@ -47,5 +47,7 @@ bool paths_prepare_private_root(const std::string &dir, std::string *error);
 // creates dir and its missing parents with mode 0700
 bool paths_make_dirs(const std::string &dir, std::string *error);
 
-// removes dir recursively without following symlinks; a missing dir is success
-bool paths_remove_tree(const std::string &dir, std::string *error);
+// removes dir recursively without following symlinks or crossing into another filesystem; a
+// missing dir is success. refuses unless dir, with its parent resolved, lies strictly inside base
+// with every symlink resolved. a symlink as dir is removed, not its target
+bool paths_remove_tree(const std::string &base, const std::string &dir, std::string *error);

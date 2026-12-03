@@ -13,18 +13,20 @@
 
 // a fresh directory under TMPDIR, removed with its contents on scope exit
 struct test_scratch_dir final {
+    std::string base;
     std::string path;
 
     explicit test_scratch_dir() {
         const char *tmp = std::getenv("TMPDIR");
-        std::string pattern = paths_join(tmp != nullptr && tmp[0] == '/' ? tmp : "/tmp", "kbl-test-XXXXXX");
+        this->base = tmp != nullptr && tmp[0] == '/' ? tmp : "/tmp";
+        std::string pattern = paths_join(this->base, "kbl-test-XXXXXX");
         REQUIRE(::mkdtemp(pattern.data()) != nullptr);
         this->path = pattern;
     }
 
     ~test_scratch_dir() {
         std::string error;
-        paths_remove_tree(this->path, &error);
+        paths_remove_tree(this->base, this->path, &error);
     }
 
     test_scratch_dir(const test_scratch_dir &) = delete;

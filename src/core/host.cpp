@@ -29,6 +29,7 @@ struct host_instance final {
 
 struct host final {
     HostSink *sink = nullptr;
+    std::string temporary_root; // the only tree the host removes anything from
     wake_ptr wake;
     std::atomic<bool> pending{false};
     u64 last_generation = 0;
@@ -85,16 +86,16 @@ bool prepare_private_dir(
     *dir = paths_temporary_dir(paths, source.name);
     return paths_prepare_private_root(paths.temporary_root, error) &&
            paths_make_dirs(paths.instances_dir, error) &&
-           paths_remove_tree(*dir, error) &&
+           paths_remove_tree(paths.temporary_root, *dir, error) &&
            paths_make_dirs(*dir, error);
 }
 
-void remove_temporary_dir(host_instance *hi) {
+void remove_temporary_dir(const host *h, host_instance *hi) {
     if (hi->temporary_dir.empty()) {
         return;
     }
     std::string error;
-    if (!paths_remove_tree(hi->temporary_dir, &error)) {
+    if (!paths_remove_tree(h->temporary_root, hi->temporary_dir, &error)) {
         log_write(hi->name, error);
     }
     hi->temporary_dir.clear();
@@ -139,7 +140,7 @@ bool load_instance(
     out->instance = instance_start(std::move(start));
     if (out->instance == nullptr) {
         *error = "out of memory";
-        remove_temporary_dir(out);
+        remove_temporary_dir(h, out);
         return false;
     }
     return true;
@@ -162,7 +163,7 @@ void disable_instance(host *h, u32 index, std::string_view reason) {
     host_instance &hi = h->instances[index];
     hi.instance.reset();
     hi.module = plugin_module{};
-    remove_temporary_dir(&hi);
+    remove_temporary_dir(h, &hi);
     reset_section(h, index, 0);
     diagnostics_add(&h->diagnostics, instance_failure(hi.name, reason));
     h->sink->host_diagnostics_changed();
@@ -173,7 +174,7 @@ void disable_instance(host *h, u32 index, std::string_view reason) {
 void host_destroy::operator()(host *h) const {
     for (host_instance &hi : h->instances) {
         hi.instance.reset();
-        remove_temporary_dir(&hi);
+        remove_temporary_dir(h, &hi);
     }
     delete h;
 }
@@ -186,6 +187,7 @@ host_ptr host_create(host_params params, std::string *error) {
     }
 
     h->sink = params.sink;
+    h->temporary_root = params.paths.temporary_root;
     h->wake = wake_open(error);
     if (h->wake == nullptr) {
         return nullptr;

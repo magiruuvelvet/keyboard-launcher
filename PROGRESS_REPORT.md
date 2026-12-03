@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the host with routing, generations, the wake descriptor, sections and host diagnostics. Next: selection modes and navigation. Plan 0001 is at spec revision 13 and impl revision 10; 0002 is a rough revision 2. The suite has 69 test cases. The xcb override in `main()` waits for role dispatch.
+Last landed: the host with routing, generations, the wake descriptor, sections and host diagnostics. Next: selection modes and navigation. Plan 0001 is at spec revision 14 and impl revision 10; 0002 is a rough revision 2. The suite has 70 test cases. The xcb override in `main()` waits for role dispatch.
 
 ## References
 
@@ -48,6 +48,8 @@ The order is the intended implementation order and may be resorted.
 22. [ ] 0002 plugins: dns, virsh, pass
 
 ## Changelog
+
+- 2026-12-03: Tree removal takes a base directory and refuses anything not strictly inside it after resolving symlinks, and it no longer crosses filesystems. The host passes the temporary root, which rules out home, the XDG directories and `/` even if a caller computes a wrong path.
 
 - 2026-12-03: A new generation clears every instance's section at once instead of keeping the old results until the new ones arrive. Keeping them would need a query-returned event and stale-item handling for activation.
 

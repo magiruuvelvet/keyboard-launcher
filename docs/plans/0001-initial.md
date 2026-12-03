@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 13, 2026-12-03. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 14, 2026-12-03. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -112,6 +112,7 @@ Each instance receives from the host a private, writable directory for derived f
 - The instance owns the contents. The host only guarantees that the directory exists when `create` is called.
 - At startup, after acquiring the singleton lock, the host removes the whole `instances/` subtree of the temporary root. This clears leftovers from a crashed host.
 - The temporary root is created with mode `0700`. The host refuses to use it if it is a symlink, not owned by the host's uid, or grants any group or other permission, since `/tmp` is shared.
+- The host deletes only inside the temporary root, never the root itself. A removal follows no symlink and stays on the filesystem it starts on.
 - A persistent directory is a cache: the user may delete it at any time, and plugins must regenerate missing contents. Renaming or removing an instance orphans its persistent directory; the host does not track or clean those.
 
 ### 6.3 Action
