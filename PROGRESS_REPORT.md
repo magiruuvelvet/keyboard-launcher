@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the host with routing, generations, the wake descriptor, sections and host diagnostics. Next: selection modes and navigation. Plan 0001 is at spec revision 14 and impl revision 10; 0002 is a rough revision 2. The suite has 70 test cases. The xcb override in `main()` waits for role dispatch.
+Last landed: selection modes and navigation, owned by the host. Next: the singleton lock, IPC and role dispatch. Plan 0001 is at spec revision 15 and impl revision 11; 0002 is a rough revision 2. The suite has 77 test cases. The xcb override in `main()` waits for role dispatch.
 
 ## References
 
@@ -34,7 +34,7 @@ The order is the intended implementation order and may be resorted.
 8. [x] Instance workers, task deque, host services
 9. [x] Results: staging, cap, item validation, plugin diagnostics
 10. [x] Host: routing, generations, wake fd, drain, host diagnostics
-11. [ ] Selection: modes, navigation, diagnostic rows skipped
+11. [x] Selection: modes, navigation, diagnostic rows skipped
 12. [ ] Singleton lock, IPC thread, multi-line reply, client, role dispatch, xcb override
 13. [ ] Activation, invoke results, spawn, open, copy, sensitive copy
 14. [ ] Builtin quit, reload, help; reload flow, degraded start
@@ -48,6 +48,8 @@ The order is the intended implementation order and may be resorted.
 22. [ ] 0002 plugins: dns, virsh, pass
 
 ## Changelog
+
+- 2026-12-03: "Nearest item" when crossing sections means the last item going up and the first going down, and a shorter last grid row clamps to its last cell. The host owns the selection, because activation needs it in core and only the host sees every generation start.
 
 - 2026-12-03: Tree removal takes a base directory and refuses anything not strictly inside it after resolving symlinks, and it no longer crosses filesystems. The host passes the temporary root, which rules out home, the XDG directories and `/` even if a caller computes a wrong path.
 

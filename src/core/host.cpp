@@ -35,7 +35,9 @@ struct host final {
     u64 last_generation = 0;
     std::string query;
     std::vector<host_instance> instances;
+    std::vector<const section *> sections; // into instances, which never grows after host_create
     std::vector<std::string> diagnostics;
+    selection selected;
 };
 
 namespace {
@@ -169,6 +171,12 @@ void disable_instance(host *h, u32 index, std::string_view reason) {
     h->sink->host_diagnostics_changed();
 }
 
+void report_selection(host *h, const selection &before) {
+    if (!selection_same_position(before, h->selected)) {
+        h->sink->selection_changed();
+    }
+}
+
 } // namespace
 
 void host_destroy::operator()(host *h) const {
@@ -212,6 +220,11 @@ host_ptr host_create(host_params params, std::string *error) {
         }
     }
     diagnostics_replace(&h->diagnostics, std::move(failures));
+
+    h->sections.reserve(h->instances.size());
+    for (const host_instance &hi : h->instances) {
+        h->sections.push_back(&hi.results);
+    }
     return h;
 }
 
@@ -224,6 +237,7 @@ void host_on_wake(host *h) {
     wake_clear(h->wake.get());
     h->pending.store(false, std::memory_order_release);
 
+    const selection before = h->selected;
     for (u32 i = 0; i < h->instances.size(); ++i) {
         host_instance &hi = h->instances[i];
         instance_updates updates;
@@ -242,6 +256,9 @@ void host_on_wake(host *h) {
             h->sink->section_changed(i, change);
         }
     }
+
+    selection_update(&h->selected, h->sections);
+    report_selection(h, before);
 }
 
 void host_set_query(host *h, std::string_view query) {
@@ -266,6 +283,11 @@ void host_set_query(host *h, std::string_view query) {
             reset_section(h, i, 0);
         }
     }
+
+    const selection before = h->selected;
+    selection_reset(&h->selected);
+    selection_update(&h->selected, h->sections);
+    report_selection(h, before);
 }
 
 u32 host_instance_count(const host *h) {
@@ -286,4 +308,22 @@ const section &host_section(const host *h, u32 instance) {
 
 std::span<const std::string> host_diagnostics(const host *h) {
     return h->diagnostics;
+}
+
+const selection &host_selection(const host *h) {
+    return h->selected;
+}
+
+bool host_navigate(host *h, selection_move move, u32 columns) {
+    const selection before = h->selected;
+    const bool applied = selection_navigate(&h->selected, h->sections, move, columns);
+    report_selection(h, before);
+    return applied;
+}
+
+bool host_select(host *h, u32 instance, u32 item) {
+    const selection before = h->selected;
+    const bool selected = selection_select(&h->selected, h->sections, instance, item);
+    report_selection(h, before);
+    return selected;
 }

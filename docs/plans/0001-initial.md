@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 14, 2026-12-03. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 15, 2026-12-03. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -167,11 +167,13 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 | Key | Context | Effect |
 |---|---|---|
 | text input | any | Edit query; starts a new generation. |
-| Up / Down | list section | Previous / next row. Crossing a section boundary enters the adjacent section at its nearest item. |
-| Up / Down | grid section | Same column in previous / next grid row; past the first / last grid row, behave as in list sections. |
-| Left / Right | selection in grid section | Previous / next cell, wrapping across grid rows within the section. |
+| Up / Down | list section | Previous / next row. Crossing a section boundary enters the adjacent section at its nearest item: its last item going up, its first going down. |
+| Up / Down | grid section | Same column in previous / next grid row, or the last cell of a shorter last row; past the first / last grid row, behave as in list sections. |
+| Left / Right | selection in grid section | Previous / next cell, wrapping across grid rows within the section and stopping at its first and last cell. |
 | Left / Right | otherwise | Move text cursor. |
 | Page Up / Page Down | any | First item of previous / next section. |
+
+- Navigation past the first or last item overall leaves the selection where it is.
 | Enter | item selected | Run the item's default action. |
 | Tab | item selected | If the item has a `completion`, apply it as `set_query`; otherwise nothing. |
 | Alt (tap) | item selected | Toggle the action menu. |

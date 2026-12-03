@@ -5,6 +5,7 @@
 #include "core/plugin_abi.h"
 #include "core/plugin_loader.h"
 #include "core/results.h"
+#include "core/selection.h"
 #include "core/str.h"
 #include "core/types.h"
 
@@ -34,6 +35,7 @@ constexpr int TEST_TIMEOUT_MS = 10000;
 class TestSink final : public HostSink {
 public:
     std::vector<std::string> events;
+    u32 selection_changes = 0; // apart from events, which section tests compare in full
 
     void section_reset(u32 instance) override {
         this->events.push_back(fmt::format("reset {}", instance));
@@ -45,6 +47,10 @@ public:
 
     void host_diagnostics_changed() override {
         this->events.push_back("diagnostics");
+    }
+
+    void selection_changed() override {
+        ++this->selection_changes;
     }
 };
 
@@ -340,6 +346,60 @@ TEST_CASE("host: routing and generations", "[host]") {
     for (u32 i = 0; i < host_instance_count(h.get()); ++i) {
         CHECK(host_section(h.get(), i).generation == 0);
     }
+}
+
+TEST_CASE("host: selection follows generations and navigation", "[host]") {
+    const test_scratch_dir scratch;
+    TestSink sink;
+    config cfg;
+    cfg.instances = {
+        make_instance("a", "builtin.echo", {make_trigger(trigger_match::prefix, "a ")}),
+        make_instance("b", "builtin.echo", {make_trigger(trigger_match::prefix, "b ")}),
+        echo_any("rest"),
+    };
+    host_ptr h = start_host(scratch, std::move(cfg), &sink);
+    CHECK_FALSE(host_selection(h.get()).active);
+
+    host_set_query(h.get(), "a x");
+    REQUIRE(pump(h.get(), [&h] {
+        return host_section(h.get(), 0).items.size() == 2 && host_section(h.get(), 2).items.size() == 1;
+    }));
+    const selection &selected = host_selection(h.get());
+    CHECK(selected.mode == selection_mode::automatic);
+    CHECK(selected.active);
+    CHECK(selected.instance == 0);
+    CHECK(selected.item == 0);
+    // the sections may arrive in either order, each moving the automatic selection
+    REQUIRE(sink.selection_changes >= 1);
+    sink.selection_changes = 0;
+
+    CHECK(host_navigate(h.get(), selection_move::down, 1));
+    CHECK(host_navigate(h.get(), selection_move::down, 1));
+    CHECK(selected.mode == selection_mode::tracking);
+    CHECK(selected.instance == 2);
+    CHECK(selected.key == "c0");
+    CHECK(sink.selection_changes == 2);
+
+    // at the end, the key is still taken but nothing moves
+    CHECK(host_navigate(h.get(), selection_move::down, 1));
+    CHECK_FALSE(host_navigate(h.get(), selection_move::left, 1));
+    CHECK(sink.selection_changes == 2);
+
+    CHECK_FALSE(host_select(h.get(), 1, 0));
+    CHECK(host_select(h.get(), 0, 1));
+    CHECK(selected.item == 1);
+    CHECK(sink.selection_changes == 3);
+
+    host_set_query(h.get(), "b y");
+    CHECK(selected.mode == selection_mode::automatic);
+    CHECK_FALSE(selected.active);
+    CHECK(sink.selection_changes == 4);
+    REQUIRE(pump(h.get(), [&h] {
+        return host_section(h.get(), 1).items.size() == 2 && host_section(h.get(), 2).items.size() == 1;
+    }));
+    CHECK(selected.active);
+    CHECK(selected.instance == 1);
+    CHECK(selected.item == 0);
 }
 
 TEST_CASE("host: private directories", "[host]") {

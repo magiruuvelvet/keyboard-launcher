@@ -24,6 +24,7 @@ add_library(kbd_launcher_core STATIC
     paths.cpp
     plugin_loader.cpp
     results.cpp
+    selection.cpp
     str.cpp
     trigger.cpp
     utf8.cpp

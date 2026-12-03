@@ -4,6 +4,7 @@
 #include "core/paths.h"
 #include "core/plugin_abi.h"
 #include "core/results.h"
+#include "core/selection.h"
 #include "core/types.h"
 
 #include <memory>
@@ -25,6 +26,9 @@ public:
     virtual void section_changed(u32 instance, const section_change &change) = 0;
 
     virtual void host_diagnostics_changed() = 0;
+
+    // the selected position changed, including to or from none
+    virtual void selection_changed() = 0;
 };
 
 // an in-process source for "builtin.<id>"; the descriptor is static
@@ -74,3 +78,12 @@ std::string_view host_instance_title(const host *h, u32 instance);
 const section &host_section(const host *h, u32 instance);
 
 std::span<const std::string> host_diagnostics(const host *h);
+
+const selection &host_selection(const host *h);
+
+// keyboard navigation with columns cells per grid row; false when the key doesn't apply to the
+// selection (see selection_navigate)
+bool host_navigate(host *h, selection_move move, u32 columns);
+
+// a pointer selection; false for an item that doesn't exist
+bool host_select(host *h, u32 instance, u32 item);
