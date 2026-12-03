@@ -40,7 +40,7 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 
 - All host logic runs on the Qt main thread. Core never blocks on anything there except `destroy`.
 - `App` converts the section changes of `HostSink` for the list model and applies `query_replaced` to the `TextInput`.
-- Focus loss hides through a new `host_hide`, which shares `hide_window` with the IPC commands, so the host's shown state stays right for `toggle`.
+- Focus loss hides the window; `host_window_visible` then reports it to the host like any other visibility change.
 - The `reload` IPC command answers `reload is not implemented` until the reload flow replaces it in `run_command`.
 
 ## Plugin ABI, host side

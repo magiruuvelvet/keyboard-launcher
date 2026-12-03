@@ -38,7 +38,7 @@ The order is the intended implementation order and may be resorted.
 12. [x] Singleton lock, IPC thread, multi-line reply, client, role dispatch, xcb override
 13. [ ] Activation, invoke results, spawn, open, copy, sensitive copy
 14. [ ] Builtin quit, reload, help; reload flow, degraded start
-15. [ ] UI: window, placement, activation, focus loss
+15. [ ] UI: window, placement, activation, focus loss, ESC closes the window
 16. [ ] UI: theme, result model, diagnostic rows, QML delegates
 17. [ ] UI: key filter, Alt tap, Ctrl+U, action menu
 18. [ ] UI: image provider, visibility hints

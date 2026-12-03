@@ -467,6 +467,22 @@ TEST_CASE("host: IPC commands", "[host]") {
     CHECK(send_command(h.get(), paths.socket_file, ipc_command::show, &diagnostics) == ipc_client_status::ok);
     CHECK(sink.events == std::vector<std::string>{"show"});
 
+    // the window changed without the host, such as on a window manager close, and the sink isn't
+    // asked to repeat it
+    host_window_visible(h.get(), false);
+    host_window_visible(h.get(), false);
+    CHECK_FALSE(host_shown(h.get()));
+    host_set_query(h.get(), "typed");
+    host_window_visible(h.get(), true);
+    CHECK(host_shown(h.get()));
+    CHECK(sink.events == std::vector<std::string>{"show", "query ''"});
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::toggle, &diagnostics) == ipc_client_status::ok);
+    CHECK_FALSE(host_shown(h.get()));
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::toggle, &diagnostics) == ipc_client_status::ok);
+    CHECK(host_shown(h.get()));
+    CHECK(sink.events == std::vector<std::string>{"show", "query ''", "hide", "show"});
+    sink.events.clear();
+
     // hiding clears the query, and so does showing for a query set while hidden
     host_set_query(h.get(), "typed");
     CHECK(send_command(h.get(), paths.socket_file, ipc_command::toggle, &diagnostics) == ipc_client_status::ok);
@@ -474,7 +490,7 @@ TEST_CASE("host: IPC commands", "[host]") {
     CHECK(send_command(h.get(), paths.socket_file, ipc_command::hide, &diagnostics) == ipc_client_status::ok);
     host_set_query(h.get(), "again");
     CHECK(send_command(h.get(), paths.socket_file, ipc_command::toggle, &diagnostics) == ipc_client_status::ok);
-    CHECK(sink.events == std::vector<std::string>{"show", "hide", "query ''", "query ''", "show"});
+    CHECK(sink.events == std::vector<std::string>{"hide", "query ''", "query ''", "show"});
 
     sink.events.clear();
     CHECK(send_command(h.get(), paths.socket_file, ipc_command::reload, &diagnostics) == ipc_client_status::host_error);

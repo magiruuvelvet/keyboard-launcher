@@ -5,7 +5,7 @@ import QtQml.Models
 Window {
     width: 720
     height: 120
-    visible: true
+    visible: false
     color: "#ffffff"
     title: "keyboard-launcher"
 

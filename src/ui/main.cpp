@@ -1,14 +1,150 @@
+#include "core/config.h"
+#include "core/env.h"
+#include "core/host.h"
+#include "core/ipc.h"
+#include "core/lock.h"
+#include "core/log.h"
+#include "core/paths.h"
+#include "ui/app.h"
+
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QWindow>
 
-int main(int argc, char **argv) {
-    QGuiApplication app{argc, argv};
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
-    QQmlApplicationEngine engine;
-    engine.loadFromModule("kbd_launcher", "Main");
-    if (engine.rootObjects().isEmpty()) {
-        return 1;
+namespace {
+
+#ifdef KBD_LAUNCHER_X11
+constexpr bool FORCE_XCB = true;
+#else
+constexpr bool FORCE_XCB = false;
+#endif
+
+constexpr int EXIT_OK = 0;
+constexpr int EXIT_NO_HOST = 1; // also the host's failure to start
+constexpr int EXIT_USAGE = 2;
+constexpr int EXIT_HOST_ERROR = 3;
+
+constexpr std::string_view USAGE = "usage: keyboard-launcher [toggle|show|hide|reload|quit]";
+
+bool resolve_paths(host_paths *out) {
+    std::string error;
+    if (!paths_resolve(paths_inputs_from_process(), out, &error)) {
+        log_write("", error);
+        return false;
+    }
+    return true;
+}
+
+// the client never creates a QGuiApplication, which keeps it free of any display connection
+int run_client(std::string_view word) {
+    ipc_command command = ipc_command::toggle;
+    if (!ipc_parse_command(word, &command)) {
+        log_write("", USAGE);
+        return EXIT_USAGE;
     }
 
+    host_paths paths;
+    if (!resolve_paths(&paths)) {
+        return EXIT_NO_HOST;
+    }
+
+    std::vector<std::string> diagnostics;
+    switch (ipc_client_send(paths.socket_file, command, &diagnostics)) {
+        case ipc_client_status::ok:
+            return EXIT_OK;
+        case ipc_client_status::no_host:
+            log_write("", "no host is running");
+            return EXIT_NO_HOST;
+        case ipc_client_status::host_error:
+        case ipc_client_status::failed:
+        default:
+            for (const std::string &diagnostic : diagnostics) {
+                log_write("", diagnostic);
+            }
+            return EXIT_HOST_ERROR;
+    }
+}
+
+// false when the host can't run at all; leftovers of a crashed host only get logged
+bool prepare_host_dirs(const host_paths &paths, lock_ptr *lock) {
+    std::string error;
+    if (!paths_prepare_private_root(paths.runtime_dir, &error)) {
+        log_write("", error);
+        return false;
+    }
+
+    switch (lock_acquire(paths.lock_file, lock, &error)) {
+        case lock_status::acquired:
+            break;
+        case lock_status::held:
+            log_write("", "another host is running");
+            return false;
+        case lock_status::failed:
+        default:
+            log_write("", error);
+            return false;
+    }
+
+    if (!paths_prepare_private_root(paths.temporary_root, &error) ||
+        !paths_remove_tree(paths.temporary_root, paths.instances_dir, &error)) {
+        log_write("", error);
+    }
+    return true;
+}
+
+int run_host(int argc, char **argv) {
+    // the original values go to child processes
+    env_snapshot env;
+    if (FORCE_XCB && !env_override(&env, "QT_QPA_PLATFORM", "xcb")) {
+        log_write("", "cannot set QT_QPA_PLATFORM");
+        return EXIT_NO_HOST;
+    }
+
+    host_paths paths;
+    lock_ptr lock;
+    if (!resolve_paths(&paths) || !prepare_host_dirs(paths, &lock)) {
+        return EXIT_NO_HOST;
+    }
+
+    host_params params;
+    params.paths = paths;
+    params.serve_ipc = true;
+    config_load(paths.config_file, paths.home, &params.cfg, &params.config_errors);
+
+    QGuiApplication application{argc, argv};
+    // a resident host: only quit ends it
+    QGuiApplication::setQuitOnLastWindowClosed(false);
+    QQmlApplicationEngine engine;
+    engine.loadFromModule("kbd_launcher", "Main");
+    QWindow *window = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QWindow *>(engine.rootObjects().first());
+    if (window == nullptr) {
+        log_write("", "cannot load the window");
+        return EXIT_NO_HOST;
+    }
+
+    App app{window};
+    std::string error;
+    if (!app.start(std::move(params), &error)) {
+        log_write("", error);
+        return EXIT_NO_HOST;
+    }
     return QGuiApplication::exec();
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+    if (argc == 1) {
+        return run_host(argc, argv);
+    }
+    if (argc == 2) {
+        return run_client(argv[1]);
+    }
+    log_write("", USAGE);
+    return EXIT_USAGE;
 }

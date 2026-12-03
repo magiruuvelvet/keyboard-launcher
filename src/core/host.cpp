@@ -187,23 +187,32 @@ void clear_query(host *h) {
     h->sink->query_replaced("");
 }
 
-void show_window(host *h) {
-    if (h->shown) {
-        return;
-    }
-    clear_query(h);
-    h->shown = true;
-    h->sink->window_show();
-}
+enum window_origin {
+    WINDOW_BY_HOST, // the UI still has to show or hide the window
+    WINDOW_BY_UI,   // the window already changed
+};
 
-// clearing the query also stops the plugins from working for a hidden window
-void hide_window(host *h) {
-    if (!h->shown) {
+// a shown window starts with an empty query; clearing it on hide also stops the plugins from
+// working for a hidden window. shown is set before the sink call, which makes the UI's report of
+// that change a no-op
+void set_shown(host *h, bool shown, window_origin origin) {
+    if (h->shown == shown) {
         return;
     }
-    h->shown = false;
-    h->sink->window_hide();
-    clear_query(h);
+    h->shown = shown;
+    if (shown) {
+        clear_query(h);
+    }
+    if (origin == WINDOW_BY_HOST) {
+        if (shown) {
+            h->sink->window_show();
+        } else {
+            h->sink->window_hide();
+        }
+    }
+    if (!shown) {
+        clear_query(h);
+    }
 }
 
 void run_command(host *h, ipc_command command) {
@@ -211,17 +220,13 @@ void run_command(host *h, ipc_command command) {
     bool quit = false;
     switch (command) {
         case ipc_command::toggle:
-            if (h->shown) {
-                hide_window(h);
-            } else {
-                show_window(h);
-            }
+            set_shown(h, !h->shown, WINDOW_BY_HOST);
             break;
         case ipc_command::show:
-            show_window(h);
+            set_shown(h, true, WINDOW_BY_HOST);
             break;
         case ipc_command::hide:
-            hide_window(h);
+            set_shown(h, false, WINDOW_BY_HOST);
             break;
         case ipc_command::reload:
             diagnostics.emplace_back("reload is not implemented");
@@ -368,6 +373,10 @@ void host_set_query(host *h, std::string_view query) {
 
 bool host_shown(const host *h) {
     return h->shown;
+}
+
+void host_window_visible(host *h, bool visible) {
+    set_shown(h, visible, WINDOW_BY_UI);
 }
 
 u32 host_instance_count(const host *h) {
