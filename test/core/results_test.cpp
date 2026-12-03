@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -181,6 +182,83 @@ TEST_CASE("results: item rejections", "[results]") {
         const kbl_action actions[] = {make_action(KBL_ACTION_OPEN, one, 1), make_action(9, one, 1)};
         CHECK(item_rejection(make_item(actions, 2)) == "actions[1].kind 9 is unknown");
     }
+}
+
+namespace {
+
+result_item section_item(std::string key, std::string image) {
+    result_item item;
+    item.title = key;
+    item.key = std::move(key);
+    item.image = std::move(image);
+    return item;
+}
+
+} // namespace
+
+TEST_CASE("results: sections apply updates of their generation", "[results]") {
+    section s;
+    section_change change;
+    section_updates updates;
+    updates.generation = 3;
+    updates.items.push_back(section_item("a", "a.png"));
+
+    SECTION("no generation takes nothing") {
+        CHECK_FALSE(results_apply(&s, &updates, &change));
+        CHECK(s.items.empty());
+    }
+    SECTION("another generation is dropped") {
+        results_reset(&s, 2);
+        CHECK_FALSE(results_apply(&s, &updates, &change));
+        CHECK(s.items.empty());
+    }
+    SECTION("appends and image changes") {
+        results_reset(&s, 3);
+        CHECK(results_section_empty(s));
+        REQUIRE(results_apply(&s, &updates, &change));
+        CHECK(change.first_new_item == 0);
+        CHECK_FALSE(change.layout);
+
+        section_updates next;
+        next.generation = 3;
+        next.layout = section_layout::grid;
+        next.diagnostics = {"slow"};
+        next.items = {section_item("b", ""), section_item("c", "")};
+        next.images = {{"a", "a2.png"}, {"c", "c.png"}, {"a", "a3.png"}, {"gone", "x.png"}};
+        REQUIRE(results_apply(&s, &next, &change));
+        CHECK(change.layout);
+        CHECK(change.first_new_diagnostic == 0);
+        CHECK(change.first_new_item == 1);
+        // c is new, which makes its image part of the insertion
+        CHECK(change.images == std::vector<u32>{0});
+        CHECK(s.items[0].image == "a3.png");
+        CHECK(s.items[2].image == "c.png");
+        CHECK(s.key_index.at("c") == 2);
+        CHECK(s.diagnostics == std::vector<std::string>{"slow"});
+        CHECK_FALSE(results_section_empty(s));
+
+        section_updates same;
+        same.generation = 3;
+        same.layout = section_layout::grid;
+        same.images = {{"a", "a3.png"}};
+        CHECK_FALSE(results_apply(&s, &same, &change));
+
+        results_reset(&s, 4);
+        CHECK(s.layout == section_layout::list);
+        CHECK(s.key_index.empty());
+        CHECK(results_section_empty(s));
+    }
+}
+
+TEST_CASE("results: a section with only diagnostics is not empty", "[results]") {
+    section s;
+    results_reset(&s, 1);
+    section_updates updates;
+    updates.generation = 1;
+    updates.diagnostics = {"note"};
+    section_change change;
+    REQUIRE(results_apply(&s, &updates, &change));
+    CHECK_FALSE(results_section_empty(s));
 }
 
 TEST_CASE("results: layout values", "[results]") {

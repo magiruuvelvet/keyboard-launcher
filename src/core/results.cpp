@@ -4,6 +4,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <concepts>
 #include <string>
 #include <string_view>
@@ -163,6 +164,66 @@ bool results_copy_item(const kbl_item &item, result_item *out, std::string *erro
         }
     }
     return true;
+}
+
+bool results_section_empty(const section &s) {
+    return s.diagnostics.empty() && s.items.empty();
+}
+
+void results_reset(section *s, u64 generation) {
+    s->generation = generation;
+    s->layout = section_layout::list;
+    s->diagnostics.clear();
+    s->items.clear();
+    s->key_index.clear();
+}
+
+bool results_apply(section *s, section_updates *updates, section_change *change) {
+    *change = section_change{};
+    if (s->generation == 0 || updates->generation != s->generation) {
+        return false;
+    }
+
+    change->layout = updates->layout.has_value() && *updates->layout != s->layout;
+    if (updates->layout.has_value()) {
+        s->layout = *updates->layout;
+    }
+
+    change->first_new_diagnostic = static_cast<u32>(s->diagnostics.size());
+    for (std::string &diagnostic : updates->diagnostics) {
+        s->diagnostics.push_back(std::move(diagnostic));
+    }
+
+    // staging already enforced the cap and unique keys within the generation
+    change->first_new_item = static_cast<u32>(s->items.size());
+    for (result_item &item : updates->items) {
+        s->key_index.emplace(item.key, static_cast<u32>(s->items.size()));
+        s->items.push_back(std::move(item));
+    }
+
+    bool images = false;
+    for (image_update &update : updates->images) {
+        const auto found = s->key_index.find(update.key);
+        if (found == s->key_index.end()) {
+            continue;
+        }
+        const u32 index = found->second;
+        if (s->items[index].image == update.image) {
+            continue;
+        }
+        s->items[index].image = std::move(update.image);
+        images = true;
+        if (index < change->first_new_item) {
+            change->images.push_back(index);
+        }
+    }
+    std::sort(change->images.begin(), change->images.end());
+    change->images.erase(std::unique(change->images.begin(), change->images.end()), change->images.end());
+
+    return change->layout ||
+           change->first_new_diagnostic != s->diagnostics.size() ||
+           change->first_new_item != s->items.size() ||
+           images;
 }
 
 bool results_layout(u32 value, section_layout *out) {

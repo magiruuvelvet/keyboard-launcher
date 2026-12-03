@@ -123,10 +123,7 @@ void set_generation(kbl_instance *instance, u64 generation) {
         staging.accepted = 0;
         staging.diagnostic_count = 0;
         staging.keys.clear();
-        staging.updates.layout.reset();
-        staging.updates.items.clear();
-        staging.updates.images.clear();
-        staging.updates.diagnostics.clear();
+        staging.updates.section = section_updates{};
         staging.pending = staging.updates.created.has_value() || !staging.updates.invokes.empty();
         instance->generation.store(generation, std::memory_order_release);
     }
@@ -349,7 +346,7 @@ void host_set_layout(kbl_instance *instance, u64 generation, u32 layout) {
         if (!staging_open(staging, generation)) {
             return false;
         }
-        staging.updates.layout = value;
+        staging.updates.section.layout = value;
         return true;
     });
 }
@@ -404,7 +401,7 @@ void host_push_items(kbl_instance *instance, u64 generation, const kbl_item *ite
                 duplicates.push_back(std::move(item.key));
                 continue;
             }
-            staging.updates.items.push_back(std::move(item));
+            staging.updates.section.items.push_back(std::move(item));
             ++staging.accepted;
         }
         return staging.accepted != before;
@@ -427,7 +424,7 @@ void host_set_image(kbl_instance *instance, u64 generation, kbl_str key, kbl_str
         if (!staging_open(staging, generation) || !staging.keys.contains(update.key)) {
             return false;
         }
-        staging.updates.images.push_back(std::move(update));
+        staging.updates.section.images.push_back(std::move(update));
         return true;
     });
 }
@@ -448,7 +445,7 @@ void host_diagnostic(kbl_instance *instance, u64 generation, kbl_str message) {
             return false;
         }
         ++staging.diagnostic_count;
-        staging.updates.diagnostics.push_back(std::move(text));
+        staging.updates.section.diagnostics.push_back(std::move(text));
         return true;
     });
 
@@ -569,7 +566,7 @@ bool instance_drain(kbl_instance *instance, instance_updates *out) {
     }
 
     *out = std::move(staging.updates);
-    out->generation = staging.generation;
+    out->section.generation = staging.generation;
     staging.updates = instance_updates{};
     staging.pending = false;
     return true;

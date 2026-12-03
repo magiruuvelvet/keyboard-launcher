@@ -8,10 +8,17 @@ kbd_launcher_platform_sources(plugin_loader_sources plugin_loader
 
 find_package(Threads REQUIRED)
 
+kbd_launcher_platform_sources(wake_sources wake
+    LINUX wake_linux.cpp
+    BSD wake_pipe.cpp
+)
+
 add_library(kbd_launcher_core STATIC
     config.cpp
     config_yaml.cpp
+    diagnostics.cpp
     env.cpp
+    host.cpp
     instance.cpp
     log.cpp
     paths.cpp
@@ -22,6 +29,7 @@ add_library(kbd_launcher_core STATIC
     utf8.cpp
     ${core_platform_sources}
     ${plugin_loader_sources}
+    ${wake_sources}
 )
 
 # src/ is the include root: "core/…", "ui/…"

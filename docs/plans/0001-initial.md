@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 12, 2026-12-03. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 13, 2026-12-03. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -156,6 +156,7 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 ### 7.3 Sections and layout
 
 - Each non-empty section renders a header with the instance title, followed by its diagnostics (section 7.6) and its items. A section with diagnostics counts as non-empty.
+- A new generation clears the section of every instance at once, whether it selects the instance or not. A selected instance's section refills as the new generation's results arrive.
 - A section has a layout, either `list` or `grid`, chosen by the plugin per query; the default is `list`.
 - `list` renders one row per item with image, title and subtitle.
 - `grid` renders fixed-size cells with a large image and the title beneath; subtitle is optional, as a single line.
@@ -291,7 +292,7 @@ instances:
 - On `reload`, the new configuration is fully parsed and validated before anything changes. If it is invalid, the running instances stay untouched, the host diagnostics are replaced by its errors, and the client receives them in an `error` response.
 - A valid reload destroys all instances (section 10.7), unloads all libraries, then loads and creates the new set in configured order.
 - A base name `foo` names the file `foo` plus the platform's shared library suffix. A library comes from the first `plugin_paths` directory that contains its file. A file that fails to load does not fall through to later directories.
-- An instance whose library is missing, fails to load, has a mismatched ABI version or an invalid descriptor (section 10.2), or fails creation is disabled and becomes a host diagnostic. It does not prevent other instances from loading. `reload` reports such failures in its `error` response after completing the load.
+- An instance whose library is missing, fails to load, has a mismatched ABI version or an invalid descriptor (section 10.2), or fails creation is disabled and becomes a host diagnostic of the form `instance <name>: <reason>`, with `create failed` as the reason for a failed creation. It does not prevent other instances from loading. `reload` reports such failures in its `error` response after completing the load.
 
 ## 9. Built-in sources
 

@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 9, 2026-12-03. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 10, 2026-12-03. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -17,11 +17,8 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 
 | Path | Contents |
 |---|---|
-| `src/core/diagnostics.{h,cpp}` | Host diagnostic list. |
-| `src/core/results.{h,cpp}` | Per-instance sections, applying drained `instance_updates`. |
 | `src/core/selection.{h,cpp}` | Selection modes and keyboard navigation. |
-| `src/core/host.{h,cpp}` | Host state, routing, generations, command queue, reload. |
-| `src/core/wake.h`, `wake_linux.cpp`, `wake_pipe.cpp` | Wakeup descriptor: `eventfd` on Linux, a self-pipe elsewhere. |
+| `src/core/host.{h,cpp}` | Command queue, reload, activation. |
 | `src/core/lock.h`, `lock_posix.cpp` | Singleton `flock` in the directory from `paths_prepare_private_root`. |
 | `src/core/ipc.h`, `ipc_posix.cpp` | IPC thread and client. |
 | `src/core/spawn.h`, `spawn_posix.cpp` | Detached child start. |
@@ -46,12 +43,13 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 ## Event integration
 
 - All host logic runs on the Qt main thread. Core never blocks on anything there except `destroy`.
-- Core exposes a single wakeup descriptor (`host_wake_fd`) and its handler (`host_on_wake`). `src/ui` wraps it in one `QSocketNotifier`, and core tests drive it with `poll()`.
-- Workers and the IPC thread signal the descriptor only when an atomic pending flag goes from clear to set. The handler clears the flag, then runs the queued IPC commands in arrival order, then drains the pushes, image updates and layout changes. One wakeup therefore coalesces all pending updates into one display update.
-- Draining hands the changes to a C++ sink interface implemented by `src/ui`, which converts them for the list model.
+- `src/ui` wraps `host_wake_fd` in one `QSocketNotifier` that calls `host_on_wake`.
+- The IPC thread signals through the host's pending flag the way workers do. `host_on_wake` runs the queued IPC commands in arrival order before draining the instances.
+- `src/ui` implements `HostSink` and converts its section changes for the list model.
 
 ## IPC
 
+- After taking the singleton lock and before `host_create`, the host path removes `instances_dir` with `paths_remove_tree`.
 - A dedicated `std::thread` owns the listen socket. It `poll`s the listen socket together with a shutdown descriptor, accepts a connection, checks the peer uid, and reads one line with a 500 ms deadline. Connections that time out or send an over-long or malformed line get no command.
 - A parsed command goes into the command queue along with a reply slot. The IPC thread waits on the slot's condition variable, writes the reply line and closes the connection.
 - `quit` fills its reply slot before teardown begins. Teardown signals the shutdown descriptor and joins the IPC thread once it has written that reply.
@@ -63,10 +61,7 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 
 ## Routing and results
 
-- The host compiles a `trigger` set per instance when it creates the instance, and calls `trigger_select` on the main thread only.
-- A query change increments the host-wide generation counter. Every instance whose first matching trigger selects it gets the new generation and a `query` task. Its match context carries copies of the query and its captures, with unset groups as empty strings. Every other instance with a current generation is set to 0 and its section is dropped.
-- Core keeps one section per instance: generation, layout, items, and a key-to-index map for `set image` and selection tracking.
-- `host_on_wake` calls `instance_drain` for every instance and drops drained updates whose generation no longer matches the section's. It applies `created` as enablement or a host diagnostic, and each `invoke_result` as a follow-up action or a disposition.
+- Activation and `host_on_wake` share one action dispatch: `spawn` and `open` go to the spawn module, `copy` and `set_query` to new `HostSink` entries, and `invoke` to `instance_invoke`. A drained `invoke_result` runs its follow-up through it, or else forces a new generation for the unchanged query on keep shown, which `host_set_query` skips, or hides through the sink.
 - Selection lives in core. Navigation takes the section list and the grid column count, which `src/ui` derives from the window width and `Theme` cell metrics. That keeps spec 7.4 and 7.5 testable without Qt.
 - `src/ui` flattens sections into header, list and grid rows. A grid row exposes its cells as a `QVariantList` of maps, which a `Repeater` consumes through plain references. An image update emits `dataChanged` for the affected row only.
 - After every scroll, resize or row change, `src/ui` computes the visible keys of each instance from `contentY`, with a margin of one viewport height. Core enqueues `visible` only when an instance's key set actually changed.

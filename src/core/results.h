@@ -3,7 +3,9 @@
 #include "core/plugin_abi.h"
 #include "core/types.h"
 
+#include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 enum class action_kind {
@@ -37,6 +39,38 @@ struct result_item final {
     std::vector<result_action> actions;
 };
 
+struct image_update final {
+    std::string key;
+    std::string image;
+};
+
+// one generation's updates drained from an instance. images only name keys pushed in that
+// generation and apply after items
+struct section_updates final {
+    u64 generation = 0;
+    std::optional<section_layout> layout;
+    std::vector<result_item> items;
+    std::vector<image_update> images;
+    std::vector<std::string> diagnostics;
+};
+
+// an instance's results for one generation, 0 meaning none. diagnostics render before items
+struct section final {
+    u64 generation = 0;
+    section_layout layout = section_layout::list;
+    std::vector<std::string> diagnostics;
+    std::vector<result_item> items;
+    std::unordered_map<std::string, u32> key_index;
+};
+
+// what one results_apply call changed. new diagnostics and items are appended
+struct section_change final {
+    bool layout = false;
+    u32 first_new_diagnostic = 0;
+    u32 first_new_item = 0;
+    std::vector<u32> images; // ascending indices of items that existed before and got a new image
+};
+
 // both copy plugin memory only after checking each length and count against the KBL_MAX_*
 // limits, and validate UTF-8 on the copy. false with error naming the violation; out is then
 // unspecified
@@ -45,3 +79,13 @@ bool results_copy_item(const kbl_item &item, result_item *out, std::string *erro
 
 // false for a value outside the KBL_LAYOUT_* constants
 bool results_layout(u32 value, section_layout *out);
+
+// a section without diagnostics and items renders nothing
+bool results_section_empty(const section &s);
+
+// clears s for generation, with the default layout
+void results_reset(section *s, u64 generation);
+
+// applies updates of the section's generation, moving out of them. false without a visible
+// change, which includes updates of another generation
+bool results_apply(section *s, section_updates *updates, section_change *change);

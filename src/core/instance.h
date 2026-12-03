@@ -29,27 +29,17 @@ struct instance_params final {
     instance_notify notify;
 };
 
-struct image_update final {
-    std::string key;
-    std::string image;
-};
-
 // follow_up replaces the disposition when set
 struct invoke_result final {
     bool keep_shown = false;
     std::optional<result_action> follow_up;
 };
 
-// everything staged since the previous drain. layout, items, images and diagnostics belong to
-// generation; images only name keys pushed in it, and apply after items
+// everything staged since the previous drain
 struct instance_updates final {
     std::optional<bool> created; // the outcome of create, in the first drain after it
     std::vector<invoke_result> invokes;
-    u64 generation = 0;
-    std::optional<section_layout> layout;
-    std::vector<result_item> items;
-    std::vector<image_update> images;
-    std::vector<std::string> diagnostics;
+    section_updates section;
 };
 
 // the plugin ABI's instance token is the host's whole instance state

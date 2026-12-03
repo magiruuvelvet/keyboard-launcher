@@ -1,0 +1,287 @@
+#include "core/host.h"
+
+#include "core/diagnostics.h"
+#include "core/instance.h"
+#include "core/log.h"
+#include "core/plugin_loader.h"
+#include "core/trigger.h"
+#include "core/wake.h"
+
+#include <fmt/format.h>
+
+#include <atomic>
+#include <new>
+#include <utility>
+
+namespace {
+
+struct host_instance final {
+    std::string name;
+    std::string title;
+    std::vector<trigger> triggers;
+    plugin_module module;      // empty for builtins; declared before instance, which it outlives
+    std::string temporary_dir; // removed after destroy; empty for a persistent directory
+    instance_ptr instance;     // null once disabled
+    section results;
+};
+
+} // namespace
+
+struct host final {
+    HostSink *sink = nullptr;
+    wake_ptr wake;
+    std::atomic<bool> pending{false};
+    u64 last_generation = 0;
+    std::string query;
+    std::vector<host_instance> instances;
+    std::vector<std::string> diagnostics;
+};
+
+namespace {
+
+// called by workers and plugin threads; signals once per batch of pending updates
+void notify_host(void *context) {
+    host *h = static_cast<host *>(context);
+    if (!h->pending.exchange(true, std::memory_order_acq_rel)) {
+        wake_signal(h->wake.get());
+    }
+}
+
+bool resolve_plugin(
+    const host_params &params, const config_instance &source, plugin_module *module, const kbl_plugin **out,
+    std::string *error) {
+    const std::string_view name = source.plugin;
+    if (!name.starts_with(CONFIG_BUILTIN_PREFIX)) {
+        if (!plugin_load(params.cfg.plugin_paths, name, module, error)) {
+            return false;
+        }
+        *out = module->descriptor;
+        return true;
+    }
+
+    const std::string_view id = name.substr(CONFIG_BUILTIN_PREFIX.size());
+    for (const host_builtin &builtin : params.builtins) {
+        if (builtin.id == id) {
+            plugin_info info;
+            if (!plugin_read_descriptor(builtin.plugin, &info, error)) {
+                return false;
+            }
+            *out = builtin.plugin;
+            return true;
+        }
+    }
+    *error = fmt::format("unknown builtin '{}'", id);
+    return false;
+}
+
+bool prepare_private_dir(
+    const host_paths &paths, const config_instance &source, std::string *dir, bool *temporary, std::string *error) {
+    *temporary = source.private_dir == private_dir_kind::temporary;
+    if (!*temporary) {
+        *dir = paths_persistent_dir(paths, source.name);
+        return paths_make_dirs(*dir, error);
+    }
+
+    *dir = paths_temporary_dir(paths, source.name);
+    return paths_prepare_private_root(paths.temporary_root, error) &&
+           paths_make_dirs(paths.instances_dir, error) &&
+           paths_remove_tree(*dir, error) &&
+           paths_make_dirs(*dir, error);
+}
+
+void remove_temporary_dir(host_instance *hi) {
+    if (hi->temporary_dir.empty()) {
+        return;
+    }
+    std::string error;
+    if (!paths_remove_tree(hi->temporary_dir, &error)) {
+        log_write(hi->name, error);
+    }
+    hi->temporary_dir.clear();
+}
+
+// false with error when the instance stays disabled
+bool load_instance(
+    host *h, const host_params &params, const config_instance &source, host_instance *out, std::string *error) {
+    for (std::size_t i = 0; i < source.triggers.size(); ++i) {
+        trigger compiled;
+        trigger_error trigger_failure;
+        if (!trigger_compile(source.triggers[i], &compiled, &trigger_failure)) {
+            *error = fmt::format("triggers[{}]: {}", i, trigger_failure.message);
+            return false;
+        }
+        out->triggers.push_back(std::move(compiled));
+    }
+
+    const kbl_plugin *plugin = nullptr;
+    if (!resolve_plugin(params, source, &out->module, &plugin, error)) {
+        return false;
+    }
+
+    std::string dir;
+    bool temporary = false;
+    if (!prepare_private_dir(params.paths, source, &dir, &temporary, error)) {
+        return false;
+    }
+    if (temporary) {
+        out->temporary_dir = dir;
+    }
+
+    instance_params start;
+    start.name = source.name;
+    start.plugin = plugin;
+    start.settings = source.settings;
+    start.item_cap = config_item_cap(params.cfg, source);
+    start.private_dir = std::move(dir);
+    start.config_dir = params.paths.config_dir;
+    start.notify.fn = notify_host;
+    start.notify.context = h;
+    out->instance = instance_start(std::move(start));
+    if (out->instance == nullptr) {
+        *error = "out of memory";
+        remove_temporary_dir(out);
+        return false;
+    }
+    return true;
+}
+
+std::string instance_failure(std::string_view name, std::string_view error) {
+    return fmt::format("instance {}: {}", name, error);
+}
+
+void reset_section(host *h, u32 index, u64 generation) {
+    section &results = h->instances[index].results;
+    const bool was_visible = !results_section_empty(results);
+    results_reset(&results, generation);
+    if (was_visible) {
+        h->sink->section_reset(index);
+    }
+}
+
+void disable_instance(host *h, u32 index, std::string_view reason) {
+    host_instance &hi = h->instances[index];
+    hi.instance.reset();
+    hi.module = plugin_module{};
+    remove_temporary_dir(&hi);
+    reset_section(h, index, 0);
+    diagnostics_add(&h->diagnostics, instance_failure(hi.name, reason));
+    h->sink->host_diagnostics_changed();
+}
+
+} // namespace
+
+void host_destroy::operator()(host *h) const {
+    for (host_instance &hi : h->instances) {
+        hi.instance.reset();
+        remove_temporary_dir(&hi);
+    }
+    delete h;
+}
+
+host_ptr host_create(host_params params, std::string *error) {
+    host_ptr h{new (std::nothrow) host{}};
+    if (h == nullptr) {
+        *error = "out of memory";
+        return nullptr;
+    }
+
+    h->sink = params.sink;
+    h->wake = wake_open(error);
+    if (h->wake == nullptr) {
+        return nullptr;
+    }
+
+    if (!params.config_errors.empty()) {
+        diagnostics_replace(&h->diagnostics, std::move(params.config_errors));
+        return h;
+    }
+
+    std::vector<std::string> failures;
+    h->instances.reserve(params.cfg.instances.size());
+    for (const config_instance &source : params.cfg.instances) {
+        host_instance &hi = h->instances.emplace_back();
+        hi.name = source.name;
+        hi.title = source.title;
+
+        std::string failure;
+        if (!load_instance(h.get(), params, source, &hi, &failure)) {
+            hi.module = plugin_module{};
+            failures.push_back(instance_failure(source.name, failure));
+        }
+    }
+    diagnostics_replace(&h->diagnostics, std::move(failures));
+    return h;
+}
+
+int host_wake_fd(const host *h) {
+    return wake_fd(h->wake.get());
+}
+
+void host_on_wake(host *h) {
+    // cleared before draining: an update staged from here on signals again
+    wake_clear(h->wake.get());
+    h->pending.store(false, std::memory_order_release);
+
+    for (u32 i = 0; i < h->instances.size(); ++i) {
+        host_instance &hi = h->instances[i];
+        instance_updates updates;
+        if (hi.instance == nullptr || !instance_drain(hi.instance.get(), &updates)) {
+            continue;
+        }
+
+        if (updates.created.has_value() && !*updates.created) {
+            disable_instance(h, i, "create failed");
+            continue;
+        }
+
+        // updates of a superseded generation are dropped here
+        section_change change;
+        if (results_apply(&hi.results, &updates.section, &change)) {
+            h->sink->section_changed(i, change);
+        }
+    }
+}
+
+void host_set_query(host *h, std::string_view query) {
+    if (query == h->query) {
+        return;
+    }
+    h->query.assign(query);
+    const u64 generation = ++h->last_generation;
+
+    for (u32 i = 0; i < h->instances.size(); ++i) {
+        host_instance &hi = h->instances[i];
+        if (hi.instance == nullptr) {
+            continue;
+        }
+
+        trigger_hit hit;
+        if (trigger_select(hi.triggers, query, &hit)) {
+            instance_query(hi.instance.get(), generation, query, hit);
+            reset_section(h, i, generation);
+        } else if (hi.results.generation != 0) {
+            instance_cancel(hi.instance.get());
+            reset_section(h, i, 0);
+        }
+    }
+}
+
+u32 host_instance_count(const host *h) {
+    return static_cast<u32>(h->instances.size());
+}
+
+std::string_view host_instance_name(const host *h, u32 instance) {
+    return h->instances[instance].name;
+}
+
+std::string_view host_instance_title(const host *h, u32 instance) {
+    return h->instances[instance].title;
+}
+
+const section &host_section(const host *h, u32 instance) {
+    return h->instances[instance].results;
+}
+
+std::span<const std::string> host_diagnostics(const host *h) {
+    return h->diagnostics;
+}

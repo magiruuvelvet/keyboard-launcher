@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: instance workers with the host services, staging and item validation. Next: the host with routing, generations, the wake descriptor and draining. Plan 0001 is at spec revision 12 and impl revision 9; 0002 is a rough revision 2. The suite has 61 test cases. The xcb override in `main()` waits for role dispatch.
+Last landed: the host with routing, generations, the wake descriptor, sections and host diagnostics. Next: selection modes and navigation. Plan 0001 is at spec revision 13 and impl revision 10; 0002 is a rough revision 2. The suite has 69 test cases. The xcb override in `main()` waits for role dispatch.
 
 ## References
 
@@ -33,10 +33,10 @@ The order is the intended implementation order and may be resorted.
 7. [x] Plugin loader, ABI version check, descriptor check
 8. [x] Instance workers, task deque, host services
 9. [x] Results: staging, cap, item validation, plugin diagnostics
-10. [ ] Host: routing, generations, wake fd, drain, host diagnostics
+10. [x] Host: routing, generations, wake fd, drain, host diagnostics
 11. [ ] Selection: modes, navigation, diagnostic rows skipped
 12. [ ] Singleton lock, IPC thread, multi-line reply, client, role dispatch, xcb override
-13. [ ] Spawn, open, copy, sensitive copy
+13. [ ] Activation, invoke results, spawn, open, copy, sensitive copy
 14. [ ] Builtin quit, reload, help; reload flow, degraded start
 15. [ ] UI: window, placement, activation, focus loss
 16. [ ] UI: theme, result model, diagnostic rows, QML delegates
@@ -48,5 +48,7 @@ The order is the intended implementation order and may be resorted.
 22. [ ] 0002 plugins: dns, virsh, pass
 
 ## Changelog
+
+- 2026-12-03: A new generation clears every instance's section at once instead of keeping the old results until the new ones arrive. Keeping them would need a query-returned event and stale-item handling for activation.
 
 - 2026-12-03: A failed `create` gets no `destroy` call, and `destroy` discards queued `query` and `visible` calls. Otherwise a plugin would be called without state, or for generations that can no longer show anything.

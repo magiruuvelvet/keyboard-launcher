@@ -160,7 +160,7 @@ kbl_item make_item(std::string_view key) {
 
 std::vector<std::string> keys_of(const instance_updates &updates) {
     std::vector<std::string> keys;
-    for (const result_item &item : updates.items) {
+    for (const result_item &item : updates.section.items) {
         keys.push_back(item.key);
     }
     return keys;
@@ -289,13 +289,13 @@ TEST_CASE("instance: a query stages layout, items, images and diagnostics", "[in
 
     instance_updates updates = drain(instance.get());
     CHECK_FALSE(updates.created.has_value());
-    CHECK(updates.generation == 5);
-    CHECK(updates.layout == section_layout::grid);
+    CHECK(updates.section.generation == 5);
+    CHECK(updates.section.layout == section_layout::grid);
     CHECK(keys_of(updates) == std::vector<std::string>{"a", "b", "c"});
-    REQUIRE(updates.images.size() == 1);
-    CHECK(updates.images[0].key == "b");
-    CHECK(updates.images[0].image == "/b.png");
-    CHECK(updates.diagnostics == std::vector<std::string>{"slow disk"});
+    REQUIRE(updates.section.images.size() == 1);
+    CHECK(updates.section.images[0].key == "b");
+    CHECK(updates.section.images[0].image == "/b.png");
+    CHECK(updates.section.diagnostics == std::vector<std::string>{"slow disk"});
 
     // one notification for create, one for everything the query staged before the drain
     CHECK(wait_until(&p, [&p] {
@@ -357,10 +357,10 @@ TEST_CASE("instance: after query returns only pushes are discarded", "[instance]
     p.host->diagnostic(p.instance, 1, str_from("late"));
 
     const instance_updates updates = drain(instance.get());
-    CHECK(updates.items.empty());
-    CHECK(updates.images.size() == 1);
-    CHECK(updates.layout == section_layout::grid);
-    CHECK(updates.diagnostics == std::vector<std::string>{"late"});
+    CHECK(updates.section.items.empty());
+    CHECK(updates.section.images.size() == 1);
+    CHECK(updates.section.layout == section_layout::grid);
+    CHECK(updates.section.diagnostics == std::vector<std::string>{"late"});
 }
 
 TEST_CASE("instance: a superseded generation is canceled and its updates discarded", "[instance]") {
@@ -386,10 +386,10 @@ TEST_CASE("instance: a superseded generation is canceled and its updates discard
     p.host->set_image(p.instance, 1, str_from("a"), str_from("/a.png"));
     p.host->diagnostic(p.instance, 1, str_from("stale"));
     const instance_updates updates = drain(instance.get());
-    CHECK(updates.generation == 2);
+    CHECK(updates.section.generation == 2);
     CHECK(keys_of(updates) == std::vector<std::string>{"a"});
-    CHECK(updates.images.empty());
-    CHECK(updates.diagnostics.empty());
+    CHECK(updates.section.images.empty());
+    CHECK(updates.section.diagnostics.empty());
 
     instance_cancel(instance.get());
     CHECK(instance_generation(instance.get()) == 0);
@@ -422,11 +422,11 @@ TEST_CASE("instance: plugin diagnostics are limited per generation", "[instance]
 
     run_query(instance.get(), 1, {"q"});
     REQUIRE(wait_calls(&p, 2));
-    CHECK(drain(instance.get()).diagnostics == std::vector<std::string>{"d0", "d1", "d2", "d3"});
+    CHECK(drain(instance.get()).section.diagnostics == std::vector<std::string>{"d0", "d1", "d2", "d3"});
 
     run_query(instance.get(), 2, {"q"});
     REQUIRE(wait_calls(&p, 3));
-    CHECK(drain(instance.get()).diagnostics.size() == KBL_MAX_DIAGNOSTICS);
+    CHECK(drain(instance.get()).section.diagnostics.size() == KBL_MAX_DIAGNOSTICS);
 }
 
 TEST_CASE("instance: task deque replacement rules", "[instance]") {
