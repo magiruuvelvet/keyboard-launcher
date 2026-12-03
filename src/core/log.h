@@ -6,6 +6,9 @@
 #include <string_view>
 #include <utility>
 
+// appends text with every control byte escaped as \xNN
+void log_append_escaped(std::string *out, std::string_view text);
+
 // appends "keyboard-launcher: <tag>: <message>\n", leaving out "<tag>: " when tag is empty.
 // control bytes are escaped as \xNN, which keeps every message on one line
 void log_format_line(std::string *out, std::string_view tag, std::string_view message);

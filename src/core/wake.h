@@ -3,6 +3,13 @@
 #include <memory>
 #include <string>
 
+// a thread's request for the main thread to look at its updates; fn must be callable from any
+// thread and never block
+struct wake_notify final {
+    void (*fn)(void *context) = nullptr;
+    void *context = nullptr;
+};
+
 // a descriptor that polls readable once signaled, until cleared
 struct wake;
 

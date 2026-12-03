@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: selection modes and navigation, owned by the host. Next: the singleton lock, IPC and role dispatch. Plan 0001 is at spec revision 15 and impl revision 11; 0002 is a rough revision 2. The suite has 77 test cases. The xcb override in `main()` waits for role dispatch.
+Last landed: the singleton lock, IPC server and client, role dispatch and the xcb override. Next: activation and action kinds. Plan 0001 is at spec revision 16 and impl revision 12; 0002 is a rough revision 2. The suite has 86 test cases. The host path under xcb is untested here, since the sandbox has no X server.
 
 ## References
 
@@ -35,7 +35,7 @@ The order is the intended implementation order and may be resorted.
 9. [x] Results: staging, cap, item validation, plugin diagnostics
 10. [x] Host: routing, generations, wake fd, drain, host diagnostics
 11. [x] Selection: modes, navigation, diagnostic rows skipped
-12. [ ] Singleton lock, IPC thread, multi-line reply, client, role dispatch, xcb override
+12. [x] Singleton lock, IPC thread, multi-line reply, client, role dispatch, xcb override
 13. [ ] Activation, invoke results, spawn, open, copy, sensitive copy
 14. [ ] Builtin quit, reload, help; reload flow, degraded start
 15. [ ] UI: window, placement, activation, focus loss
@@ -48,6 +48,8 @@ The order is the intended implementation order and may be resorted.
 22. [ ] 0002 plugins: dns, virsh, pass
 
 ## Changelog
+
+- 2026-12-03: The IPC thread serves one connection at a time with a single reply slot instead of a command queue. Commands run in arrival order on the main thread either way, and one slot leaves no queue to drain at shutdown. The host owns the server and the shown state, and hiding clears the query.
 
 - 2026-12-03: "Nearest item" when crossing sections means the last item going up and the first going down, and a shorter last grid row clamps to its last cell. The host owns the selection, because activation needs it in core and only the host sees every generation start.
 

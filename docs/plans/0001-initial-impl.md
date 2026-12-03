@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 11, 2026-12-03. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 12, 2026-12-03. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -17,13 +17,10 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 
 | Path | Contents |
 |---|---|
-| `src/core/host.{h,cpp}` | Command queue, reload, activation. |
-| `src/core/lock.h`, `lock_posix.cpp` | Singleton `flock` in the directory from `paths_prepare_private_root`. |
-| `src/core/ipc.h`, `ipc_posix.cpp` | IPC thread and client. |
+| `src/core/host.{h,cpp}` | Reload, activation. |
 | `src/core/spawn.h`, `spawn_posix.cpp` | Detached child start. |
 | `src/plugins/builtin/builtin.{h,cpp}` | `quit` and `reload` descriptors. |
-| `src/ui/main.cpp` | Role dispatch; the client path never creates a `QGuiApplication`. |
-| `src/ui/app.{h,cpp}` | Host wiring, wakeup notifier, window show and hide, focus loss. |
+| `src/ui/app.{h,cpp}` | Window placement and activation, focus loss, forwarding section, selection and query changes to the model. |
 | `src/ui/key_filter.{h,cpp}` | Window event filter, Alt tap. |
 | `src/ui/result_model.{h,cpp}` | Flat row model and view sink implementation. |
 | `src/ui/theme.{h,cpp}` | Metrics and colors singleton. |
@@ -37,22 +34,14 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 
 ## X11
 
-- With `KBD_LAUNCHER_X11` on, `main()` forces the xcb platform (see child processes) and activation uses `x11_activate_xcb.cpp`. With it off, Qt picks its default platform and activation is just `requestActivate`. The xcb code has no XWayland-specific path and behaves the same on a real X server.
+- With `KBD_LAUNCHER_X11` on, activation uses `x11_activate_xcb.cpp`. With it off, activation is just `requestActivate`. The xcb code has no XWayland-specific path and behaves the same on a real X server.
 
 ## Event integration
 
 - All host logic runs on the Qt main thread. Core never blocks on anything there except `destroy`.
-- `src/ui` wraps `host_wake_fd` in one `QSocketNotifier` that calls `host_on_wake`.
-- The IPC thread signals through the host's pending flag the way workers do. `host_on_wake` runs the queued IPC commands in arrival order before draining the instances.
-- `src/ui` implements `HostSink` and converts its section changes for the list model.
-
-## IPC
-
-- After taking the singleton lock and before `host_create`, the host path removes `instances_dir` with `paths_remove_tree`, based at `temporary_root`.
-- A dedicated `std::thread` owns the listen socket. It `poll`s the listen socket together with a shutdown descriptor, accepts a connection, checks the peer uid, and reads one line with a 500 ms deadline. Connections that time out or send an over-long or malformed line get no command.
-- A parsed command goes into the command queue along with a reply slot. The IPC thread waits on the slot's condition variable, writes the reply line and closes the connection.
-- `quit` fills its reply slot before teardown begins. Teardown signals the shutdown descriptor and joins the IPC thread once it has written that reply.
-- The client side connects, writes the command, and blocks on the reply with no timeout, because `reload` waits for every instance's `destroy`.
+- `App` converts the section changes of `HostSink` for the list model and applies `query_replaced` to the `TextInput`.
+- Focus loss hides through a new `host_hide`, which shares `hide_window` with the IPC commands, so the host's shown state stays right for `toggle`.
+- The `reload` IPC command answers `reload is not implemented` until the reload flow replaces it in `run_command`.
 
 ## Plugin ABI, host side
 
@@ -67,7 +56,7 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 
 ## Child processes
 
-- With `KBD_LAUNCHER_X11` on, the host path of `main()` calls `env_override(QT_QPA_PLATFORM, xcb)` before `QGuiApplication` is created and before any thread starts.
+- `main()` keeps the `env_snapshot` from its xcb override; spawn takes it from there through `host_params`.
 - The parent builds the `char *` arrays for argv and `env_child_environment` and resolves the executable against `PATH` before `fork`. After `fork`, only async-signal-safe calls are made: `setsid`, a second `fork`, `chdir`, `open("/dev/null")`, `dup2`, closing all descriptors above 2, then `execve`. The intermediate child `_exit`s and the parent reaps it right away.
 - `open` resolves to `xdg-open <target>` and is started the same way.
 

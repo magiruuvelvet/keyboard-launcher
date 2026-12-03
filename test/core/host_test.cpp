@@ -1,6 +1,7 @@
 #include "core/config.h"
 #include "core/diagnostics.h"
 #include "core/host.h"
+#include "core/ipc.h"
 #include "core/paths.h"
 #include "core/plugin_abi.h"
 #include "core/plugin_loader.h"
@@ -14,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <fmt/format.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <mutex>
@@ -21,12 +23,14 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
 #include <dirent.h>
 #include <poll.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace {
 
@@ -51,6 +55,22 @@ public:
 
     void selection_changed() override {
         ++this->selection_changes;
+    }
+
+    void window_show() override {
+        this->events.push_back("show");
+    }
+
+    void window_hide() override {
+        this->events.push_back("hide");
+    }
+
+    void query_replaced(std::string_view query) override {
+        this->events.push_back(fmt::format("query '{}'", query));
+    }
+
+    void quit_requested() override {
+        this->events.push_back("quit");
     }
 };
 
@@ -168,6 +188,8 @@ host_paths scratch_paths(const std::string &root) {
     host_paths paths;
     paths.home = root;
     paths.runtime_dir = paths_join(root, "run");
+    paths.lock_file = paths_join(paths.runtime_dir, "lock");
+    paths.socket_file = paths_join(paths.runtime_dir, "socket");
     paths.config_dir = paths_join(root, "config");
     paths.config_file = paths_join(paths.config_dir, "config.yaml");
     paths.temporary_root = paths_join(root, "tmp");
@@ -400,6 +422,69 @@ TEST_CASE("host: selection follows generations and navigation", "[host]") {
     CHECK(selected.active);
     CHECK(selected.instance == 1);
     CHECK(selected.item == 0);
+}
+
+namespace {
+
+// sends command from another thread while this one runs the host
+ipc_client_status send_command(host *h, const std::string &socket, ipc_command command, std::vector<std::string> *out) {
+    std::atomic<bool> done{false};
+    ipc_client_status status = ipc_client_status::failed;
+    std::thread client{[&] {
+        status = ipc_client_send(socket, command, out);
+        done.store(true);
+    }};
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{TEST_TIMEOUT_MS};
+    while (!done.load() && std::chrono::steady_clock::now() < deadline) {
+        if (wake_readable(h, 10)) {
+            host_on_wake(h);
+        }
+    }
+    client.join();
+    return status;
+}
+
+} // namespace
+
+TEST_CASE("host: IPC commands", "[host]") {
+    const test_scratch_dir scratch;
+    const host_paths paths = scratch_paths(scratch.path);
+    std::string error;
+    REQUIRE(paths_make_dirs(paths.runtime_dir, &error));
+
+    TestSink sink;
+    host_params params;
+    params.paths = paths;
+    params.sink = &sink;
+    params.serve_ipc = true;
+    host_ptr h = host_create(std::move(params), &error);
+    REQUIRE(h != nullptr);
+    CHECK_FALSE(host_shown(h.get()));
+
+    std::vector<std::string> diagnostics;
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::show, &diagnostics) == ipc_client_status::ok);
+    CHECK(host_shown(h.get()));
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::show, &diagnostics) == ipc_client_status::ok);
+    CHECK(sink.events == std::vector<std::string>{"show"});
+
+    // hiding clears the query, and so does showing for a query set while hidden
+    host_set_query(h.get(), "typed");
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::toggle, &diagnostics) == ipc_client_status::ok);
+    CHECK_FALSE(host_shown(h.get()));
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::hide, &diagnostics) == ipc_client_status::ok);
+    host_set_query(h.get(), "again");
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::toggle, &diagnostics) == ipc_client_status::ok);
+    CHECK(sink.events == std::vector<std::string>{"show", "hide", "query ''", "query ''", "show"});
+
+    sink.events.clear();
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::reload, &diagnostics) == ipc_client_status::host_error);
+    CHECK(diagnostics == std::vector<std::string>{"reload is not implemented"});
+
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::quit, &diagnostics) == ipc_client_status::ok);
+    CHECK(sink.events == std::vector<std::string>{"quit"});
+
+    h.reset();
+    CHECK(::access(paths.socket_file.c_str(), F_OK) != 0);
 }
 
 TEST_CASE("host: private directories", "[host]") {

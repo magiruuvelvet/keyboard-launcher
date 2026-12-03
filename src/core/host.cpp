@@ -32,6 +32,8 @@ struct host final {
     std::string temporary_root; // the only tree the host removes anything from
     wake_ptr wake;
     std::atomic<bool> pending{false};
+    ipc_server_ptr ipc; // null without serve_ipc
+    bool shown = false;
     u64 last_generation = 0;
     std::string query;
     std::vector<host_instance> instances;
@@ -177,9 +179,72 @@ void report_selection(host *h, const selection &before) {
     }
 }
 
+void clear_query(host *h) {
+    if (h->query.empty()) {
+        return;
+    }
+    host_set_query(h, "");
+    h->sink->query_replaced("");
+}
+
+void show_window(host *h) {
+    if (h->shown) {
+        return;
+    }
+    clear_query(h);
+    h->shown = true;
+    h->sink->window_show();
+}
+
+// clearing the query also stops the plugins from working for a hidden window
+void hide_window(host *h) {
+    if (!h->shown) {
+        return;
+    }
+    h->shown = false;
+    h->sink->window_hide();
+    clear_query(h);
+}
+
+void run_command(host *h, ipc_command command) {
+    std::vector<std::string> diagnostics;
+    bool quit = false;
+    switch (command) {
+        case ipc_command::toggle:
+            if (h->shown) {
+                hide_window(h);
+            } else {
+                show_window(h);
+            }
+            break;
+        case ipc_command::show:
+            show_window(h);
+            break;
+        case ipc_command::hide:
+            hide_window(h);
+            break;
+        case ipc_command::reload:
+            diagnostics.emplace_back("reload is not implemented");
+            break;
+        case ipc_command::quit:
+            quit = true;
+            break;
+        default:
+            diagnostics.emplace_back("unknown command");
+            break;
+    }
+
+    // the reply goes out before teardown, which can block on plugins
+    ipc_server_reply(h->ipc.get(), diagnostics);
+    if (quit) {
+        h->sink->quit_requested();
+    }
+}
+
 } // namespace
 
 void host_destroy::operator()(host *h) const {
+    h->ipc.reset();
     for (host_instance &hi : h->instances) {
         hi.instance.reset();
         remove_temporary_dir(h, &hi);
@@ -199,6 +264,12 @@ host_ptr host_create(host_params params, std::string *error) {
     h->wake = wake_open(error);
     if (h->wake == nullptr) {
         return nullptr;
+    }
+    if (params.serve_ipc) {
+        h->ipc = ipc_server_start(params.paths.socket_file, wake_notify{notify_host, h.get()}, error);
+        if (h->ipc == nullptr) {
+            return nullptr;
+        }
     }
 
     if (!params.config_errors.empty()) {
@@ -236,6 +307,11 @@ void host_on_wake(host *h) {
     // cleared before draining: an update staged from here on signals again
     wake_clear(h->wake.get());
     h->pending.store(false, std::memory_order_release);
+
+    ipc_command command = ipc_command::toggle;
+    if (h->ipc != nullptr && ipc_server_take(h->ipc.get(), &command)) {
+        run_command(h, command);
+    }
 
     const selection before = h->selected;
     for (u32 i = 0; i < h->instances.size(); ++i) {
@@ -288,6 +364,10 @@ void host_set_query(host *h, std::string_view query) {
     selection_reset(&h->selected);
     selection_update(&h->selected, h->sections);
     report_selection(h, before);
+}
+
+bool host_shown(const host *h) {
+    return h->shown;
 }
 
 u32 host_instance_count(const host *h) {

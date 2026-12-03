@@ -35,6 +35,8 @@ bool paths_resolve(const path_inputs &in, host_paths *out, std::string *error) {
     out->home = home;
     out->runtime_dir = is_absolute(in.xdg_runtime_dir) ? paths_join(strip_trailing_slashes(in.xdg_runtime_dir), APP_DIR)
                                                        : paths_join("/tmp", uid_dir);
+    out->lock_file = paths_join(out->runtime_dir, "lock");
+    out->socket_file = paths_join(out->runtime_dir, "socket");
     out->config_dir = paths_join(base_dir(in.xdg_config_home, paths_join(home, ".config")), APP_DIR);
     out->config_file = paths_join(out->config_dir, "config.yaml");
     out->temporary_root = paths_join(base_dir(in.tmpdir, "/tmp"), uid_dir);

@@ -62,6 +62,8 @@ TEST_CASE("paths: XDG variables and TMPDIR", "[paths]") {
     REQUIRE(paths_resolve(in, &p, &error));
     CHECK(p.home == "/home/u");
     CHECK(p.runtime_dir == "/run/user/1000/keyboard-launcher");
+    CHECK(p.lock_file == "/run/user/1000/keyboard-launcher/lock");
+    CHECK(p.socket_file == "/run/user/1000/keyboard-launcher/socket");
     CHECK(p.config_file == "/cfg/keyboard-launcher/config.yaml");
     CHECK(p.temporary_root == "/var/tmp/keyboard-launcher-1000");
     CHECK(p.cache_root == "/cache/keyboard-launcher");

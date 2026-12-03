@@ -28,6 +28,8 @@ add_executable(kbd_launcher_tests
     core/env_test.cpp
     core/host_test.cpp
     core/instance_test.cpp
+    core/ipc_test.cpp
+    core/lock_test.cpp
     core/log_test.cpp
     core/paths_test.cpp
     core/plugin_abi_c.c

@@ -58,7 +58,7 @@ struct kbl_instance final {
     u32 item_cap = 0;
     std::string private_dir;
     std::string config_dir;
-    instance_notify notify;
+    wake_notify notify;
 
     // worker only
     void *plugin_state = nullptr;

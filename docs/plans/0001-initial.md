@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 15, 2026-12-03. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 16, 2026-12-03. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -34,11 +34,11 @@ The host does nothing domain-specific by itself. Every result shown is produced 
 | `keyboard-launcher` | host | Acquire singleton lock, start resident. Fail with exit 1 if the lock is held. |
 | `keyboard-launcher toggle` | client | Show if hidden, hide if shown. |
 | `keyboard-launcher show` | client | Show window, clear query, focus input. No-op if shown. |
-| `keyboard-launcher hide` | client | Hide window. No-op if hidden. |
+| `keyboard-launcher hide` | client | Hide window and clear query. No-op if hidden. |
 | `keyboard-launcher reload` | client | Reload configuration and all instances (section 8.3). |
 | `keyboard-launcher quit` | client | Terminate host cleanly. |
 
-Client exit codes are `0` for success, `1` when no host is running, `2` for usage errors and `3` when the host reported an error; the diagnostics go to stderr, one per line.
+Client exit codes are `0` for success, `1` when no host is running, `2` for usage errors and `3` when the host reported an error or the exchange failed after connecting; the diagnostics go to stderr, one per line. No socket file, or one without a listener, means no host is running.
 
 ### 3.2 Singleton lock
 
@@ -52,10 +52,12 @@ Client exit codes are `0` for success, `1` when no host is running, `2` for usag
 - The transport is a Unix stream socket at `<runtime dir>/socket` with mode `0600`.
 - The host rejects connections whose peer uid (`SO_PEERCRED`) differs from its own.
 - Each connection carries exactly one request and one response, then closes.
-- A request is one line: a command word from section 3.1, terminated by `\n`. Encoding is UTF-8; maximum length 4096 bytes.
+- A request is one line: a command word from section 3.1, terminated by `\n`. Encoding is UTF-8; maximum length 4096 bytes including the `\n`.
+- The host closes the connection without a response when the request line is not complete within 500 ms, is too long, is not UTF-8, or is followed by further bytes.
 - A response is either `ok\n`, or `error <count>\n` followed by `<count>` diagnostic lines, each terminated by `\n`. `<count>` is a decimal number of at least 1. Control bytes inside a diagnostic are escaped as `\xNN`, which keeps each diagnostic on one line.
 - Unknown commands yield `error 1` with the diagnostic `unknown command`.
 - The host processes commands in arrival order on its main thread.
+- `quit` is answered `ok` before teardown starts. A command still unanswered when the host shuts down gets `error 1` with `host is shutting down`. The client waits for the response without a timeout, since `reload` waits for every instance's `destroy`.
 
 ## 4. Display platform
 

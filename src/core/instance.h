@@ -5,19 +5,13 @@
 #include "core/results.h"
 #include "core/trigger.h"
 #include "core/types.h"
+#include "core/wake.h"
 
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
-
-// called from the worker or a plugin thread, without any instance lock held, whenever the
-// instance's updates go from drained to pending
-struct instance_notify final {
-    void (*fn)(void *context) = nullptr;
-    void *context = nullptr;
-};
 
 struct instance_params final {
     std::string name;
@@ -26,7 +20,9 @@ struct instance_params final {
     u32 item_cap = 0;
     std::string private_dir;
     std::string config_dir;
-    instance_notify notify;
+    // called from the worker or a plugin thread, without any instance lock held, whenever the
+    // instance's updates go from drained to pending
+    wake_notify notify;
 };
 
 // follow_up replaces the disposition when set

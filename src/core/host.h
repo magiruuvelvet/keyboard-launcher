@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/config.h"
+#include "core/ipc.h"
 #include "core/paths.h"
 #include "core/plugin_abi.h"
 #include "core/results.h"
@@ -29,6 +30,17 @@ public:
 
     // the selected position changed, including to or from none
     virtual void selection_changed() = 0;
+
+    // the window's visibility as the host tracks it; showing also takes keyboard focus
+    virtual void window_show() = 0;
+    virtual void window_hide() = 0;
+
+    // the host replaced the query; the input takes the text over, which makes the host_set_query
+    // that may follow a no-op
+    virtual void query_replaced(std::string_view query) = 0;
+
+    // quit was acknowledged; the UI ends its event loop and then destroys the host
+    virtual void quit_requested() = 0;
 };
 
 // an in-process source for "builtin.<id>"; the descriptor is static
@@ -45,27 +57,33 @@ struct host_params final {
     std::vector<std::string> config_errors;
     std::vector<host_builtin> builtins;
     HostSink *sink = nullptr; // required; outlives the host
+    // serves commands on paths.socket_file, which needs the singleton lock held
+    bool serve_ipc = false;
 };
 
 struct host;
 
 struct host_destroy final {
-    // destroys every instance, blocking on each plugin's destroy, and removes temporary private
-    // directories
+    // stops the IPC server, which answers a waiting command with an error, destroys every
+    // instance, blocking on each plugin's destroy, and removes temporary private directories
     void operator()(host *h) const;
 };
 
 using host_ptr = std::unique_ptr<host, host_destroy>;
 
 // loads and starts every configured instance; a failing one becomes a host diagnostic. nullptr
-// with error only when the wake descriptor can't be created
+// with error only when the wake descriptor or the IPC server can't be set up
 host_ptr host_create(host_params params, std::string *error);
 
-// polls readable while worker updates wait for host_on_wake
+// polls readable while worker updates or an IPC command wait for host_on_wake
 int host_wake_fd(const host *h);
 
-// drains every instance into its section and reports the changes to the sink
+// runs a waiting IPC command, then drains every instance into its section and reports the
+// changes to the sink
 void host_on_wake(host *h);
+
+// whether the host considers the window shown; it starts hidden
+bool host_shown(const host *h);
 
 // starts a new generation when query differs from the current one: a selected instance gets
 // it with a query call, every other instance's section is cleared

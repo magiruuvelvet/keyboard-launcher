@@ -12,6 +12,10 @@ kbd_launcher_platform_sources(wake_sources wake
     LINUX wake_linux.cpp
     BSD wake_pipe.cpp
 )
+kbd_launcher_platform_sources(ipc_sources ipc
+    LINUX ipc_posix.cpp ipc_peer_linux.cpp lock_posix.cpp
+    BSD ipc_posix.cpp ipc_peer_getpeereid.cpp lock_posix.cpp
+)
 
 add_library(kbd_launcher_core STATIC
     config.cpp
@@ -20,6 +24,7 @@ add_library(kbd_launcher_core STATIC
     env.cpp
     host.cpp
     instance.cpp
+    ipc.cpp
     log.cpp
     paths.cpp
     plugin_loader.cpp
@@ -31,6 +36,7 @@ add_library(kbd_launcher_core STATIC
     ${core_platform_sources}
     ${plugin_loader_sources}
     ${wake_sources}
+    ${ipc_sources}
 )
 
 # src/ is the include root: "core/…", "ui/…"

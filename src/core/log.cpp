@@ -9,7 +9,9 @@ namespace {
 
 std::mutex log_mutex;
 
-void append_escaped(std::string *out, std::string_view text) {
+} // namespace
+
+void log_append_escaped(std::string *out, std::string_view text) {
     constexpr char HEX[] = "0123456789abcdef";
     for (const char c : text) {
         const u8 byte = static_cast<u8>(c);
@@ -23,15 +25,13 @@ void append_escaped(std::string *out, std::string_view text) {
     }
 }
 
-} // namespace
-
 void log_format_line(std::string *out, std::string_view tag, std::string_view message) {
     *out += "keyboard-launcher: ";
     if (!tag.empty()) {
-        append_escaped(out, tag);
+        log_append_escaped(out, tag);
         *out += ": ";
     }
-    append_escaped(out, message);
+    log_append_escaped(out, message);
     *out += '\n';
 }
 

@@ -19,6 +19,8 @@ struct path_inputs final {
 struct host_paths final {
     std::string home;
     std::string runtime_dir;
+    std::string lock_file;
+    std::string socket_file;
     std::string config_dir;
     std::string config_file;
     std::string temporary_root;
