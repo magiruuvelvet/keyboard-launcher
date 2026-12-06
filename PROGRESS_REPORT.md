@@ -12,13 +12,14 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the quit, reload and help builtins, the reload flow and the degraded start. Next: the window, its placement and focus handling. Plan 0001 is at spec revision 18 and impl revision 14; 0002 is a rough revision 3. The suite has 94 test cases. The clipboard and the xcb path have no automated test yet and need checking on the host.
+Last landed: the quit, reload and help builtins, the reload flow and the degraded start. Next: the window, its placement and focus handling. Plan 0001 is at spec revision 18 and impl revision 15; 0002 is a rough revision 4 and 0003 a draft revision 1. The suite has 94 test cases. The clipboard and the xcb path have no automated test yet and need checking on the host.
 
 ## References
 
 - [`docs/plans/0001-initial.md`](docs/plans/0001-initial.md) is the initial plan's specification, referred to as 0001 below.
 - [`docs/plans/0001-initial-impl.md`](docs/plans/0001-initial-impl.md) is its implementation part.
 - [`docs/plans/0002-bundled-plugins.md`](docs/plans/0002-bundled-plugins.md) specifies the bundled plugins, referred to as 0002 below; [`0002-bundled-plugins-impl.md`](docs/plans/0002-bundled-plugins-impl.md) is its implementation part.
+- [`docs/plans/0003-i18n.md`](docs/plans/0003-i18n.md) specifies internationalization, referred to as 0003 below. It is a draft until the catalog format is chosen.
 
 ## TODO
 

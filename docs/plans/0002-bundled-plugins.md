@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 3, 2026-12-03. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 4, 2026-12-06. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Draft, not ready for implementation.** This document collects rough ideas. It will be revised once most of the application exists. Do not implement any plugin from it before that revision.
 
@@ -32,7 +32,11 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 - Integer settings are decimal strings. A malformed or out-of-range value fails `create` with a diagnostic.
 - Path settings expand a leading `~`. Relative paths resolve against the config directory (0001 section 10.3).
 
-### 2.3 Unavailable backends
+### 2.3 Texts
+
+- User-facing texts, including item outcomes and diagnostics, follow [`0003-i18n.md`](0003-i18n.md).
+
+### 2.4 Unavailable backends
 
 - When a plugin's backend is unreachable (no socket, no daemon, no bus service), the query reports a plugin diagnostic (0001 section 7.6) that states the problem. The cause is logged.
 - A backend failure never fails `create`. The plugin tries again on the next query.

@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 14, 2026-12-06. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 15, 2026-12-06. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -70,6 +70,7 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 
 - The GUI uses Qt Quick without `QtQuick.Controls`, so no platform `QStyle` takes part in rendering.
 - QML files only declare the GUI. Bindings are limited to literals, enum values and plain property references. There are no operators, functions, signal handlers or `.js` imports. Every derived value, such as a background, an opacity or a menu position, comes from C++ as a model role or property.
+- QML files contain no user-visible text and no `qsTr`. C++ translates every window text and exposes it as a property or model role.
 - A C++ event filter on the window handles every key event. Only text editing reaches the `TextInput`.
 - An Alt tap is an `Alt` press followed by its release with no other key press, mouse press or focus change in between. Auto-repeat events are ignored, and `AltGr` never counts.
 - C++ behavior types declared in QML (for example `QueryBinder { target: input }`) connect to item signals through the meta-object system, replacing signal handlers.
