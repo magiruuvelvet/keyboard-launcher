@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: activation, invoke results, detached spawn, open and the clipboard. Next: the builtins and the reload flow. Plan 0001 is at spec revision 17 and impl revision 13; 0002 is a rough revision 2. The suite has 91 test cases. The clipboard and the xcb path have no automated test yet and need checking on the host.
+Last landed: activation, invoke results, detached spawn, open and the clipboard. Next: the builtins and the reload flow. Plan 0001 is at spec revision 17 and impl revision 13; 0002 is a rough revision 3. The suite has 91 test cases. The clipboard and the xcb path have no automated test yet and need checking on the host.
 
 ## References
 

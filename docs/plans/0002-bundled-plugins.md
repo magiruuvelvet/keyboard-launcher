@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 2, 2026-11-28. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 3, 2026-12-03. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Draft, not ready for implementation.** This document collects rough ideas. It will be revised once most of the application exists. Do not implement any plugin from it before that revision.
 
@@ -16,6 +16,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 | `dns` | DNS lookup by record type. |
 | `virsh` | List, start and stop libvirt domains and open their console. |
 | `pass` | Credentials from one Secret Service collection. |
+| `calc` | Inline evaluation of arithmetic expressions. |
 
 ## 2. Common rules
 
@@ -154,10 +155,27 @@ Reads credentials from exactly one Secret Service collection on the session bus 
 
 Example trigger: regex `pass(?:\s+(.*))?`.
 
-## 9. Rejected alternatives
+## 9. calc
+
+Evaluates the whole query as an arithmetic expression, without a prefix. The plugin has no settings.
+
+- Numbers are decimal with an optional fraction after `.` and an optional exponent (`2.5`, `.5`, `1e-3`). The decimal separator never depends on the locale.
+- Operators, from lowest to highest precedence, are `+ -`, `* /`, unary `-` and `^`. `^` is right-associative and binds tighter than unary minus, so `-2^2` is `-4`. Parentheses group, and whitespace is ignored.
+- Functions take one parenthesized argument: `sqrt`, `cbrt`, `abs`, `exp`, `ln`, `log` (base 10), `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil` and `round`. Angles are in radians. The constants are `pi` and `e`. Names are lowercase and match exactly.
+- A query that is not a complete expression, such as `3+` or `sqrt(`, yields no items. This keeps the section absent while the user is typing.
+- A complete expression without a finite result, such as `1/0` or `sqrt(-1)`, reports a plugin diagnostic naming the problem and yields no items.
+- Otherwise the plugin pushes one item. Its title is the result and its subtitle is the query. The completion is the result. The only action is `copy` of the result.
+- The result text is the shortest decimal that reads back as the same value. It is always a valid expression itself, so Tab followed by more input chains calculations.
+- Arithmetic is IEEE 754 binary64 and shows its rounding errors (`0.1+0.2` gives `0.30000000000000004`). A future revision may switch to a decimal arithmetic library that bypasses the FPU entirely for mathematically correct results. libqalculate is a candidate; whether it avoids the FPU is still to be investigated.
+- Enter and Tab act on the selected item, which starts on the first non-empty section (0001 section 7.5). The instance belongs above any instance with an `any` trigger in the configuration.
+
+Example trigger: regex `(?=.*\d)[\d\s.+\-*/^()a-z]+`.
+
+## 10. Rejected alternatives
 
 - Encoding connections as `name = command line` strings in settings was rejected because it needs a quoting mini-syntax.
 - Nested mappings in instance settings were rejected because a separate file keeps the host schema flat.
 - Driving libvirt through the `virsh` CLI was rejected because it means parsing output and starting helper processes from a multithreaded host.
 - Fetching secrets at query time was rejected because it keeps secrets in memory on every keystroke.
 - The DH Secret Service session was rejected because it adds a crypto dependency to protect a bus that only the user's own processes can read.
+- Implicit multiplication in `calc` (`2pi`) was rejected because it makes `2e5` ambiguous between an exponent and a product with `e`.
