@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/catalog.h"
 #include "core/config.h"
 #include "core/plugin_abi.h"
 #include "core/results.h"
@@ -23,12 +24,22 @@ struct instance_params final {
     // called from the worker or a plugin thread, without any instance lock held, whenever the
     // instance's updates go from drained to pending
     wake_notify notify;
+    // set for builtins only, which read it through instance_catalog; outlives the instance
+    const Catalog *catalog = nullptr;
 };
 
-// follow_up replaces the disposition when set
+// builtin asks the host from its invoke
+enum class host_request {
+    none,
+    quit,
+    reload,
+};
+
+// a request replaces follow_up and the disposition, follow_up replaces the disposition
 struct invoke_result final {
     bool keep_shown = false;
     std::optional<result_action> follow_up;
+    host_request request = host_request::none;
 };
 
 // everything staged since the previous drain
@@ -51,6 +62,14 @@ using instance_ptr = std::unique_ptr<kbl_instance, instance_destroy>;
 // starts the worker, whose first call is create. a failed create ends the worker without
 // destroy, and every later task is discarded. nullptr when allocation fails
 instance_ptr instance_start(instance_params params);
+
+// builtins only, outside the plugin ABI. both take the instance token passed to create
+
+// nullptr for an instance started without a catalog
+const Catalog *instance_catalog(const kbl_instance *instance);
+
+// worker thread during invoke only; a later call replaces an earlier one
+void instance_request(kbl_instance *instance, host_request request);
 
 // the remaining functions are main thread only
 

@@ -5,12 +5,14 @@
 #include "core/lock.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "plugins/builtin/builtin.h"
 #include "ui/app.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QWindow>
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -113,6 +115,8 @@ int run_host(int argc, char **argv) {
 
     host_params params;
     params.paths = paths;
+    const std::span<const host_builtin> builtins = builtin_table();
+    params.builtins.assign(builtins.begin(), builtins.end());
     params.env = std::move(env);
     params.serve_ipc = true;
     config_load(paths.config_file, paths.home, &params.cfg, &params.config_errors);

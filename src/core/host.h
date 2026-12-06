@@ -27,6 +27,9 @@ public:
     // the current generation of a section changed incrementally
     virtual void section_changed(u32 instance, const section_change &change) = 0;
 
+    // a reload replaced every instance; all sections start empty and the count may differ
+    virtual void instances_replaced() = 0;
+
     virtual void host_diagnostics_changed() = 0;
 
     // the selected position changed, including to or from none
@@ -55,10 +58,10 @@ struct host_builtin final {
 };
 
 struct host_params final {
-    host_paths paths;
-    config cfg; // validated
+    host_paths paths; // a reload reads paths.config_file
+    config cfg;       // validated
     // non-empty for an invalid configuration: no instance starts and these become the host
-    // diagnostics
+    // diagnostics, until a reload succeeds
     std::vector<std::string> config_errors;
     std::vector<host_builtin> builtins;
     // the variables the host overrode on itself, restored for spawned processes
@@ -86,8 +89,14 @@ host_ptr host_create(host_params params, std::string *error);
 int host_wake_fd(const host *h);
 
 // runs a waiting IPC command, drains every instance into its section and reports the changes to
-// the sink, then completes finished invokes: a follow-up action runs as if activated, otherwise
-// keep shown re-runs the current query as a new generation and anything else hides the window
+// the sink, then completes finished invokes: a builtin's quit or reload request runs like the IPC
+// command, a follow-up action runs as if activated, otherwise keep shown re-runs the current query
+// as a new generation and anything else hides the window.
+//
+// reload loads the configuration file again. an invalid one only replaces the host diagnostics.
+// a valid one destroys every instance, unloads the libraries, starts the new set and re-runs a
+// non-empty query. the IPC reply waits for every new instance's create outcome, without blocking,
+// and carries the load failures; no further command is taken meanwhile
 void host_on_wake(host *h);
 
 // whether the host considers the window shown; it starts hidden

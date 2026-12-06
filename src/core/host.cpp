@@ -1,5 +1,7 @@
 #include "core/host.h"
 
+#include "core/catalog.h"
+#include "core/config.h"
 #include "core/diagnostics.h"
 #include "core/env.h"
 #include "core/instance.h"
@@ -35,18 +37,23 @@ struct host_instance final {
 
 struct host final {
     HostSink *sink = nullptr;
-    std::string temporary_root; // the only tree the host removes anything from
-    std::string home;           // working directory of spawned processes without a cwd
+    // paths.temporary_root is the only tree the host removes anything from
+    // paths.home is the working directory of spawned processes without a cwd
+    host_paths paths;
+    std::vector<host_builtin> builtins;
+    config cfg; // of the running instances
     std::vector<std::string> child_environment;
-    u32 sensitive_clear_seconds = 0;
     wake_ptr wake;
     std::atomic<bool> pending{false};
-    ipc_server_ptr ipc; // null without serve_ipc
+    ipc_server_ptr ipc;         // null without serve_ipc
+    bool reply_pending = false; // a reload's reply waits for awaiting_create to reach 0
+    u32 awaiting_create = 0;    // started instances whose create outcome wasn't drained yet
     bool shown = false;
     u64 last_generation = 0;
     std::string query;
+    Catalog catalog; // read by builtin workers; declared before the instances that use it
     std::vector<host_instance> instances;
-    std::vector<const section *> sections; // into instances, which never grows after host_create
+    std::vector<const section *> sections; // into instances, which never grows between reloads
     std::vector<std::string> diagnostics;
     selection selected;
 };
@@ -61,26 +68,24 @@ void notify_host(void *context) {
     }
 }
 
-bool resolve_plugin(
-    const host_params &params, const config_instance &source, plugin_module *module, const kbl_plugin **out,
-    std::string *error) {
+bool is_builtin(const config_instance &source) {
+    return source.plugin.starts_with(CONFIG_BUILTIN_PREFIX);
+}
+
+// a builtin's module gets the descriptor and its info, without a library
+bool resolve_plugin(const host *h, const config_instance &source, plugin_module *module, std::string *error) {
     const std::string_view name = source.plugin;
-    if (!name.starts_with(CONFIG_BUILTIN_PREFIX)) {
-        if (!plugin_load(params.cfg.plugin_paths, name, module, error)) {
-            return false;
-        }
-        *out = module->descriptor;
-        return true;
+    if (!is_builtin(source)) {
+        return plugin_load(h->cfg.plugin_paths, name, module, error);
     }
 
     const std::string_view id = name.substr(CONFIG_BUILTIN_PREFIX.size());
-    for (const host_builtin &builtin : params.builtins) {
+    for (const host_builtin &builtin : h->builtins) {
         if (builtin.id == id) {
-            plugin_info info;
-            if (!plugin_read_descriptor(builtin.plugin, &info, error)) {
+            if (!plugin_read_descriptor(builtin.plugin, &module->info, error)) {
                 return false;
             }
-            *out = builtin.plugin;
+            module->descriptor = builtin.plugin;
             return true;
         }
     }
@@ -108,15 +113,14 @@ void remove_temporary_dir(const host *h, host_instance *hi) {
         return;
     }
     std::string error;
-    if (!paths_remove_tree(h->temporary_root, hi->temporary_dir, &error)) {
+    if (!paths_remove_tree(h->paths.temporary_root, hi->temporary_dir, &error)) {
         log_write(hi->name, error);
     }
     hi->temporary_dir.clear();
 }
 
 // false with error when the instance stays disabled
-bool load_instance(
-    host *h, const host_params &params, const config_instance &source, host_instance *out, std::string *error) {
+bool load_instance(host *h, const config_instance &source, host_instance *out, std::string *error) {
     for (std::size_t i = 0; i < source.triggers.size(); ++i) {
         trigger compiled;
         trigger_error trigger_failure;
@@ -127,14 +131,13 @@ bool load_instance(
         out->triggers.push_back(std::move(compiled));
     }
 
-    const kbl_plugin *plugin = nullptr;
-    if (!resolve_plugin(params, source, &out->module, &plugin, error)) {
+    if (!resolve_plugin(h, source, &out->module, error)) {
         return false;
     }
 
     std::string dir;
     bool temporary = false;
-    if (!prepare_private_dir(params.paths, source, &dir, &temporary, error)) {
+    if (!prepare_private_dir(h->paths, source, &dir, &temporary, error)) {
         return false;
     }
     if (temporary) {
@@ -143,13 +146,14 @@ bool load_instance(
 
     instance_params start;
     start.name = source.name;
-    start.plugin = plugin;
+    start.plugin = out->module.descriptor;
     start.settings = source.settings;
-    start.item_cap = config_item_cap(params.cfg, source);
+    start.item_cap = config_item_cap(h->cfg, source);
     start.private_dir = std::move(dir);
-    start.config_dir = params.paths.config_dir;
+    start.config_dir = h->paths.config_dir;
     start.notify.fn = notify_host;
     start.notify.context = h;
+    start.catalog = is_builtin(source) ? &h->catalog : nullptr;
     out->instance = instance_start(std::move(start));
     if (out->instance == nullptr) {
         *error = "out of memory";
@@ -161,6 +165,56 @@ bool load_instance(
 
 std::string instance_failure(std::string_view name, std::string_view error) {
     return fmt::format("instance {}: {}", name, error);
+}
+
+// starts every instance of h->cfg in configured order; the load failures replace the host
+// diagnostics and the catalog
+void load_instances(host *h) {
+    std::vector<std::string> failures;
+    std::vector<catalog_entry> entries;
+    h->instances.reserve(h->cfg.instances.size());
+    entries.reserve(h->cfg.instances.size());
+    for (const config_instance &source : h->cfg.instances) {
+        host_instance &hi = h->instances.emplace_back();
+        hi.name = source.name;
+        hi.title = source.title;
+
+        std::string failure;
+        const bool loaded = load_instance(h, source, &hi, &failure);
+
+        catalog_entry &entry = entries.emplace_back();
+        entry.name = source.name;
+        entry.title = source.title;
+        entry.plugin = hi.module.info.name.empty() ? source.plugin : hi.module.info.name;
+        entry.description = hi.module.info.description;
+        entry.triggers = source.triggers;
+
+        if (loaded) {
+            ++h->awaiting_create;
+        } else {
+            hi.module = plugin_module{};
+            failures.push_back(instance_failure(source.name, failure));
+            entry.failure = std::move(failure);
+        }
+    }
+    h->catalog.replace(std::move(entries));
+    diagnostics_replace(&h->diagnostics, std::move(failures));
+
+    h->sections.reserve(h->instances.size());
+    for (const host_instance &hi : h->instances) {
+        h->sections.push_back(&hi.results);
+    }
+}
+
+// destroys every instance, blocking on each plugin's destroy, then unloads the libraries
+void unload_instances(host *h) {
+    for (host_instance &hi : h->instances) {
+        hi.instance.reset();
+        remove_temporary_dir(h, &hi);
+    }
+    h->sections.clear();
+    h->instances.clear();
+    h->awaiting_create = 0;
 }
 
 void reset_section(host *h, u32 index, u64 generation) {
@@ -178,6 +232,7 @@ void disable_instance(host *h, u32 index, std::string_view reason) {
     hi.module = plugin_module{};
     remove_temporary_dir(h, &hi);
     reset_section(h, index, 0);
+    h->catalog.set_failure(index, reason);
     diagnostics_add(&h->diagnostics, instance_failure(hi.name, reason));
     h->sink->host_diagnostics_changed();
 }
@@ -268,18 +323,18 @@ void run_action(host *h, u32 index, const result_action &action, std::string_vie
     host_instance &hi = h->instances[index];
     switch (action.kind) {
         case action_kind::spawn:
-            start_process(h, hi.name, action.args, action.cwd.empty() ? h->home : action.cwd);
+            start_process(h, hi.name, action.args, action.cwd.empty() ? h->paths.home : action.cwd);
             set_shown(h, false, WINDOW_BY_HOST);
             break;
         case action_kind::open: {
             // TODO: don't hardcode non-portable code here
             const std::string argv[] = {"xdg-open", action.args[0]};
-            start_process(h, hi.name, argv, h->home);
+            start_process(h, hi.name, argv, h->paths.home);
             set_shown(h, false, WINDOW_BY_HOST);
             break;
         }
         case action_kind::copy:
-            h->sink->clipboard_copy(action.args[0], action.sensitive, h->sensitive_clear_seconds);
+            h->sink->clipboard_copy(action.args[0], action.sensitive, h->cfg.sensitive_clear_seconds);
             set_shown(h, false, WINDOW_BY_HOST);
             break;
         case action_kind::set_query:
@@ -302,8 +357,55 @@ struct finished_invoke final {
     invoke_result result;
 };
 
-void finish_invoke(host *h, const finished_invoke &finished) {
+// false for an invalid configuration file, whose errors replace the host diagnostics while the
+// running instances stay as they are
+bool reload(host *h) {
+    config cfg;
+    std::vector<std::string> errors;
+    if (!config_load(h->paths.config_file, h->paths.home, &cfg, &errors)) {
+        diagnostics_replace(&h->diagnostics, std::move(errors));
+        h->sink->host_diagnostics_changed();
+        return false;
+    }
+
+    const selection before = h->selected;
+    unload_instances(h);
+    selection_reset(&h->selected);
+    h->cfg = std::move(cfg);
+    load_instances(h);
+    h->sink->instances_replaced();
+    h->sink->host_diagnostics_changed();
+    report_selection(h, before);
+    if (!h->query.empty()) {
+        start_generation(h);
+    }
+    return true;
+}
+
+// a reload's reply carries the failures of creates too, which arrive through the drains
+void reply_when_loaded(host *h) {
+    if (h->reply_pending && h->awaiting_create == 0) {
+        h->reply_pending = false;
+        ipc_server_reply(h->ipc.get(), h->diagnostics);
+    }
+}
+
+// false once the instance list is gone or going, which voids the remaining finished invokes
+bool finish_invoke(host *h, const finished_invoke &finished) {
     const invoke_result &result = finished.result;
+    switch (result.request) {
+        case host_request::quit:
+            h->sink->quit_requested();
+            return false;
+        case host_request::reload:
+            set_shown(h, false, WINDOW_BY_HOST);
+            reload(h);
+            return false;
+        case host_request::none:
+        default:
+            break;
+    }
+
     if (result.follow_up.has_value()) {
         run_action(h, finished.instance, *result.follow_up, {});
     } else if (result.keep_shown) {
@@ -311,6 +413,7 @@ void finish_invoke(host *h, const finished_invoke &finished) {
     } else {
         set_shown(h, false, WINDOW_BY_HOST);
     }
+    return true;
 }
 
 void run_command(host *h, ipc_command command) {
@@ -327,7 +430,12 @@ void run_command(host *h, ipc_command command) {
             set_shown(h, false, WINDOW_BY_HOST);
             break;
         case ipc_command::reload:
-            diagnostics.emplace_back("reload is not implemented");
+            if (reload(h)) {
+                h->reply_pending = true;
+                reply_when_loaded(h);
+                return;
+            }
+            diagnostics.assign(h->diagnostics.begin(), h->diagnostics.end());
             break;
         case ipc_command::quit:
             quit = true;
@@ -348,60 +456,41 @@ void run_command(host *h, ipc_command command) {
 
 void host_destroy::operator()(host *h) const {
     h->ipc.reset();
-    for (host_instance &hi : h->instances) {
-        hi.instance.reset();
-        remove_temporary_dir(h, &hi);
-    }
+    unload_instances(h);
     delete h;
 }
 
 host_ptr host_create(host_params params, std::string *error) {
-    host_ptr h{new (std::nothrow) host{}};
+    // every member has a default initializer
+    host_ptr h{new (std::nothrow) host};
     if (h == nullptr) {
         *error = "out of memory";
         return nullptr;
     }
 
     h->sink = params.sink;
-    h->temporary_root = params.paths.temporary_root;
-    h->home = params.paths.home;
+    h->paths = std::move(params.paths);
+    h->builtins = std::move(params.builtins);
     h->child_environment = env_child_environment(params.env);
-    h->sensitive_clear_seconds = params.cfg.sensitive_clear_seconds;
     h->wake = wake_open(error);
     if (h->wake == nullptr) {
         return nullptr;
     }
     if (params.serve_ipc) {
-        h->ipc = ipc_server_start(params.paths.socket_file, wake_notify{notify_host, h.get()}, error);
+        h->ipc = ipc_server_start(h->paths.socket_file, wake_notify{notify_host, h.get()}, error);
         if (h->ipc == nullptr) {
             return nullptr;
         }
     }
 
+    // a degraded start: no instance runs until a reload succeeds
     if (!params.config_errors.empty()) {
         diagnostics_replace(&h->diagnostics, std::move(params.config_errors));
         return h;
     }
 
-    std::vector<std::string> failures;
-    h->instances.reserve(params.cfg.instances.size());
-    for (const config_instance &source : params.cfg.instances) {
-        host_instance &hi = h->instances.emplace_back();
-        hi.name = source.name;
-        hi.title = source.title;
-
-        std::string failure;
-        if (!load_instance(h.get(), params, source, &hi, &failure)) {
-            hi.module = plugin_module{};
-            failures.push_back(instance_failure(source.name, failure));
-        }
-    }
-    diagnostics_replace(&h->diagnostics, std::move(failures));
-
-    h->sections.reserve(h->instances.size());
-    for (const host_instance &hi : h->instances) {
-        h->sections.push_back(&hi.results);
-    }
+    h->cfg = std::move(params.cfg);
+    load_instances(h.get());
     return h;
 }
 
@@ -429,9 +518,14 @@ void host_on_wake(host *h) {
             continue;
         }
 
-        if (updates.created.has_value() && !*updates.created) {
-            disable_instance(h, i, "create failed");
-            continue;
+        if (updates.created.has_value()) {
+            if (h->awaiting_create > 0) {
+                --h->awaiting_create;
+            }
+            if (!*updates.created) {
+                disable_instance(h, i, "create failed");
+                continue;
+            }
         }
 
         // updates of a superseded generation are dropped here
@@ -446,9 +540,12 @@ void host_on_wake(host *h) {
 
     selection_update(&h->selected, h->sections);
     report_selection(h, before);
+    reply_when_loaded(h);
 
     for (const finished_invoke &finished : invokes) {
-        finish_invoke(h, finished);
+        if (!finish_invoke(h, finished)) {
+            break;
+        }
     }
 }
 

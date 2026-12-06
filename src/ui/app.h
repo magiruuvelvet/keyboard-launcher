@@ -31,6 +31,7 @@ public:
 
     void section_reset(u32 instance) override;
     void section_changed(u32 instance, const section_change &change) override;
+    void instances_replaced() override;
     void host_diagnostics_changed() override;
     void selection_changed() override;
     void window_show() override;

@@ -9,6 +9,7 @@
 #include "core/selection.h"
 #include "core/str.h"
 #include "core/types.h"
+#include "plugins/builtin/builtin.h"
 
 #include "test_scratch.h"
 
@@ -48,6 +49,10 @@ public:
 
     void section_changed(u32 instance, const section_change &change) override {
         this->events.push_back(fmt::format("changed {} from item {}", instance, change.first_new_item));
+    }
+
+    void instances_replaced() override {
+        this->events.push_back("instances");
     }
 
     void host_diagnostics_changed() override {
@@ -260,12 +265,20 @@ kbl_plugin make_act_plugin() {
 
 const kbl_plugin ACT_PLUGIN = make_act_plugin();
 
-const std::vector<host_builtin> BUILTINS = {
-    {"echo", &ECHO_PLUGIN},
-    {"refuse", &REFUSE_PLUGIN},
-    {"dir", &DIR_PLUGIN},
-    {"act", &ACT_PLUGIN},
-};
+// the test sources followed by the real ones
+std::vector<host_builtin> make_builtins() {
+    std::vector<host_builtin> out = {
+        {"echo", &ECHO_PLUGIN},
+        {"refuse", &REFUSE_PLUGIN},
+        {"dir", &DIR_PLUGIN},
+        {"act", &ACT_PLUGIN},
+    };
+    const std::span<const host_builtin> real = builtin_table();
+    out.insert(out.end(), real.begin(), real.end());
+    return out;
+}
+
+const std::vector<host_builtin> BUILTINS = make_builtins();
 
 host_paths scratch_paths(const std::string &root) {
     host_paths paths;
@@ -576,9 +589,6 @@ TEST_CASE("host: IPC commands", "[host]") {
     CHECK(sink.events == std::vector<std::string>{"hide", "query ''", "query ''", "show"});
 
     sink.events.clear();
-    CHECK(send_command(h.get(), paths.socket_file, ipc_command::reload, &diagnostics) == ipc_client_status::host_error);
-    CHECK(diagnostics == std::vector<std::string>{"reload is not implemented"});
-
     CHECK(send_command(h.get(), paths.socket_file, ipc_command::quit, &diagnostics) == ipc_client_status::ok);
     CHECK(sink.events == std::vector<std::string>{"quit"});
 
@@ -738,4 +748,200 @@ TEST_CASE("host: loads a plugin library from plugin_paths", "[host]") {
 
     host_set_query(h.get(), "q");
     CHECK(host_section(h.get(), 0).generation == 1);
+}
+
+namespace {
+
+constexpr std::string_view MIXED_CONFIG = R"(instances:
+  - name: "echo"
+    plugin: "builtin.echo"
+    triggers:
+      - match: "any"
+  - name: "refused"
+    plugin: "builtin.refuse"
+    triggers:
+      - match: "any"
+  - name: "missing"
+    plugin: "nolib"
+    triggers:
+      - match: "any"
+)";
+
+constexpr std::string_view ECHO_CONFIG = R"(instances:
+  - name: "echo"
+    plugin: "builtin.echo"
+    triggers:
+      - match: "any"
+)";
+
+constexpr std::string_view QUIT_ECHO_CONFIG = R"(instances:
+  - name: "quit"
+    plugin: "builtin.quit"
+    triggers:
+      - match: "prefix"
+        pattern: "quit"
+  - name: "echo"
+    plugin: "builtin.echo"
+    triggers:
+      - match: "any"
+)";
+
+std::string missing_failure() {
+    return fmt::format("instance missing: {} not found in plugin_paths", plugin_file_name("nolib"));
+}
+
+} // namespace
+
+TEST_CASE("host: reload over IPC, from a degraded start", "[host]") {
+    const test_scratch_dir scratch;
+    const host_paths paths = scratch_paths(scratch.path);
+    std::string error;
+    REQUIRE(paths_make_dirs(paths.runtime_dir, &error));
+    REQUIRE(paths_make_dirs(paths.config_dir, &error));
+
+    TestSink sink;
+    host_params params;
+    params.paths = paths;
+    params.builtins = BUILTINS;
+    params.config_errors = {"config.yaml: broken"};
+    params.sink = &sink;
+    params.serve_ipc = true;
+    host_ptr h = host_create(std::move(params), &error);
+    REQUIRE(h != nullptr);
+    CHECK(host_instance_count(h.get()) == 0);
+
+    std::vector<std::string> reply;
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::reload, &reply) == ipc_client_status::host_error);
+    CHECK(reply == std::vector<std::string>{paths.config_file + ": not found"});
+    CHECK(diagnostics(h.get()) == reply);
+
+    // the reply waits for the create failure as well
+    test_write_file(paths.config_file, MIXED_CONFIG);
+    sink.events.clear();
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::reload, &reply) == ipc_client_status::host_error);
+    CHECK(reply == std::vector<std::string>{missing_failure(), "instance refused: create failed"});
+    CHECK(diagnostics(h.get()) == reply);
+    CHECK(host_instance_count(h.get()) == 3);
+    CHECK(sink.events == std::vector<std::string>{"instances", "diagnostics", "diagnostics"});
+
+    // a shown query re-runs in the new instances
+    host_window_visible(h.get(), true);
+    host_set_query(h.get(), "q");
+    test_write_file(paths.config_file, ECHO_CONFIG);
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::reload, &reply) == ipc_client_status::ok);
+    CHECK(host_instance_count(h.get()) == 1);
+    CHECK(host_diagnostics(h.get()).empty());
+    REQUIRE(pump(h.get(), [&h] {
+        return !host_section(h.get(), 0).items.empty();
+    }));
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"q"});
+
+    // an invalid file leaves the running instances alone
+    test_write_file(paths.config_file, "instances: 5\n");
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::reload, &reply) == ipc_client_status::host_error);
+    CHECK_FALSE(reply.empty());
+    CHECK(diagnostics(h.get()) == reply);
+    CHECK(host_instance_count(h.get()) == 1);
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"q"});
+}
+
+TEST_CASE("builtins: quit and reload", "[host][builtin]") {
+    const test_scratch_dir scratch;
+    const host_paths paths = scratch_paths(scratch.path);
+    std::string error;
+    REQUIRE(paths_make_dirs(paths.config_dir, &error));
+    test_write_file(paths.config_file, QUIT_ECHO_CONFIG);
+
+    TestSink sink;
+    config cfg;
+    cfg.instances = {
+        make_instance("quit", "builtin.quit", {make_trigger(trigger_match::prefix, "quit")}),
+        make_instance("reload", "builtin.reload", {make_trigger(trigger_match::prefix, "reload")}),
+    };
+    host_ptr h = start_host(scratch, std::move(cfg), &sink);
+
+    SECTION("quit") {
+        show_with_item(h.get(), "quit");
+        const result_item &item = host_section(h.get(), 0).items.at(0);
+        CHECK(item.title == "Quit keyboard-launcher");
+        CHECK(item.subtitle == "Terminate the resident process");
+        CHECK(host_activate(h.get(), 0));
+        REQUIRE(pump(h.get(), [&sink] {
+            return has_event(sink, "quit");
+        }));
+    }
+
+    SECTION("reload hides the window first") {
+        host_window_visible(h.get(), true);
+        host_set_query(h.get(), "reload");
+        REQUIRE(pump(h.get(), [&h] {
+            return !host_section(h.get(), 1).items.empty() && host_selection(h.get()).active;
+        }));
+        CHECK(host_section(h.get(), 1).items[0].title == "Reload keyboard-launcher");
+        sink.events.clear();
+
+        CHECK(host_activate(h.get(), 0));
+        REQUIRE(pump(h.get(), [&sink] {
+            return has_event(sink, "instances");
+        }));
+        CHECK_FALSE(host_shown(h.get()));
+        CHECK(sink.events == std::vector<std::string>{"hide", "reset 1", "query ''", "instances", "diagnostics"});
+        REQUIRE(host_instance_count(h.get()) == 2);
+        CHECK(host_instance_name(h.get(), 1) == "echo");
+    }
+}
+
+TEST_CASE("builtins: help lists every configured instance", "[host][builtin]") {
+    const test_scratch_dir scratch;
+    TestSink sink;
+    config cfg;
+    cfg.instances = {
+        make_instance("help", "builtin.help", {make_trigger(trigger_match::prefix, "?")}),
+        make_instance(
+            "echo", "builtin.echo",
+            {make_trigger(trigger_match::prefix, "e:"), make_trigger(trigger_match::regex, "x(.*)")}),
+        make_instance("refused", "builtin.refuse", {make_trigger(trigger_match::any, "")}),
+        make_instance("missing", "nolib", {make_trigger(trigger_match::any, "")}),
+    };
+    host_ptr h = start_host(scratch, std::move(cfg), &sink);
+    REQUIRE(pump(h.get(), [&h] {
+        return host_diagnostics(h.get()).size() == 2;
+    }));
+    host_window_visible(h.get(), true);
+
+    host_set_query(h.get(), "?");
+    REQUIRE(pump(h.get(), [&h] {
+        return host_section(h.get(), 0).items.size() == 4;
+    }));
+    const std::vector<result_item> &items = host_section(h.get(), 0).items;
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"help title", "echo title", "refused title", "missing title"});
+
+    // descriptor names fall back to the configured plugin, failures replace descriptions
+    CHECK(items[0].subtitle == "Help · List the configured instances · ?");
+    CHECK(items[1].subtitle == "builtin.echo · e:, /x(.*)/");
+    CHECK(items[2].subtitle == "builtin.refuse · create failed · any");
+    CHECK(items[3].subtitle == fmt::format("nolib · {} not found in plugin_paths · any", plugin_file_name("nolib")));
+
+    CHECK(items[1].completion == "e:");
+    REQUIRE(items[1].actions.size() == 1);
+    CHECK(items[1].actions[0].kind == action_kind::set_query);
+    CHECK(items[1].actions[0].args == std::vector<std::string>{"e:"});
+    CHECK(items[2].completion.empty());
+    CHECK(items[2].actions.empty());
+
+    // terms fold ASCII case and may each match another field
+    host_set_query(h.get(), "? title NOLIB");
+    REQUIRE(pump(h.get(), [&h] {
+        return !host_section(h.get(), 0).items.empty();
+    }));
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"missing title"});
+
+    host_set_query(h.get(), "?ECHO");
+    REQUIRE(pump(h.get(), [&h] {
+        return !host_section(h.get(), 0).items.empty() && host_selection(h.get()).active;
+    }));
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"echo title"});
+    sink.events.clear();
+    CHECK(host_activate(h.get(), 0));
+    CHECK(has_event(sink, "query 'e:'"));
 }

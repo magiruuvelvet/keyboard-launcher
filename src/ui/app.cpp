@@ -45,6 +45,8 @@ void App::section_reset(u32) {}
 
 void App::section_changed(u32, const section_change &) {}
 
+void App::instances_replaced() {}
+
 void App::host_diagnostics_changed() {}
 
 void App::selection_changed() {}

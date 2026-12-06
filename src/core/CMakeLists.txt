@@ -21,6 +21,7 @@ kbd_launcher_platform_sources(ipc_sources ipc
 )
 
 add_library(kbd_launcher_core STATIC
+    catalog.cpp
     config.cpp
     config_yaml.cpp
     diagnostics.cpp

@@ -59,10 +59,12 @@ struct kbl_instance final {
     std::string private_dir;
     std::string config_dir;
     wake_notify notify;
+    const Catalog *catalog = nullptr;
 
     // worker only
     void *plugin_state = nullptr;
     std::optional<result_action> follow_up;
+    host_request request = host_request::none;
 
     std::mutex queue_mutex;
     std::condition_variable queue_changed;
@@ -207,6 +209,7 @@ void run_task(kbl_instance *instance, instance_task *task) {
         }
         case instance_task::TASK_INVOKE: {
             instance->follow_up.reset();
+            instance->request = host_request::none;
             invoking = instance;
             const u32 disposition =
                 plugin->invoke(instance->plugin_state, str_from(task->action_id), str_from(task->item_key));
@@ -216,6 +219,7 @@ void run_task(kbl_instance *instance, instance_task *task) {
             invoke_result result;
             result.keep_shown = disposition == KBL_INVOKE_KEEP_SHOWN;
             result.follow_up = std::move(instance->follow_up);
+            result.request = instance->request;
             instance->follow_up.reset();
             stage(instance, [&result](instance_staging &staging) {
                 staging.updates.invokes.push_back(std::move(result));
@@ -512,8 +516,21 @@ instance_ptr instance_start(instance_params params) {
     instance->private_dir = std::move(params.private_dir);
     instance->config_dir = std::move(params.config_dir);
     instance->notify = params.notify;
+    instance->catalog = params.catalog;
     instance->worker = std::thread{worker_main, instance};
     return instance_ptr{instance};
+}
+
+const Catalog *instance_catalog(const kbl_instance *instance) {
+    return instance->catalog;
+}
+
+void instance_request(kbl_instance *instance, host_request request) {
+    if (invoking != instance) {
+        log_print(instance->name, "host request discarded: called outside invoke");
+        return;
+    }
+    instance->request = request;
 }
 
 void instance_query(kbl_instance *instance, u64 generation, std::string_view query, const trigger_hit &hit) {

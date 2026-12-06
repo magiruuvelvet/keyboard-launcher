@@ -1,6 +1,6 @@
 # Progress report
 
-Last updated 2026-12-03.
+Last updated 2026-12-06.
 
 This report tracks where the implementation stands relative to the plan. It is updated as items land, following these rules.
 
@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: activation, invoke results, detached spawn, open and the clipboard. Next: the builtins and the reload flow. Plan 0001 is at spec revision 17 and impl revision 13; 0002 is a rough revision 3. The suite has 91 test cases. The clipboard and the xcb path have no automated test yet and need checking on the host.
+Last landed: the quit, reload and help builtins, the reload flow and the degraded start. Next: the window, its placement and focus handling. Plan 0001 is at spec revision 18 and impl revision 14; 0002 is a rough revision 3. The suite has 94 test cases. The clipboard and the xcb path have no automated test yet and need checking on the host.
 
 ## References
 
@@ -37,7 +37,7 @@ The order is the intended implementation order and may be resorted.
 11. [x] Selection: modes, navigation, diagnostic rows skipped
 12. [x] Singleton lock, IPC thread, multi-line reply, client, role dispatch, xcb override
 13. [x] Activation, invoke results, spawn, open, copy, sensitive copy
-14. [ ] Builtin quit, reload, help; reload flow, degraded start
+14. [x] Builtin quit, reload, help; reload flow, degraded start
 15. [ ] UI: window, placement, activation, focus loss, ESC closes the window
 16. [ ] UI: theme, result model, diagnostic rows, QML delegates
 17. [ ] UI: key filter, Alt tap, Ctrl+U, action menu
@@ -48,6 +48,10 @@ The order is the intended implementation order and may be resorted.
 22. [ ] 0002 plugins: dns, virsh, pass
 
 ## Changelog
+
+- 2026-12-06: Builtins reach the host through core calls on their instance token instead of a control table passed to `create`. A quit or reload request travels back with the invoke result and runs on the main thread, and help reads a mutex-guarded catalog, since create failures arrive after the load.
+
+- 2026-12-06: The IPC `reload` reply waits for every new instance's `create` outcome without blocking the main thread. Only then can it carry create failures, as the spec requires.
 
 - 2026-12-03: Spawn searches the child environment's `PATH`, skipping relative elements, and refuses a relative `cwd`. Otherwise what starts would depend on the host's own working directory, which nobody configures.
 

@@ -66,5 +66,6 @@ set_target_properties(kbd_launcher_tests PROPERTIES
 target_link_libraries(kbd_launcher_tests PRIVATE
     kbd_launcher_first_party
     kbd_launcher_core
+    kbd_launcher_builtin
     Catch2::Catch2WithMain
 )

@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 13, 2026-12-03. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 14, 2026-12-06. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -18,8 +18,9 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 | Path | Contents |
 |---|---|
 | `src/core/host.{h,cpp}` | Reload, activation. |
+| `src/core/catalog.{h,cpp}` | Instance list that `help` reads, shared with builtin workers. |
 | `src/core/spawn.h`, `spawn_posix.cpp` | Detached child start. |
-| `src/plugins/builtin/builtin.{h,cpp}` | `quit` and `reload` descriptors. |
+| `src/plugins/builtin/builtin.{h,cpp}` | `quit`, `reload` and `help` descriptors. |
 | `src/ui/app.{h,cpp}` | Window placement and activation, focus loss, forwarding section, selection and query changes to the model. |
 | `src/ui/clipboard.{h,cpp}` | CLIPBOARD ownership, sensitive clear timer, overwritten text buffer. |
 | `src/ui/key_filter.{h,cpp}` | Window event filter, Alt tap. |
@@ -40,9 +41,8 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 ## Event integration
 
 - All host logic runs on the Qt main thread. Core never blocks on anything there except `destroy`.
-- `App` converts the section changes of `HostSink` for the list model and applies `query_replaced` to the `TextInput`.
+- `App` converts the section changes of `HostSink` for the list model, rebuilds it on `instances_replaced` and applies `query_replaced` to the `TextInput`.
 - Focus loss hides the window; `host_window_visible` then reports it to the host like any other visibility change.
-- The `reload` IPC command answers `reload is not implemented` until the reload flow replaces it in `run_command`.
 
 ## Configuration parsing
 
@@ -50,7 +50,8 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 
 ## Plugin ABI, host side
 
-- Builtin sources implement the same descriptor and run on the same worker machinery. Their `invoke` reaches `quit` and `reload` through a control table that the host passes to builtin `create`.
+- Builtin sources implement the same descriptor and run on the same worker machinery. They reach the host through two core functions outside the ABI, both taking the instance token: `instance_request`, called during `invoke`, returns a quit or reload request with the invoke result, and `instance_catalog` returns the `Catalog` the host fills on every load and updates on create failures.
+- The help filter helpers live in `builtin.cpp` until a bundled plugin needs the same filter rule.
 
 ## Routing and results
 
