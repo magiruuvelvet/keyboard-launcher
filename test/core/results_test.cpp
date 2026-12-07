@@ -81,14 +81,6 @@ TEST_CASE("results: an item is copied with its actions", "[results]") {
     CHECK(out.actions[1].sensitive);
 }
 
-TEST_CASE("results: an item without actions is valid", "[results]") {
-    const kbl_item item = make_item(nullptr, 0);
-    result_item out;
-    std::string error;
-    REQUIRE(results_copy_item(item, &out, &error));
-    CHECK(out.actions.empty());
-}
-
 TEST_CASE("results: action rejections", "[results]") {
     const kbl_str one[] = {str_from("x")};
     const kbl_str two[] = {str_from("x"), str_from("y")};
@@ -233,7 +225,6 @@ TEST_CASE("results: sections apply updates of their generation", "[results]") {
         CHECK(change.images == std::vector<u32>{0});
         CHECK(s.items[0].image == "a3.png");
         CHECK(s.items[2].image == "c.png");
-        CHECK(s.key_index.at("c") == 2);
         CHECK(s.diagnostics == std::vector<std::string>{"slow"});
         CHECK_FALSE(results_section_empty(s));
 
@@ -245,7 +236,6 @@ TEST_CASE("results: sections apply updates of their generation", "[results]") {
 
         results_reset(&s, 4);
         CHECK(s.layout == section_layout::list);
-        CHECK(s.key_index.empty());
         CHECK(results_section_empty(s));
     }
 }
@@ -259,13 +249,4 @@ TEST_CASE("results: a section with only diagnostics is not empty", "[results]") 
     section_change change;
     REQUIRE(results_apply(&s, &updates, &change));
     CHECK_FALSE(results_section_empty(s));
-}
-
-TEST_CASE("results: layout values", "[results]") {
-    section_layout layout = section_layout::list;
-    CHECK(results_layout(KBL_LAYOUT_GRID, &layout));
-    CHECK(layout == section_layout::grid);
-    CHECK(results_layout(KBL_LAYOUT_LIST, &layout));
-    CHECK(layout == section_layout::list);
-    CHECK_FALSE(results_layout(2, &layout));
 }

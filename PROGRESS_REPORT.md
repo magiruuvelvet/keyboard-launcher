@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the quit, reload and help builtins, the reload flow and the degraded start. Next: the window, its placement and focus handling. Plan 0001 is at spec revision 18 and impl revision 15; 0002 is a rough revision 4 and 0003 a draft revision 1. The suite has 94 test cases. The clipboard and the xcb path have no automated test yet and need checking on the host.
+Last landed: the quit, reload and help builtins, the reload flow and the degraded start. Next: the window, its placement and focus handling. Plan 0001 is at spec revision 18 and impl revision 15; 0002 is a rough revision 4 and 0003 a draft revision 1. The suite has 86 test cases. The clipboard and the xcb path have no automated test yet and need checking on the host.
 
 ## References
 

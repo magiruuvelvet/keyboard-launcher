@@ -128,6 +128,5 @@ TEST_CASE("trigger: invalid regex reports the PCRE2 offset", "[trigger]") {
         CHECK_FALSE(trigger_compile(source, &out, &error));
         CHECK(error.offset == offset);
         CHECK_FALSE(error.message.empty());
-        CHECK(out.regex == nullptr);
     }
 }

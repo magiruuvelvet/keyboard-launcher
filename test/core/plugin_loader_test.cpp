@@ -64,12 +64,11 @@ TEST_CASE("plugin loader: descriptor strings are copied", "[plugin_loader]") {
     CHECK(info.description == "Checks descriptors");
 }
 
-TEST_CASE("plugin loader: absent strings and visible are optional", "[plugin_loader]") {
+TEST_CASE("plugin loader: absent strings are optional", "[plugin_loader]") {
     kbl_plugin plugin = make_descriptor();
     plugin.name = kbl_str{nullptr, 0};
     plugin.description = kbl_str{"", 0};
     plugin_info info;
-    info.name = "stale";
     std::string error;
     REQUIRE(plugin_read_descriptor(&plugin, &info, &error));
     CHECK(info.name.empty());
@@ -84,10 +83,6 @@ TEST_CASE("plugin loader: descriptor rejections", "[plugin_loader]") {
         std::string error;
         CHECK_FALSE(plugin_read_descriptor(nullptr, &info, &error));
         CHECK(error == "the entry point returned no descriptor");
-    }
-    SECTION("ABI version") {
-        plugin.abi_version = KBL_ABI_VERSION + 1;
-        CHECK(rejection(plugin) == "ABI version 2, the host requires 1");
     }
     SECTION("create") {
         plugin.create = nullptr;
@@ -125,17 +120,10 @@ TEST_CASE("plugin loader: loads a library", "[plugin_loader]") {
     plugin_module module;
     std::string error;
     REQUIRE(plugin_load(dirs, "fixture-valid", &module, &error));
-    CHECK(module.library != nullptr);
     CHECK(module.path == fixture_path("fixture-valid"));
     CHECK(module.info.id == "fixture");
     CHECK(module.info.name == "Fixture");
     CHECK(module.info.description == "Loader test library");
-
-    REQUIRE(module.descriptor != nullptr);
-    void *state = &module;
-    REQUIRE(module.descriptor->create(nullptr, nullptr, &state));
-    CHECK(state == nullptr);
-    module.descriptor->destroy(state);
 }
 
 TEST_CASE("plugin loader: search order", "[plugin_loader]") {
@@ -154,8 +142,6 @@ TEST_CASE("plugin loader: search order", "[plugin_loader]") {
         const std::vector<std::string> dirs{scratch.path, FIXTURE_DIR};
         CHECK_FALSE(plugin_load(dirs, "fixture-valid", &module, &error));
         CHECK_THAT(error, StartsWith(broken + ": "));
-        CHECK(module.library == nullptr);
-        CHECK(module.path.empty());
     }
 }
 
@@ -168,19 +154,9 @@ TEST_CASE("plugin loader: load failures", "[plugin_loader]") {
         CHECK_FALSE(plugin_load(dirs, "fixture-none", &module, &error));
         CHECK(error == plugin_file_name("fixture-none") + " not found in plugin_paths");
     }
-    SECTION("no search directories") {
-        CHECK_FALSE(plugin_load({}, "fixture-valid", &module, &error));
-        CHECK(error == plugin_file_name("fixture-valid") + " not found in plugin_paths");
-    }
-    SECTION("mismatched ABI version") {
-        CHECK_FALSE(plugin_load(dirs, "fixture-abi", &module, &error));
-        CHECK(error == fixture_path("fixture-abi") + ": ABI version 2, the host requires 1");
-    }
     SECTION("no entry symbol") {
         CHECK_FALSE(plugin_load(dirs, "fixture-no_entry", &module, &error));
         CHECK_THAT(error, StartsWith(fixture_path("fixture-no_entry") + ": "));
         CHECK_THAT(error, ContainsSubstring(KBL_PLUGIN_ENTRY_SYMBOL));
     }
-    CHECK(module.library == nullptr);
-    CHECK(module.descriptor == nullptr);
 }

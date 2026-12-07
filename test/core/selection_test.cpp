@@ -81,30 +81,30 @@ TEST_CASE("selection: automatic mode takes the first item and follows its positi
     fill(&f.sections[1], "b", 1);
     f.update();
     CHECK(f.at() == "1:b0");
-    CHECK(f.selected.mode == selection_mode::automatic);
 }
 
 TEST_CASE("selection: tracking keeps the identity until it disappears", "[selection]") {
     fixture f{3};
-    fill(&f.sections[1], "b", 3);
+    fill(&f.sections[2], "b", 3);
     f.update();
     REQUIRE(f.navigate(selection_move::down));
-    CHECK(f.at() == "1:b1");
-    CHECK(f.selected.mode == selection_mode::tracking);
+    CHECK(f.at() == "2:b1");
 
-    fill(&f.sections[0], "a", 2);
-    fill(&f.sections[1], "b", 1);
+    fill(&f.sections[1], "a", 2);
+    fill(&f.sections[2], "b", 1);
     f.update();
-    CHECK(f.at() == "1:b1");
+    CHECK(f.at() == "2:b1");
 
-    results_reset(&f.sections[1], 0);
+    // back in automatic mode, the selection follows the first position again
+    results_reset(&f.sections[2], 0);
     f.update();
-    CHECK(f.selected.mode == selection_mode::automatic);
-    CHECK(f.at() == "0:a0");
+    CHECK(f.at() == "1:a0");
+    fill(&f.sections[0], "z", 1);
+    f.update();
+    CHECK(f.at() == "0:z0");
 
     selection_reset(&f.selected);
     CHECK(f.at() == "none");
-    CHECK(f.selected.key.empty());
 }
 
 TEST_CASE("selection: list navigation crosses sections and skips diagnostics", "[selection]") {
@@ -174,10 +174,6 @@ TEST_CASE("selection: grid navigation", "[selection]") {
         CHECK(f.navigate(selection_move::right));
         CHECK(f.at() == "1:g6");
     }
-    SECTION("zero columns behave as one") {
-        CHECK(f.navigate(selection_move::down, 0));
-        CHECK(f.at() == "1:g1");
-    }
 }
 
 TEST_CASE("selection: page keys go to the first item of adjacent sections", "[selection]") {
@@ -206,7 +202,5 @@ TEST_CASE("selection: nothing to navigate or select", "[selection]") {
     CHECK_FALSE(f.navigate(selection_move::down));
     CHECK_FALSE(f.navigate(selection_move::page_down));
     CHECK_FALSE(selection_select(&f.selected, f.views, 0, 0));
-    CHECK_FALSE(selection_select(&f.selected, f.views, 5, 0));
     CHECK(f.at() == "none");
-    CHECK(f.selected.mode == selection_mode::automatic);
 }

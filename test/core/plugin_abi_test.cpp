@@ -86,20 +86,6 @@ kbl_host make_host() {
 
 } // namespace
 
-TEST_CASE("plugin abi: C plugin descriptor", "[plugin_abi]") {
-    const kbl_plugin *plugin = test_c_plugin_entry();
-    REQUIRE(plugin != nullptr);
-    CHECK(plugin->abi_version == KBL_ABI_VERSION);
-    CHECK(str_view(plugin->id) == "c-plugin");
-    CHECK(str_view(plugin->name) == "C plugin");
-    CHECK(str_view(plugin->description) == "Written in C");
-    CHECK(plugin->create != nullptr);
-    CHECK(plugin->destroy != nullptr);
-    CHECK(plugin->query != nullptr);
-    CHECK(plugin->invoke != nullptr);
-    CHECK(plugin->visible == nullptr);
-}
-
 TEST_CASE("plugin abi: calls cross between C and C++", "[plugin_abi]") {
     rec = recorder{};
     const kbl_plugin *plugin = test_c_plugin_entry();

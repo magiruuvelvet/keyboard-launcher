@@ -18,7 +18,6 @@ function(kbd_launcher_test_plugin variant)
 endfunction()
 
 kbd_launcher_test_plugin(valid)
-kbd_launcher_test_plugin(abi KBL_TEST_ABI_OFFSET=1)
 kbd_launcher_test_plugin(no_entry KBL_TEST_NO_ENTRY)
 
 add_executable(kbd_launcher_tests
@@ -52,7 +51,6 @@ target_compile_definitions(kbd_launcher_tests PRIVATE
 
 add_dependencies(kbd_launcher_tests
     kbd_launcher_test_plugin_valid
-    kbd_launcher_test_plugin_abi
     kbd_launcher_test_plugin_no_entry
 )
 

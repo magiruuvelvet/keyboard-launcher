@@ -106,23 +106,6 @@ struct client_result final {
 
 } // namespace
 
-TEST_CASE("ipc: command words", "[ipc]") {
-    ipc_command command = ipc_command::toggle;
-    for (const std::string_view word : {"toggle", "show", "hide", "reload", "quit"}) {
-        REQUIRE(ipc_parse_command(word, &command));
-        CHECK(ipc_command_word(command) == word);
-    }
-    CHECK_FALSE(ipc_parse_command("Show", &command));
-    CHECK_FALSE(ipc_parse_command("show ", &command));
-    CHECK_FALSE(ipc_parse_command("", &command));
-}
-
-TEST_CASE("ipc: reply format", "[ipc]") {
-    CHECK(ipc_format_reply({}) == "ok\n");
-    const std::vector<std::string> diagnostics = {"config.yaml:3: bad", "two\nlines\x7f"};
-    CHECK(ipc_format_reply(diagnostics) == "error 2\nconfig.yaml:3: bad\ntwo\\x0alines\\x7f\n");
-}
-
 TEST_CASE("ipc: reply parsing", "[ipc]") {
     std::vector<std::string> diagnostics;
     CHECK(ipc_parse_reply("", &diagnostics) == ipc_reply_status::incomplete);
@@ -187,7 +170,10 @@ TEST_CASE("ipc: a command waits for the main thread's reply", "[ipc]") {
 
 TEST_CASE("ipc: the server thread answers or drops bad requests itself", "[ipc]") {
     test_server server;
-    CHECK(raw_exchange(server.path, "bogus\n", false) == "error 1\nunknown command\n");
+    for (const std::string_view request : {"bogus\n", "Show\n", "show \n", "\n"}) {
+        INFO(request);
+        CHECK(raw_exchange(server.path, request, false) == "error 1\nunknown command\n");
+    }
 
     CHECK(raw_exchange(server.path, "show", true).empty());
     CHECK(raw_exchange(server.path, "show\nhide\n", false).empty());

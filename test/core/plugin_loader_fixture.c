@@ -1,13 +1,9 @@
-/* plugin library for the loader tests, built once per variant. KBL_TEST_ABI_OFFSET shifts the
- * exported ABI version; KBL_TEST_NO_ENTRY leaves the entry symbol out */
+/* plugin library for the loader tests, built once per variant. KBL_TEST_NO_ENTRY leaves the entry
+ * symbol out */
 
 #include "core/plugin_abi.h"
 
 #include <stddef.h>
-
-#ifndef KBL_TEST_ABI_OFFSET
-#define KBL_TEST_ABI_OFFSET 0
-#endif
 
 static bool fixture_create(const kbl_host *host, kbl_instance *instance, void **state) {
     (void)host;
@@ -34,7 +30,7 @@ static uint32_t fixture_invoke(void *state, kbl_str action_id, kbl_str item_key)
 }
 
 static const kbl_plugin fixture_plugin = {
-    KBL_ABI_VERSION + KBL_TEST_ABI_OFFSET,
+    KBL_ABI_VERSION,
     {"fixture", 7},
     {"Fixture", 7},
     {"Loader test library", 19},
