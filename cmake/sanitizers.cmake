@@ -7,7 +7,7 @@ function(kbd_launcher_setup_sanitizers)
     list(REMOVE_DUPLICATES requested)
     list(SORT requested)
 
-    # exported for sub-build stamps; empty means no sanitizers
+    # exported for sub-build stamps, empty means no sanitizers
     set(KBD_LAUNCHER_SANITIZER_FLAGS "" PARENT_SCOPE)
     if(NOT requested)
         return()
@@ -38,7 +38,7 @@ function(kbd_launcher_setup_sanitizers)
         list(APPEND flags -fno-sanitize=vptr)
     endif()
 
-    # keyed by the set, which reprobes when the list changes; the fingerprint guard covers compiler changes
+    # keyed by the set, which reprobes when the list changes. the fingerprint guard covers compiler changes
     string(REPLACE "," "_" probe_suffix "${joined}")
     set(probe_var "KBD_LAUNCHER_SANITIZER_PROBE_${probe_suffix}")
 

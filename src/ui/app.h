@@ -29,7 +29,7 @@ public:
     explicit App(QWindow *window);
     ~App() override;
 
-    // creates the host with this as its sink; false with error
+    // creates the host with this as its sink. false with error
     bool start(host_params params, std::string *error);
 
     void section_reset(u32 instance) override;

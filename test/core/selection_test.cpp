@@ -12,7 +12,7 @@
 
 namespace {
 
-// appends count items keyed "<prefix><index>" and a number of diagnostics; a section without a
+// appends count items keyed "<prefix><index>" and a number of diagnostics. a section without a
 // generation is started at generation 1
 void fill(section *s, std::string_view prefix, u32 count, u32 diagnostics = 0) {
     if (s->generation == 0) {

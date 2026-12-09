@@ -22,7 +22,7 @@ constexpr command_name COMMANDS[] = {
 constexpr std::string_view REPLY_OK = "ok\n";
 constexpr std::string_view REPLY_ERROR = "error ";
 
-// keeps the count far from overflow; no host reports that many diagnostics
+// keeps the count far from overflow. no host reports that many diagnostics
 constexpr std::size_t MAX_COUNT_DIGITS = 9;
 
 bool all_digits(std::string_view text) {

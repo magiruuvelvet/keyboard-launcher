@@ -1,7 +1,7 @@
 /* plugin ABI, plain C, compiles as C11 and as C++20. the only core header plugins include.
  *
  * memory is never freed by the side that did not allocate it. data passed host to plugin is
- * valid for the duration of the call unless stated otherwise; data passed plugin to host is
+ * valid for the duration of the call unless stated otherwise. data passed plugin to host is
  * copied before the call returns. any change to this file increments KBL_ABI_VERSION. */
 
 #ifndef KBD_LAUNCHER_CORE_PLUGIN_ABI_H
@@ -25,7 +25,7 @@ enum {
     KBL_ABI_VERSION = 1,
 };
 
-/* UTF-8; an empty string means the field is absent. strings from the host always have a
+/* UTF-8. an empty string means the field is absent. strings from the host always have a
  * non-null ptr and ptr[len] == '\0'. strings to the host are read by len only and need no
  * terminator */
 typedef struct kbl_str {
@@ -82,13 +82,13 @@ enum {
     KBL_LAYOUT_GRID = 1,
 };
 
-/* kbl_plugin.invoke return value; any other value hides */
+/* kbl_plugin.invoke return value. any other value hides */
 enum {
     KBL_INVOKE_HIDE = 0,
     KBL_INVOKE_KEEP_SHOWN = 1,
 };
 
-/* captures[0] is the full query; regex triggers use PCRE2 syntax and unset groups are empty */
+/* captures[0] is the full query. regex triggers use PCRE2 syntax and unset groups are empty */
 typedef struct kbl_match {
     kbl_str query;
     uint32_t trigger_index;
@@ -102,14 +102,14 @@ typedef struct kbl_instance kbl_instance;
 /* host services. every entry is callable from any thread unless stated otherwise. calls for a
  * superseded generation are accepted and discarded */
 typedef struct kbl_host {
-    /* index 0 is a scalar value or the first list element; false past the end or for an unknown
+    /* index 0 is a scalar value or the first list element. false past the end or for an unknown
      * key. the string stays valid until destroy returns */
     bool (*setting)(kbl_instance *instance, kbl_str key, uint32_t index, kbl_str *out);
     uint32_t (*item_cap)(kbl_instance *instance);
     /* both stay valid until destroy returns */
     kbl_str (*private_dir)(kbl_instance *instance);
     kbl_str (*config_dir)(kbl_instance *instance);
-    /* worker thread during invoke only. copies the action; a later call replaces it. an invoke
+    /* worker thread during invoke only. copies the action, a later call replaces it. an invoke
      * action is rejected */
     void (*follow_up)(kbl_instance *instance, const kbl_action *action);
     void (*log)(kbl_instance *instance, kbl_str message);
@@ -126,7 +126,7 @@ typedef struct kbl_host {
 } kbl_host;
 
 /* all calls run serially on the instance's worker thread. host and instance stay valid until
- * destroy returns. a false return from create disables the instance without a destroy call; the
+ * destroy returns. a false return from create disables the instance without a destroy call. the
  * plugin releases its partial state and logs why before returning. destroy stops and joins every
  * thread the plugin started. visible may be null */
 typedef struct kbl_plugin {
@@ -148,7 +148,7 @@ typedef const kbl_plugin *(*kbl_plugin_entry_fn)(void);
 }
 #endif
 
-/* exported by every plugin library; returns a static descriptor */
+/* exported by every plugin library, returns a static descriptor */
 #define KBL_PLUGIN_ENTRY_SYMBOL "kbl_plugin_entry"
 KBD_LAUNCHER_C_ABI const kbl_plugin *kbl_plugin_entry(void);
 

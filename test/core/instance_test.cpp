@@ -39,7 +39,7 @@ struct probe final {
     bool released = false;
 };
 
-// create has no context argument; instance_start runs one probe at a time
+// create has no context argument, instance_start runs one probe at a time
 probe *starting_probe = nullptr;
 
 void record(probe *p, std::string call) {
@@ -307,7 +307,7 @@ TEST_CASE("instance: a query stages layout, items, images and diagnostics", "[in
 TEST_CASE("instance: the item cap bounds how much of a batch is read", "[instance]") {
     probe p;
     p.on_query = [](probe *self, u64 generation, const kbl_match *) {
-        // the count lies about the array; ASan flags any read past the cap
+        // the count lies about the array. ASan flags any read past the cap
         kbl_item batch[] = {make_item("x"), make_item("a"), make_item("b")};
         batch[0].title = kbl_str{nullptr, 0};
         self->host->push_items(self->instance, generation, batch, 1000);

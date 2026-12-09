@@ -44,7 +44,7 @@ inline void test_write_file(const std::string &path, std::string_view content) {
     std::fclose(file);
 }
 
-// polls for a file another process creates; false after timeout_ms
+// polls for a file another process creates, false after timeout_ms
 inline bool test_wait_for_file(const std::string &path, int timeout_ms) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{timeout_ms};
     while (::access(path.c_str(), F_OK) != 0) {

@@ -42,7 +42,7 @@ enum class ipc_reply_status {
 ipc_reply_status ipc_parse_reply(std::string_view data, std::vector<std::string> *diagnostics);
 
 // the server owns the socket and a thread that serves one connection at a time. a known command
-// waits for the main thread to take it and reply; an unknown one gets its error reply right away.
+// waits for the main thread to take it and reply, an unknown one gets its error reply right away.
 // connections from another uid, or whose request is late, too long, not UTF-8 or followed by more
 // bytes, are closed without a reply
 struct ipc_server;

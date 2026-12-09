@@ -30,5 +30,5 @@ std::vector<std::string> env_child_entries(const env_snapshot &snapshot, const c
 // env_child_entries of the process environment, which nothing modifies after startup
 std::vector<std::string> env_child_environment(const env_snapshot &snapshot);
 
-// the value of the first "NAME=value" entry for name; nullopt when no entry has it
+// the value of the first "NAME=value" entry for name. nullopt when no entry has it
 std::optional<std::string_view> env_entry_value(std::span<const std::string> entries, std::string_view name);

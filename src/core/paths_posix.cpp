@@ -48,7 +48,7 @@ std::string failure(std::string_view what, const std::string &path, int err) {
     return fmt::format("cannot {} {}: {}", what, path, std::strerror(err));
 }
 
-// path with every symlink, ".." and repeated slash resolved; false with err otherwise
+// path with every symlink, ".." and repeated slash resolved. false with err otherwise
 bool resolve(const std::string &path, std::string *out, int *err) {
     char *resolved = ::realpath(path.c_str(), nullptr);
     if (resolved == nullptr) {
@@ -60,7 +60,7 @@ bool resolve(const std::string &path, std::string *out, int *err) {
     return true;
 }
 
-// both resolved; the prefix has to end at a separator and path must not be base itself
+// both resolved. the prefix has to end at a separator and path must not be base itself
 bool strictly_inside(const std::string &base, const std::string &path) {
     if (path.size() <= base.size() || !path.starts_with(base)) {
         return false;
@@ -144,7 +144,7 @@ bool paths_make_dirs(const std::string &dir, std::string *error) {
         return false;
     }
 
-    // an existing entry passes mkdir; a symlink to a directory is accepted here
+    // an existing entry passes mkdir, a symlink to a directory is accepted here
     struct stat st{};
     if (::stat(dir.c_str(), &st) != 0) {
         *error = failure("inspect", dir, errno);
@@ -194,8 +194,8 @@ bool paths_remove_tree(const std::string &base, const std::string &dir, std::str
         return false;
     }
 
-    // FTW_PHYS reports symlinks as entries instead of following them; FTW_MOUNT stays on the
-    // target's filesystem, which leaves a mount inside the tree and its mount point in place;
+    // FTW_PHYS reports symlinks as entries instead of following them. FTW_MOUNT stays on the
+    // target's filesystem, which leaves a mount inside the tree and its mount point in place.
     // FTW_DEPTH visits children before their directory. a nonzero callback result ends the walk
     // and is returned
     const int rc = ::nftw(

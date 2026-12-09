@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-// raw process inputs; empty means unset
+// raw process inputs. empty means unset
 struct path_inputs final {
     std::string home;
     std::string xdg_runtime_dir;
@@ -33,13 +33,13 @@ bool paths_resolve(const path_inputs &in, host_paths *out, std::string *error);
 
 std::string paths_join(std::string_view dir, std::string_view name);
 
-// expands "~" and a leading "~/"; "~user" stays as it is
+// expands "~" and a leading "~/". "~user" stays as it is
 std::string paths_expand_home(std::string_view path, std::string_view home);
 
 std::string paths_temporary_dir(const host_paths &paths, std::string_view instance);
 std::string paths_persistent_dir(const host_paths &paths, std::string_view instance);
 
-// reads the environment and the user database; call before any thread starts
+// reads the environment and the user database. call before any thread starts
 path_inputs paths_inputs_from_process();
 
 // creates dir with mode 0700 if missing. refuses a symlink, a non-directory, another owner, or
@@ -49,7 +49,7 @@ bool paths_prepare_private_root(const std::string &dir, std::string *error);
 // creates dir and its missing parents with mode 0700
 bool paths_make_dirs(const std::string &dir, std::string *error);
 
-// removes dir recursively without following symlinks or crossing into another filesystem; a
+// removes dir recursively without following symlinks or crossing into another filesystem. a
 // missing dir is success. refuses unless dir, with its parent resolved, lies strictly inside base
 // with every symlink resolved. a symlink as dir is removed, not its target
 bool paths_remove_tree(const std::string &base, const std::string &dir, std::string *error);

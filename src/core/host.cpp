@@ -27,8 +27,8 @@ struct host_instance final {
     std::string name;
     std::string title;
     std::vector<trigger> triggers;
-    plugin_module module;      // empty for builtins; declared before instance, which it outlives
-    std::string temporary_dir; // removed after destroy; empty for a persistent directory
+    plugin_module module;      // empty for builtins, declared before instance, which it outlives
+    std::string temporary_dir; // removed after destroy, empty for a persistent directory
     instance_ptr instance;     // null once disabled
     section results;
 };
@@ -51,7 +51,7 @@ struct host final {
     bool shown = false;
     u64 last_generation = 0;
     std::string query;
-    Catalog catalog; // read by builtin workers; declared before the instances that use it
+    Catalog catalog; // read by builtin workers, declared before the instances that use it
     std::vector<host_instance> instances;
     std::vector<const section *> sections; // into instances, which never grows between reloads
     std::vector<std::string> diagnostics;
@@ -60,7 +60,7 @@ struct host final {
 
 namespace {
 
-// called by workers and plugin threads; signals once per batch of pending updates
+// called by workers and plugin threads. signals once per batch of pending updates
 void notify_host(void *context) {
     host *h = static_cast<host *>(context);
     if (!h->pending.exchange(true, std::memory_order_acq_rel)) {
@@ -167,7 +167,7 @@ std::string instance_failure(std::string_view name, std::string_view error) {
     return fmt::format("instance {}: {}", name, error);
 }
 
-// starts every instance of h->cfg in configured order; the load failures replace the host
+// starts every instance of h->cfg in configured order. the load failures replace the host
 // diagnostics and the catalog
 void load_instances(host *h) {
     std::vector<std::string> failures;
@@ -281,7 +281,7 @@ enum window_origin {
     WINDOW_BY_UI,   // the window already changed
 };
 
-// a shown window starts with an empty query; clearing it on hide also stops the plugins from
+// a shown window starts with an empty query. clearing it on hide also stops the plugins from
 // working for a hidden window. shown is set before the sink call, which makes the UI's report of
 // that change a no-op
 void set_shown(host *h, bool shown, window_origin origin) {
@@ -315,7 +315,7 @@ void start_process(
 // action is a copy: hiding and replacing the query clear the section it came from. item_key is
 // empty for a follow-up, which is never an invoke
 void run_action(host *h, u32 index, const result_action &action, std::string_view item_key) {
-    // validation guarantees a payload; an action without one does nothing
+    // validation guarantees a payload, an action without one does nothing
     if (action.args.empty()) {
         return;
     }

@@ -85,7 +85,7 @@ bool wait_ready(int fd, short events, steady_clock::time_point deadline) {
     }
 }
 
-// the request line without its newline; false with reason
+// the request line without its newline. false with reason
 bool read_request(int fd, std::string *line, std::string *reason) {
     char buffer[IPC_MAX_REQUEST];
     std::size_t used = 0;
@@ -235,7 +235,7 @@ void run_server(ipc_server *server) {
         const int fd = ::accept(server->listen_fd, nullptr, nullptr);
         if (fd < 0) {
             if (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK && errno != ECONNABORTED) {
-                // a descriptor shortage keeps the listen socket readable; waiting avoids a busy loop
+                // a descriptor shortage keeps the listen socket readable, waiting avoids a busy loop
                 log_print(LOG_TAG, "accept failed: {}", std::strerror(errno));
                 ::poll(&fds[1], 1, ACCEPT_RETRY_MS);
             }

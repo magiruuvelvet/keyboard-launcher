@@ -24,7 +24,7 @@ struct instance_params final {
     // called from the worker or a plugin thread, without any instance lock held, whenever the
     // instance's updates go from drained to pending
     wake_notify notify;
-    // set for builtins only, which read it through instance_catalog; outlives the instance
+    // set for builtins only, which read it through instance_catalog, outlives the instance
     const Catalog *catalog = nullptr;
 };
 
@@ -68,7 +68,7 @@ instance_ptr instance_start(instance_params params);
 // nullptr for an instance started without a catalog
 const Catalog *instance_catalog(const kbl_instance *instance);
 
-// worker thread during invoke only; a later call replaces an earlier one
+// worker thread during invoke only. a later call replaces an earlier one
 void instance_request(kbl_instance *instance, host_request request);
 
 // the remaining functions are main thread only
@@ -89,6 +89,6 @@ void instance_invoke(kbl_instance *instance, std::string action_id, std::string 
 // 0 when none is current
 u64 instance_generation(const kbl_instance *instance);
 
-// moves the pending updates into out. false when nothing was staged since the last drain; a
+// moves the pending updates into out. false when nothing was staged since the last drain. a
 // generation change can still leave the moved updates empty
 bool instance_drain(kbl_instance *instance, instance_updates *out);

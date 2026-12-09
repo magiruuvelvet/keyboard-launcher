@@ -16,7 +16,7 @@
 #include <vector>
 
 // display side of the host, implemented by the UI. called on the main thread from host calls
-// only; the host's sections and diagnostics already hold the new state
+// only. the host's sections and diagnostics already hold the new state
 class HostSink {
 public:
     virtual ~HostSink() = default;
@@ -27,7 +27,7 @@ public:
     // the current generation of a section changed incrementally
     virtual void section_changed(u32 instance, const section_change &change) = 0;
 
-    // a reload replaced every instance; all sections start empty and the count may differ
+    // a reload replaced every instance. all sections start empty and the count may differ
     virtual void instances_replaced() = 0;
 
     virtual void host_diagnostics_changed() = 0;
@@ -35,11 +35,11 @@ public:
     // the selected position changed, including to or from none
     virtual void selection_changed() = 0;
 
-    // the window's visibility as the host tracks it; showing also takes keyboard focus
+    // the window's visibility as the host tracks it. showing also takes keyboard focus
     virtual void window_show() = 0;
     virtual void window_hide() = 0;
 
-    // the host replaced the query; the input takes the text over, which makes the host_set_query
+    // the host replaced the query. the input takes the text over, which makes the host_set_query
     // that may follow a no-op
     virtual void query_replaced(std::string_view query) = 0;
 
@@ -47,11 +47,11 @@ public:
     // up after clear_seconds if the selection still holds it
     virtual void clipboard_copy(std::string_view text, bool sensitive, u32 clear_seconds) = 0;
 
-    // quit was acknowledged; the UI ends its event loop and then destroys the host
+    // quit was acknowledged, the UI ends its event loop and then destroys the host
     virtual void quit_requested() = 0;
 };
 
-// an in-process source for "builtin.<id>"; the descriptor is static
+// an in-process source for "builtin.<id>". the descriptor is static
 struct host_builtin final {
     std::string_view id;
     const kbl_plugin *plugin = nullptr;
@@ -66,7 +66,7 @@ struct host_params final {
     std::vector<host_builtin> builtins;
     // the variables the host overrode on itself, restored for spawned processes
     env_snapshot env;
-    HostSink *sink = nullptr; // required; outlives the host
+    HostSink *sink = nullptr; // required, outlives the host
     // serves commands on paths.socket_file, which needs the singleton lock held
     bool serve_ipc = false;
 };
@@ -81,7 +81,7 @@ struct host_destroy final {
 
 using host_ptr = std::unique_ptr<host, host_destroy>;
 
-// loads and starts every configured instance; a failing one becomes a host diagnostic. nullptr
+// loads and starts every configured instance. a failing one becomes a host diagnostic. nullptr
 // with error only when the wake descriptor or the IPC server can't be set up
 host_ptr host_create(host_params params, std::string *error);
 
@@ -96,10 +96,10 @@ int host_wake_fd(const host *h);
 // reload loads the configuration file again. an invalid one only replaces the host diagnostics.
 // a valid one destroys every instance, unloads the libraries, starts the new set and re-runs a
 // non-empty query. the IPC reply waits for every new instance's create outcome, without blocking,
-// and carries the load failures; no further command is taken meanwhile
+// and carries the load failures. no further command is taken meanwhile
 void host_on_wake(host *h);
 
-// whether the host considers the window shown; it starts hidden
+// whether the host considers the window shown. it starts hidden
 bool host_shown(const host *h);
 
 // the configuration in effect, replaced by a successful reload. the defaults after an invalid start
@@ -124,11 +124,11 @@ std::span<const std::string> host_diagnostics(const host *h);
 
 const selection &host_selection(const host *h);
 
-// keyboard navigation with columns cells per grid row; false when the key doesn't apply to the
+// keyboard navigation with columns cells per grid row. false when the key doesn't apply to the
 // selection (see selection_navigate)
 bool host_navigate(host *h, selection_move move, u32 columns);
 
-// a pointer selection; false for an item that doesn't exist
+// a pointer selection. false for an item that doesn't exist
 bool host_select(host *h, u32 instance, u32 item);
 
 // runs action, 0 being the default, of the selected item: spawn, open and copy hide the window,

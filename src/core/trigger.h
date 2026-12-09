@@ -27,7 +27,7 @@ struct trigger_error final {
     std::string message;
 };
 
-// captures[0] is the full query; unset regex groups are empty
+// captures[0] is the full query. unset regex groups are empty
 struct trigger_hit final {
     u32 trigger_index = 0;
     std::vector<std::string> captures;
@@ -36,6 +36,6 @@ struct trigger_hit final {
 // false with error for an invalid regex or exhausted memory
 bool trigger_compile(const config_trigger &source, trigger *out, trigger_error *error);
 
-// the first matching trigger in declared order; an empty query matches nothing. regex triggers
+// the first matching trigger in declared order. an empty query matches nothing. regex triggers
 // reuse their match data, which confines matching to one thread
 bool trigger_select(std::span<trigger> triggers, std::string_view query, trigger_hit *out);

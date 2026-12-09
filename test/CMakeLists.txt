@@ -44,7 +44,7 @@ add_executable(kbd_launcher_tests
 # test/ holds the shared test_ helpers
 target_include_directories(kbd_launcher_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
-# the directory of one variant is the directory of all; multi-config generators add a subdirectory
+# the directory of one variant is the directory of all. multi-config generators add a subdirectory
 target_compile_definitions(kbd_launcher_tests PRIVATE
     KBD_LAUNCHER_TEST_PLUGIN_DIR="$<TARGET_FILE_DIR:kbd_launcher_test_plugin_valid>"
 )

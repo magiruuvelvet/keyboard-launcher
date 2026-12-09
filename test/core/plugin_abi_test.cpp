@@ -47,7 +47,7 @@ recorded_action record_action(const kbl_action &action) {
     return out;
 }
 
-// only the services the C plugin calls; the others stay null
+// only the services the C plugin calls, the others stay null
 kbl_host make_host() {
     kbl_host host{};
     host.set_layout = +[](kbl_instance *instance, u64 generation, u32 layout) {

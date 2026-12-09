@@ -36,7 +36,7 @@ void set_error(int code, PCRE2_SIZE offset, trigger_error *error) {
         return;
     }
 
-    // PCRE2_UCHAR is the 8-bit code unit; the message is plain ASCII
+    // PCRE2_UCHAR is the 8-bit code unit, the message is plain ASCII
     error->message.assign(reinterpret_cast<const char *>(buffer), static_cast<std::size_t>(len));
 }
 
@@ -48,7 +48,7 @@ PCRE2_SPTR subject(std::string_view text) {
 bool match_regex(trigger_regex *regex, std::string_view query, std::vector<std::string> *captures) {
     const int rc = pcre2_match(regex->code, subject(query), query.size(), 0, 0, regex->match_data, nullptr);
 
-    // negative is no match or a matching error such as a hit limit; both select nothing
+    // negative is no match or a matching error such as a hit limit. both select nothing
     if (rc < 0) {
         return false;
     }

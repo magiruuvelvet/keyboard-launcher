@@ -72,7 +72,7 @@ int run_client(std::string_view word) {
     }
 }
 
-// false when the host can't run at all; leftovers of a crashed host only get logged
+// false when the host can't run at all. leftovers of a crashed host only get logged
 bool prepare_host_dirs(const host_paths &paths, lock_ptr *lock) {
     std::string error;
     if (!paths_prepare_private_root(paths.runtime_dir, &error)) {

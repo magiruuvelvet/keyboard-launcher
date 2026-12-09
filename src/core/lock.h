@@ -19,5 +19,5 @@ enum class lock_status {
 };
 
 // creates path with mode 0600 if missing and locks it without blocking. out is set only when
-// acquired; error is set only when failed
+// acquired, error is set only when failed
 lock_status lock_acquire(const std::string &path, lock_ptr *out, std::string *error);

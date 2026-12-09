@@ -29,7 +29,7 @@ function(kbd_launcher_setup_dependency_build_type)
     endif()
 
     set(languages C CXX)
-    # snapshot before any write; a mapped configuration may be another one's source
+    # snapshot before any write, a mapped configuration may be another one's source
     foreach(lang IN LISTS languages)
         foreach(source IN ITEMS DEBUG RELWITHDEBINFO RELEASE)
             set(original_${lang}_${source} "${CMAKE_${lang}_FLAGS_${source}}")

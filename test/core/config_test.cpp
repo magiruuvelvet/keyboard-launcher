@@ -310,7 +310,7 @@ TEST_CASE("config: settings", "[config]") {
 }
 
 TEST_CASE("config: strings must be UTF-8 without NUL", "[config]") {
-    // raw bytes; YAML's own \x escape would produce a valid code point
+    // raw bytes, since YAML's own \x escape would produce a valid code point
     const parsed p = parse(
         "instances:\n"
         "  - name: \"a\"\n"

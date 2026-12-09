@@ -13,7 +13,7 @@ void log_append_escaped(std::string *out, std::string_view text);
 // control bytes are escaped as \xNN, which keeps every message on one line
 void log_format_line(std::string *out, std::string_view tag, std::string_view message);
 
-// one line to stderr; callable from any thread, lines never interleave
+// one line to stderr. callable from any thread, lines never interleave
 void log_write(std::string_view tag, std::string_view message);
 
 template<typename... Args>

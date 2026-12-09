@@ -30,7 +30,7 @@ struct selection final {
     std::string key; // tracking mode only
 };
 
-// sections in instance order; diagnostics are never selected
+// sections in instance order. diagnostics are never selected
 using selection_sections = std::span<const section *const>;
 
 // automatic mode without an item, for a new generation
@@ -45,7 +45,7 @@ void selection_update(selection *s, selection_sections sections);
 // which belong to the text cursor
 bool selection_navigate(selection *s, selection_sections sections, selection_move move, u32 columns);
 
-// selects an item explicitly and switches to tracking mode; false for an item that doesn't exist
+// selects an item explicitly and switches to tracking mode. false for an item that doesn't exist
 bool selection_select(selection *s, selection_sections sections, u32 instance, u32 item);
 
 // same active state and position

@@ -17,7 +17,7 @@ enum class private_dir_kind {
     persistent,
 };
 
-// lines are 1-based; 0 means none applies
+// lines are 1-based, 0 means none applies
 struct config_trigger final {
     trigger_match match = trigger_match::any;
     std::string pattern;
@@ -63,7 +63,7 @@ constexpr std::string_view CONFIG_BUILTIN_PREFIX = "builtin.";
 std::string config_format_diagnostic(std::string_view path, const config_diagnostic &diagnostic);
 
 // converts YAML source into out, which starts from the defaults. checks structure, types, keys,
-// value formats and ranges; a syntax error stops at the first diagnostic. home expands "~" in
+// value formats and ranges. a syntax error stops at the first diagnostic. home expands "~" in
 // plugin_paths. true when no diagnostic was appended
 bool config_parse(
     std::string_view source, std::string_view home, config *out, std::vector<config_diagnostic> *diagnostics);
@@ -73,7 +73,7 @@ bool config_parse(
 bool config_validate(const config &cfg, std::vector<config_diagnostic> *diagnostics);
 
 // reads, parses and validates path. a missing or unreadable file is a diagnostic. out is only
-// written on success; diagnostics receive formatted lines ordered by line number
+// written on success. diagnostics receive formatted lines ordered by line number
 bool config_load(const std::string &path, std::string_view home, config *out, std::vector<std::string> *diagnostics);
 
 u32 config_item_cap(const config &cfg, const config_instance &instance);

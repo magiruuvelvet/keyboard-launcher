@@ -90,7 +90,7 @@ static_assert(std::is_trivially_destructible_v<parse_guard>);
 
 [[noreturn]] void guard_fail(parse_guard *guard, c4::csubstr message, u32 line) {
     if (!guard->active) {
-        // no frame to return to; rapidyaml requires the error callback not to return
+        // no frame to return to. rapidyaml requires the error callback not to return
         std::abort();
     }
     guard->active = false;
@@ -304,7 +304,7 @@ bool parse_positive_int(std::string_view text, u32 *out) {
     return true;
 }
 
-// digits with an optional fraction: "1", "0.25", ".5", "1."; no sign or exponent
+// digits with an optional fraction: "1", "0.25", ".5", "1.", without sign or exponent
 bool parse_decimal(std::string_view text, f64 *out) {
     constexpr u64 SATURATED = 10;
     constexpr int MAX_FRACTION_DIGITS = 17;

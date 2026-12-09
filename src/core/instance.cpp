@@ -37,7 +37,7 @@ struct instance_task final {
     std::string item_key;
 };
 
-// per-generation bookkeeping survives drains; updates is what the next drain hands over
+// per-generation bookkeeping survives drains, updates is what the next drain hands over
 struct instance_staging final {
     u64 generation = 0;
     u64 query_generation = 0; // the generation whose query call is running, 0 between calls
@@ -100,7 +100,7 @@ bool staging_pushable(const instance_staging &staging, u64 generation) {
     return staging_open(staging, generation) && staging.query_generation == generation;
 }
 
-// runs fn under state_mutex; fn returns true when it staged something. the notification happens
+// runs fn under state_mutex. fn returns true when it staged something. the notification happens
 // after unlocking and only on the transition from drained to pending
 template<std::invocable<instance_staging &> F>
 void stage(kbl_instance *instance, F fn) {
@@ -256,7 +256,7 @@ void worker_main(kbl_instance *instance) {
     instance->plugin->destroy(instance->plugin_state);
 }
 
-// copies a plugin string for a service call; a violation is logged and the call discarded
+// copies a plugin string for a service call. a violation is logged and the call discarded
 bool service_string(const kbl_instance *instance, const char *service, kbl_str value, std::string *out) {
     const str_status status = str_copy(value, out);
     if (status != str_status::ok) {
@@ -375,7 +375,7 @@ void host_push_items(kbl_instance *instance, u64 generation, const kbl_item *ite
         return;
     }
 
-    // copying happens outside the lock; entries past the remaining cap are never read
+    // copying happens outside the lock, entries past the remaining cap are never read
     std::vector<result_item> copies;
     copies.reserve(std::min(room, count));
     for (u32 i = 0; i < count && copies.size() < room; ++i) {
@@ -480,7 +480,7 @@ const kbl_host *host_services() {
 } // namespace
 
 void instance_destroy::operator()(kbl_instance *instance) const {
-    // pruning comes first; canceling wakes the worker, which must not pick up a doomed task
+    // pruning comes first. canceling wakes the worker, which must not pick up a doomed task
     {
         const std::lock_guard<std::mutex> lock{instance->queue_mutex};
         if (!instance->closed) {

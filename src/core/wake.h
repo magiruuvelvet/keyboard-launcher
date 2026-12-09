@@ -3,7 +3,7 @@
 #include <memory>
 #include <string>
 
-// a thread's request for the main thread to look at its updates; fn must be callable from any
+// a thread's request for the main thread to look at its updates. fn must be callable from any
 // thread and never block
 struct wake_notify final {
     void (*fn)(void *context) = nullptr;
@@ -24,8 +24,8 @@ wake_ptr wake_open(std::string *error);
 
 int wake_fd(const wake *w);
 
-// any thread; never blocks
+// any thread, never blocks
 void wake_signal(wake *w);
 
-// consumes every pending signal; never blocks
+// consumes every pending signal, never blocks
 void wake_clear(wake *w);

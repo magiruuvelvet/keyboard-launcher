@@ -10,7 +10,7 @@ qt_add_executable(kbd_launcher
 )
 set_target_properties(kbd_launcher PROPERTIES OUTPUT_NAME kbd-launcher)
 
-# QML type names must start with an uppercase letter; snake_case files get theirs explicitly
+# QML type names must start with an uppercase letter, snake_case files get theirs explicitly
 set_source_files_properties(qml/main.qml PROPERTIES QT_QML_SOURCE_TYPENAME Main)
 
 qt_add_qml_module(kbd_launcher
