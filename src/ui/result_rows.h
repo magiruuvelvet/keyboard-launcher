@@ -1,0 +1,45 @@
+#pragma once
+
+#include "core/results.h"
+#include "core/selection.h"
+#include "core/types.h"
+
+#include <span>
+#include <string>
+#include <vector>
+
+// the flat row list of the result area. Qt-free, the model maps it to delegates
+
+enum class row_kind {
+    header,
+    diagnostic,
+    list_item,
+    grid_row,
+};
+
+// instance of the rows of the pinned host diagnostics section
+constexpr u32 ROWS_HOST = 0xffffffffu;
+
+struct result_row final {
+    row_kind kind = row_kind::header;
+    u32 instance = 0;
+    u32 index = 0; // diagnostic, item, or first item of a grid row
+    u32 count = 0; // items of a grid row, 1 for every other kind
+
+    bool operator==(const result_row &) const = default;
+};
+
+// the pinned host diagnostics section, then every non-empty section in instance order: a header,
+// its diagnostics, then one row per list item or per columns grid items
+void rows_build(
+    std::span<const std::string> host_diagnostics, selection_sections sections, u32 columns,
+    std::vector<result_row> *out);
+
+// header text of the host diagnostics section
+std::string rows_problems_header(u32 count);
+
+// the row holding the selected item, or false
+bool rows_find_selected(std::span<const result_row> rows, const selection &s, u32 *out);
+
+// grid columns that fit inner_width with cells of at least min_cell_width, at least 1
+u32 rows_grid_columns(u32 inner_width, u32 min_cell_width, u32 gap);

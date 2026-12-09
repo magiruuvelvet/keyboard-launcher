@@ -39,6 +39,9 @@ add_executable(kbd_launcher_tests
     core/spawn_test.cpp
     core/trigger_test.cpp
     core/utf8_test.cpp
+
+    ui/result_rows_test.cpp
+    "${PROJECT_SOURCE_DIR}/src/ui/result_rows.cpp"
 )
 
 # test/ holds the shared test_ helpers

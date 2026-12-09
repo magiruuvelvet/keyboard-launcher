@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 18, 2026-12-06. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 19, 2026-12-09. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -189,6 +189,8 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 - The action menu is a popup anchored to the selected item and overlays other items without moving them. In a list section, its top edge sits on the item's bottom edge. In a grid section, it sits beside the cell with top edges aligned, on the right side if it fits inside the window, otherwise on the left side.
 - Mouse support is minimal: a click selects an item and runs its default action, and the wheel scrolls.
 - Diagnostic rows (section 7.6) are never selected. Navigation skips them, and a click on one does nothing.
+- While any row is shown, a footer lists the keys that apply, in this order: Enter if the selected item has actions, Tab if it has a completion, Alt if it has more than one action, and Esc always. Without rows there is no footer.
+- A selected list item with a completion shows it next to the Tab key on its row.
 
 ### 7.5 Selection stability
 
@@ -219,7 +221,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `window.width` | int px | 720 | Fixed window width. |
+| `window.width` | int px | 810 | Fixed window width. |
 | `window.max_height` | int px | 560 | Height cap before scrolling. |
 | `window.top` | number in [0, 1] | 1/3 | Top edge position as a fraction of the screen's available height. |
 | `limits.items_per_section` | int | 100 | Default item cap per section. |
@@ -245,7 +247,7 @@ Example:
 
 ```yaml
 window:
-  width: 720
+  width: 810
   max_height: 560
   top: 0.25
 

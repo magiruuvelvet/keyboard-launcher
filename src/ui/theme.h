@@ -1,0 +1,142 @@
+#pragma once
+
+#include <QColor>
+#include <QFont>
+#include <QObject>
+#include <QString>
+#include <QtQml/qqmlregistration.h>
+
+// colors, fonts and metrics of the window. the values live in theme.cpp, derived metrics follow
+// the default application font
+class Theme final : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    Q_PROPERTY(QColor bg_window MEMBER bg_window CONSTANT)
+    Q_PROPERTY(QColor bg_input MEMBER bg_input CONSTANT)
+    Q_PROPERTY(QColor bg_selected MEMBER bg_selected CONSTANT)
+    Q_PROPERTY(QColor bg_pending MEMBER bg_pending CONSTANT)
+    Q_PROPERTY(QColor bg_key MEMBER bg_key CONSTANT)
+    Q_PROPERTY(QColor bg_problem MEMBER bg_problem CONSTANT)
+    Q_PROPERTY(QColor fg MEMBER fg CONSTANT)
+    Q_PROPERTY(QColor fg_dim MEMBER fg_dim CONSTANT)
+    Q_PROPERTY(QColor fg_header MEMBER fg_header CONSTANT)
+    Q_PROPERTY(QColor fg_problem MEMBER fg_problem CONSTANT)
+    Q_PROPERTY(QColor accent MEMBER accent CONSTANT)
+    Q_PROPERTY(QColor border MEMBER border CONSTANT)
+    Q_PROPERTY(QColor problem_bar MEMBER problem_bar CONSTANT)
+    Q_PROPERTY(QColor shadow MEMBER shadow CONSTANT)
+
+    Q_PROPERTY(QFont font_input MEMBER font_input CONSTANT)
+    Q_PROPERTY(QFont font_title MEMBER font_title CONSTANT)
+    Q_PROPERTY(QFont font_subtitle MEMBER font_subtitle CONSTANT)
+    Q_PROPERTY(QFont font_header MEMBER font_header CONSTANT)
+    Q_PROPERTY(QFont font_grid_title MEMBER font_grid_title CONSTANT)
+    Q_PROPERTY(QFont font_grid_subtitle MEMBER font_grid_subtitle CONSTANT)
+    Q_PROPERTY(QFont font_diagnostic MEMBER font_diagnostic CONSTANT)
+    Q_PROPERTY(QFont font_footer MEMBER font_footer CONSTANT)
+    Q_PROPERTY(QFont font_key MEMBER font_key CONSTANT)
+
+    Q_PROPERTY(int border_width MEMBER border_width CONSTANT)
+    Q_PROPERTY(int shadow_margin MEMBER shadow_margin CONSTANT)
+    Q_PROPERTY(qreal shadow_blur MEMBER shadow_blur CONSTANT)
+    Q_PROPERTY(int shadow_blur_max MEMBER shadow_blur_max CONSTANT)
+    Q_PROPERTY(int shadow_offset MEMBER shadow_offset CONSTANT)
+    Q_PROPERTY(int input_height MEMBER input_height CONSTANT)
+    Q_PROPERTY(int input_padding_h MEMBER input_padding_h CONSTANT)
+    Q_PROPERTY(int cursor_width MEMBER cursor_width CONSTANT)
+    Q_PROPERTY(int results_padding MEMBER results_padding CONSTANT)
+    Q_PROPERTY(int header_padding_h MEMBER header_padding_h CONSTANT)
+    Q_PROPERTY(int header_padding_top MEMBER header_padding_top CONSTANT)
+    Q_PROPERTY(int row_margin MEMBER row_margin CONSTANT)
+    Q_PROPERTY(int row_padding_h MEMBER row_padding_h CONSTANT)
+    Q_PROPERTY(int row_spacing MEMBER row_spacing CONSTANT)
+    Q_PROPERTY(int icon_size MEMBER icon_size CONSTANT)
+    Q_PROPERTY(int key_padding_h MEMBER key_padding_h CONSTANT)
+    Q_PROPERTY(int key_padding_v MEMBER key_padding_v CONSTANT)
+    Q_PROPERTY(int key_label_gap MEMBER key_label_gap CONSTANT)
+    Q_PROPERTY(int grid_margin MEMBER grid_margin CONSTANT)
+    Q_PROPERTY(int grid_gap MEMBER grid_gap CONSTANT)
+    Q_PROPERTY(int cell_padding MEMBER cell_padding CONSTANT)
+    Q_PROPERTY(int cell_title_gap MEMBER cell_title_gap CONSTANT)
+    Q_PROPERTY(int diagnostic_bar MEMBER diagnostic_bar CONSTANT)
+    Q_PROPERTY(int diagnostic_padding_left MEMBER diagnostic_padding_left CONSTANT)
+    Q_PROPERTY(int diagnostic_padding_right MEMBER diagnostic_padding_right CONSTANT)
+    Q_PROPERTY(int diagnostic_padding_v MEMBER diagnostic_padding_v CONSTANT)
+    Q_PROPERTY(int diagnostic_gap MEMBER diagnostic_gap CONSTANT)
+    Q_PROPERTY(int footer_padding_h MEMBER footer_padding_h CONSTANT)
+    Q_PROPERTY(int footer_gap MEMBER footer_gap CONSTANT)
+
+public:
+    QColor bg_window;
+    QColor bg_input;
+    QColor bg_selected;
+    QColor bg_pending;
+    QColor bg_key;
+    QColor bg_problem;
+    QColor fg;
+    QColor fg_dim;
+    QColor fg_header;
+    QColor fg_problem;
+    QColor accent;
+    QColor border;
+    QColor problem_bar;
+    QColor shadow;
+
+    QFont font_input;
+    QFont font_title;
+    QFont font_subtitle;
+    QFont font_header;
+    QFont font_grid_title;
+    QFont font_grid_subtitle;
+    QFont font_diagnostic;
+    QFont font_footer;
+    QFont font_key;
+
+    int border_width = 0;
+    int shadow_margin = 0;
+    qreal shadow_blur = 0;
+    int shadow_blur_max = 0;
+    int shadow_offset = 0;
+    int input_height = 0;
+    int input_padding_h = 0;
+    int cursor_width = 0;
+    int results_padding = 0;
+    int header_padding_h = 0;
+    int header_padding_top = 0;
+    int row_margin = 0;
+    int row_padding_h = 0;
+    int row_spacing = 0;
+    int icon_size = 0;
+    int key_padding_h = 0;
+    int key_padding_v = 0;
+    int key_label_gap = 0;
+    int grid_margin = 0;
+    int grid_gap = 0;
+    int cell_padding = 0;
+    int cell_title_gap = 0;
+    int diagnostic_bar = 0;
+    int diagnostic_padding_left = 0;
+    int diagnostic_padding_right = 0;
+    int diagnostic_padding_v = 0;
+    int diagnostic_gap = 0;
+    int footer_padding_h = 0;
+    int footer_gap = 0;
+
+    // derived from the fonts and the values above, C++ only
+    int header_height = 0;
+    int list_row_height = 0;
+    int cell_min_width = 0;
+    int cell_text_height = 0; // a grid cell without its thumbnail
+    int footer_height = 0;
+
+    // reads the default application font, which needs the QGuiApplication
+    explicit Theme(QObject *parent = nullptr);
+
+    // a diagnostic row's height for text wrapped at the row width of a window this wide
+    int diagnostic_height(const QString &text, int window_width) const;
+
+    Theme(const Theme &) = delete;
+    Theme &operator=(const Theme &) = delete;
+};

@@ -7,17 +7,34 @@ qt_add_executable(kbd_launcher
     clipboard.cpp
     key_filter.cpp
     main.cpp
+    result_rows.cpp
 )
 set_target_properties(kbd_launcher PROPERTIES OUTPUT_NAME kbd-launcher)
 
 # QML type names must start with an uppercase letter, snake_case files get theirs explicitly
 set_source_files_properties(qml/main.qml PROPERTIES QT_QML_SOURCE_TYPENAME Main)
+set_source_files_properties(qml/section_header.qml PROPERTIES QT_QML_SOURCE_TYPENAME SectionHeader)
+set_source_files_properties(qml/diagnostic_row.qml PROPERTIES QT_QML_SOURCE_TYPENAME DiagnosticRow)
+set_source_files_properties(qml/list_row.qml PROPERTIES QT_QML_SOURCE_TYPENAME ListRow)
+set_source_files_properties(qml/grid_row.qml PROPERTIES QT_QML_SOURCE_TYPENAME GridRow)
+set_source_files_properties(qml/key_cap.qml PROPERTIES QT_QML_SOURCE_TYPENAME KeyCap)
+set_source_files_properties(qml/footer.qml PROPERTIES QT_QML_SOURCE_TYPENAME Footer)
 
 qt_add_qml_module(kbd_launcher
     URI kbd_launcher
     VERSION 1.0
     QML_FILES
         qml/main.qml
+        qml/section_header.qml
+        qml/diagnostic_row.qml
+        qml/list_row.qml
+        qml/grid_row.qml
+        qml/key_cap.qml
+        qml/footer.qml
+    SOURCES
+        query_binder.h query_binder.cpp
+        result_model.h result_model.cpp
+        theme.h theme.cpp
 )
 
 target_include_directories(kbd_launcher PRIVATE "${PROJECT_SOURCE_DIR}/src")

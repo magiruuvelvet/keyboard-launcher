@@ -7,11 +7,17 @@
 #include "core/paths.h"
 #include "plugins/builtin/builtin.h"
 #include "ui/app.h"
+#include "ui/result_model.h"
+#include "ui/theme.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QString>
+#include <QVariant>
 #include <QWindow>
 
+#include <new>
 #include <span>
 #include <string>
 #include <string_view>
@@ -124,7 +130,17 @@ int run_host(int argc, char **argv) {
     QGuiApplication application{argc, argv};
     // a resident host: only quit ends it
     QGuiApplication::setQuitOnLastWindowClosed(false);
+    // the shadow around the frame needs a translucent window
+    QQuickWindow::setDefaultAlphaBuffer(true);
     QQmlApplicationEngine engine;
+    const Theme *theme = engine.singletonInstance<Theme *>("kbd_launcher", "Theme");
+    // parented to the engine, which deletes the window that uses it first
+    ResultModel *model = theme == nullptr ? nullptr : new (std::nothrow) ResultModel{theme, &engine};
+    if (model == nullptr) {
+        log_write("", "cannot create the result model");
+        return EXIT_NO_HOST;
+    }
+    engine.setInitialProperties({{QStringLiteral("results"), QVariant::fromValue(model)}});
     engine.loadFromModule("kbd_launcher", "Main");
     QWindow *window = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QWindow *>(engine.rootObjects().first());
     if (window == nullptr) {
@@ -132,7 +148,7 @@ int run_host(int argc, char **argv) {
         return EXIT_NO_HOST;
     }
 
-    App app{window};
+    App app{window, theme, model};
     std::string error;
     if (!app.start(std::move(params), &error)) {
         log_write("", error);

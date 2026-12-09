@@ -43,7 +43,7 @@ struct config_instance final {
 };
 
 struct config final {
-    u32 window_width = 720;
+    u32 window_width = 810;
     u32 window_max_height = 560;
     f64 window_top = 1.0 / 3.0;
     u32 items_per_section = 100;

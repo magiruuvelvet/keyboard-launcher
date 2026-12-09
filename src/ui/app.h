@@ -13,10 +13,16 @@
 
 class QSocketNotifier;
 class QWindow;
+class QueryBinder;
+class ResultModel;
+class Theme;
 
 // the host's display side: owns the host and delivers its wake descriptor to host_on_wake
 class App final : public HostSink {
     QWindow *window;
+    const Theme *theme;
+    ResultModel *model;
+    QueryBinder *binder; // nullptr when the window declares none
     KeyFilter key_filter;
     Clipboard clipboard;
     host_ptr h;
@@ -24,9 +30,15 @@ class App final : public HostSink {
     std::unique_ptr<QSocketNotifier> notifier;
     QMetaObject::Connection visibility;
     QMetaObject::Connection focus;
+    QMetaObject::Connection layout;
+    QMetaObject::Connection edits;
+
+    void reset_model();
+    void fit_height();
 
 public:
-    explicit App(QWindow *window);
+    // the window's query_binder property supplies the query input
+    explicit App(QWindow *window, const Theme *theme, ResultModel *model);
     ~App() override;
 
     // creates the host with this as its sink. false with error

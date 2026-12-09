@@ -1,0 +1,83 @@
+#include "core/results.h"
+#include "core/types.h"
+#include "test_results.h"
+#include "ui/result_rows.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <fmt/format.h>
+
+#include <string>
+#include <vector>
+
+namespace {
+
+// one token per row: "h<instance>" header, "d<instance>.<index>" diagnostic, "l<instance>.<index>"
+// list item, "g<instance>.<first>+<count>" grid row. the host section's instance is "!"
+std::string render(
+    const std::vector<std::string> &host_diagnostics, const std::vector<section> &sections, u32 columns) {
+    std::vector<const section *> views;
+    for (const section &s : sections) {
+        views.push_back(&s);
+    }
+    std::vector<result_row> rows;
+    rows_build(host_diagnostics, views, columns, &rows);
+
+    std::string out;
+    for (const result_row &row : rows) {
+        const std::string instance = row.instance == ROWS_HOST ? "!" : std::to_string(row.instance);
+        if (!out.empty()) {
+            out += ' ';
+        }
+        switch (row.kind) {
+            case row_kind::header:
+                out += fmt::format("h{}", instance);
+                break;
+            case row_kind::diagnostic:
+                out += fmt::format("d{}.{}", instance, row.index);
+                break;
+            case row_kind::list_item:
+                out += fmt::format("l{}.{}", instance, row.index);
+                break;
+            case row_kind::grid_row:
+                out += fmt::format("g{}.{}+{}", instance, row.index, row.count);
+                break;
+            default:
+                out += "?";
+                break;
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("result rows: host diagnostics are a pinned section above all others", "[result_rows]") {
+    std::vector<section> sections(2);
+    test_fill_section(&sections[1], "b", 1);
+
+    CHECK(render({"bad key", "bad regex"}, sections, 4) == "h! d!.0 d!.1 h1 l1.0");
+    CHECK(render({}, sections, 4) == "h1 l1.0");
+    CHECK(render({"only"}, {}, 4) == "h! d!.0");
+
+    CHECK(rows_problems_header(1) == "1 problem");
+    CHECK(rows_problems_header(2) == "2 problems");
+}
+
+TEST_CASE("result rows: non-empty sections in instance order, diagnostics before items", "[result_rows]") {
+    std::vector<section> sections(4);
+    test_fill_section(&sections[0], "a", 2, 1);
+    test_fill_section(&sections[2], "c", 0, 2);
+    results_reset(&sections[3], 1); // selected, nothing arrived yet
+
+    CHECK(render({}, sections, 4) == "h0 d0.0 l0.0 l0.1 h2 d2.0 d2.1");
+}
+
+TEST_CASE("result rows: a grid section fills rows of columns items, the last one may be shorter", "[result_rows]") {
+    std::vector<section> sections(2);
+    test_fill_section(&sections[0], "g", 7, 1);
+    sections[0].layout = section_layout::grid;
+    test_fill_section(&sections[1], "l", 1);
+
+    CHECK(render({}, sections, 3) == "h0 d0.0 g0.0+3 g0.3+3 g0.6+1 h1 l1.0");
+    CHECK(render({}, sections, 7) == "h0 d0.0 g0.0+7 h1 l1.0");
+}

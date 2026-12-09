@@ -1,0 +1,437 @@
+#include "ui/result_model.h"
+
+#include "core/host.h"
+#include "core/results.h"
+#include "ui/theme.h"
+
+#include <QByteArray>
+#include <QColor>
+#include <QString>
+#include <QVariantMap>
+
+#include <algorithm>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace {
+
+// window texts
+const QString KEY_ENTER = QStringLiteral("Enter");
+const QString KEY_TAB = QStringLiteral("Tab");
+const QString KEY_ALT = QStringLiteral("Alt");
+const QString KEY_ESC = QStringLiteral("Esc");
+const QString LABEL_RUN = QStringLiteral("run");
+const QString LABEL_COMPLETE = QStringLiteral("complete");
+const QString LABEL_ACTIONS = QStringLiteral("actions");
+const QString LABEL_HIDE = QStringLiteral("hide");
+
+QString to_qstring(std::string_view text) {
+    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+QString kind_name(row_kind kind) {
+    switch (kind) {
+        case row_kind::header:
+            return QStringLiteral("header");
+        case row_kind::diagnostic:
+            return QStringLiteral("diagnostic");
+        case row_kind::list_item:
+            return QStringLiteral("list");
+        case row_kind::grid_row:
+            return QStringLiteral("grid");
+        default:
+            return QString{};
+    }
+}
+
+QVariantMap hint(const QString &key, const QString &label) {
+    QVariantMap map;
+    map.insert(QStringLiteral("key"), key);
+    map.insert(QStringLiteral("label"), label);
+    return map;
+}
+
+// nullptr when the host no longer has it, which a row can briefly outlive
+const result_item *item_at(const host *h, u32 instance, u32 item) {
+    if (h == nullptr || instance >= host_instance_count(h)) {
+        return nullptr;
+    }
+    const section &s = host_section(h, instance);
+    return item < s.items.size() ? &s.items[item] : nullptr;
+}
+
+const std::string *diagnostic_at(const host *h, u32 instance, u32 index) {
+    if (h == nullptr) {
+        return nullptr;
+    }
+    if (instance == ROWS_HOST) {
+        const std::span<const std::string> diagnostics = host_diagnostics(h);
+        return index < diagnostics.size() ? &diagnostics[index] : nullptr;
+    }
+    if (instance >= host_instance_count(h)) {
+        return nullptr;
+    }
+    const section &s = host_section(h, instance);
+    return index < s.diagnostics.size() ? &s.diagnostics[index] : nullptr;
+}
+
+} // namespace
+
+ResultModel::ResultModel(const Theme *theme, QObject *parent) : QAbstractListModel(parent), theme(theme) {}
+
+void ResultModel::reset(const host *h, int width, int max_height) {
+    const Theme &t = *this->theme;
+    this->beginResetModel();
+    this->h = h;
+    this->width = width;
+    this->max_height = max_height;
+
+    const int inner = std::max(width - 2 * t.border_width - 2 * t.grid_margin, 0);
+    this->columns =
+        rows_grid_columns(static_cast<u32>(inner), static_cast<u32>(t.cell_min_width), static_cast<u32>(t.grid_gap));
+    const int cols = static_cast<int>(this->columns);
+    this->cell_width = std::max((inner - (cols - 1) * t.grid_gap) / cols, 0);
+    this->thumb_height = std::max(this->cell_width - 2 * t.cell_padding, 0) * 9 / 16;
+    this->cell_height = this->thumb_height + t.cell_text_height;
+
+    this->take_selection();
+    this->build(&this->rows, &this->heights);
+    this->endResetModel();
+
+    this->refresh_footer();
+    this->refresh_layout();
+}
+
+void ResultModel::build(std::vector<result_row> *next, std::vector<int> *next_heights) const {
+    next->clear();
+    next_heights->clear();
+    if (this->h == nullptr) {
+        return;
+    }
+
+    std::vector<const section *> sections;
+    const u32 count = host_instance_count(this->h);
+    sections.reserve(count);
+    for (u32 i = 0; i < count; ++i) {
+        sections.push_back(&host_section(this->h, i));
+    }
+    rows_build(host_diagnostics(this->h), sections, this->columns, next);
+
+    const Theme &t = *this->theme;
+    next_heights->reserve(next->size());
+    for (const result_row &row : *next) {
+        int height = 0;
+        switch (row.kind) {
+            case row_kind::header:
+                height = t.header_height;
+                break;
+            case row_kind::diagnostic: {
+                const std::string *text = diagnostic_at(this->h, row.instance, row.index);
+                height = t.diagnostic_height(text != nullptr ? to_qstring(*text) : QString{}, this->width);
+                break;
+            }
+            case row_kind::list_item:
+                height = t.list_row_height;
+                break;
+            case row_kind::grid_row:
+                height = this->cell_height + t.grid_gap;
+                break;
+            default:
+                break;
+        }
+        next_heights->push_back(height);
+    }
+}
+
+// replaces the rows that differ between the common prefix and suffix, which keeps the view's
+// items and scroll position for everything else
+void ResultModel::apply(std::vector<result_row> next, std::vector<int> next_heights) {
+    const std::size_t old_count = this->rows.size();
+    const std::size_t new_count = next.size();
+    const auto same = [&](std::size_t a, std::size_t b) {
+        return this->rows[a] == next[b] && this->heights[a] == next_heights[b];
+    };
+
+    std::size_t prefix = 0;
+    while (prefix < old_count && prefix < new_count && same(prefix, prefix)) {
+        ++prefix;
+    }
+    std::size_t suffix = 0;
+    while (suffix < old_count - prefix &&
+           suffix < new_count - prefix &&
+           same(old_count - 1 - suffix, new_count - 1 - suffix)) {
+        ++suffix;
+    }
+
+    const std::size_t old_middle = old_count - prefix - suffix;
+    const std::size_t new_middle = new_count - prefix - suffix;
+    const std::size_t common = std::min(old_middle, new_middle);
+
+    for (std::size_t i = prefix; i < prefix + common; ++i) {
+        this->rows[i] = next[i];
+        this->heights[i] = next_heights[i];
+    }
+    if (common > 0) {
+        emit this->dataChanged(
+            this->index(static_cast<int>(prefix)), this->index(static_cast<int>(prefix + common - 1)));
+    }
+
+    const std::size_t at = prefix + common;
+    if (new_middle > common) {
+        const std::size_t added = new_middle - common;
+        this->beginInsertRows(QModelIndex{}, static_cast<int>(at), static_cast<int>(at + added - 1));
+        this->rows.insert(this->rows.begin() + at, next.begin() + at, next.begin() + at + added);
+        this->heights.insert(this->heights.begin() + at, next_heights.begin() + at, next_heights.begin() + at + added);
+        this->endInsertRows();
+    } else if (old_middle > common) {
+        const std::size_t removed = old_middle - common;
+        this->beginRemoveRows(QModelIndex{}, static_cast<int>(at), static_cast<int>(at + removed - 1));
+        this->rows.erase(this->rows.begin() + at, this->rows.begin() + at + removed);
+        this->heights.erase(this->heights.begin() + at, this->heights.begin() + at + removed);
+        this->endRemoveRows();
+    }
+}
+
+void ResultModel::update() {
+    const selection old = this->take_selection();
+    std::vector<result_row> next;
+    std::vector<int> next_heights;
+    this->build(&next, &next_heights);
+    this->apply(std::move(next), std::move(next_heights));
+    this->repaint_selection(old);
+    this->refresh_footer();
+    this->refresh_layout();
+}
+
+void ResultModel::update_host_diagnostics() {
+    this->update();
+    // a replacement with the same count keeps the rows, but not their text
+    for (u32 i = 0; i < this->rows.size() && this->rows[i].instance == ROWS_HOST; ++i) {
+        this->row_changed(i);
+    }
+}
+
+void ResultModel::update_images(u32 instance, std::span<const u32> items) {
+    for (const u32 item : items) {
+        selection at;
+        at.active = true;
+        at.instance = instance;
+        at.item = item;
+        u32 row = 0;
+        if (rows_find_selected(this->rows, at, &row)) {
+            this->row_changed(row);
+        }
+    }
+}
+
+void ResultModel::row_changed(u32 row) {
+    const QModelIndex at = this->index(static_cast<int>(row));
+    emit this->dataChanged(at, at);
+}
+
+// taken before rows change, which lets inserted rows render the new selection right away
+selection ResultModel::take_selection() {
+    const selection old = this->shown_selection;
+    this->shown_selection = selection{};
+    if (this->h != nullptr) {
+        const selection &s = host_selection(this->h);
+        this->shown_selection.active = s.active;
+        this->shown_selection.instance = s.instance;
+        this->shown_selection.item = s.item;
+    }
+    return old;
+}
+
+// the row that showed the old selection is found by item, since rows above it may have changed
+void ResultModel::repaint_selection(const selection &old) {
+    if (selection_same_position(old, this->shown_selection)) {
+        return;
+    }
+    u32 row = 0;
+    if (rows_find_selected(this->rows, old, &row)) {
+        this->row_changed(row);
+    }
+    if (rows_find_selected(this->rows, this->shown_selection, &row)) {
+        this->row_changed(row);
+    }
+}
+
+void ResultModel::refresh_footer() {
+    const selection &s = this->shown_selection;
+    QVariantList next;
+    if (!this->rows.empty()) {
+        const result_item *item = s.active ? item_at(this->h, s.instance, s.item) : nullptr;
+        if (item != nullptr && !item->actions.empty()) {
+            next.push_back(hint(KEY_ENTER, LABEL_RUN));
+        }
+        if (item != nullptr && !item->completion.empty()) {
+            next.push_back(hint(KEY_TAB, LABEL_COMPLETE));
+        }
+        if (item != nullptr && item->actions.size() > 1) {
+            next.push_back(hint(KEY_ALT, LABEL_ACTIONS));
+        }
+        next.push_back(hint(KEY_ESC, LABEL_HIDE));
+    }
+    if (next != this->hints) {
+        this->hints = std::move(next);
+        emit this->footer_changed();
+    }
+}
+
+void ResultModel::refresh_layout() {
+    const Theme &t = *this->theme;
+    int content = 0;
+    if (!this->rows.empty()) {
+        content = 2 * t.results_padding;
+        for (const int height : this->heights) {
+            content += height;
+        }
+    }
+    const int room = std::max(
+        this->max_height - 2 * t.border_width - t.input_height - this->separator_height() - this->footer_height(), 0);
+    const int viewport = std::min(content, room);
+    if (content != this->content_height || viewport != this->viewport) {
+        this->content_height = content;
+        this->viewport = viewport;
+        emit this->layout_changed();
+    }
+}
+
+bool ResultModel::row_selected(const result_row &row, u32 item) const {
+    const selection &s = this->shown_selection;
+    return s.active && s.instance == row.instance && item == s.item;
+}
+
+QVariant ResultModel::cells(const result_row &row) const {
+    QVariantList list;
+    for (u32 i = row.index; i < row.index + row.count; ++i) {
+        const result_item *item = item_at(this->h, row.instance, i);
+        if (item == nullptr) {
+            break;
+        }
+        QVariantMap cell;
+        cell.insert(QStringLiteral("title"), to_qstring(item->title));
+        cell.insert(QStringLiteral("subtitle"), to_qstring(item->subtitle));
+        cell.insert(QStringLiteral("has_subtitle"), !item->subtitle.empty());
+        cell.insert(
+            QStringLiteral("background"),
+            this->row_selected(row, i) ? this->theme->bg_selected : QColor{Qt::transparent});
+        list.push_back(cell);
+    }
+    return list;
+}
+
+u32 ResultModel::grid_columns() const {
+    return this->columns;
+}
+
+int ResultModel::window_height() const {
+    const Theme &t = *this->theme;
+    return 2 * t.shadow_margin +
+           2 * t.border_width +
+           t.input_height +
+           this->separator_height() +
+           this->viewport +
+           this->footer_height();
+}
+
+int ResultModel::separator_height() const {
+    return this->rows.empty() ? 0 : this->theme->border_width;
+}
+
+int ResultModel::viewport_height() const {
+    return this->viewport;
+}
+
+int ResultModel::footer_height() const {
+    return this->rows.empty() ? 0 : this->theme->footer_height;
+}
+
+QVariantList ResultModel::footer() const {
+    return this->hints;
+}
+
+int ResultModel::rowCount(const QModelIndex &parent) const {
+    return parent.isValid() ? 0 : static_cast<int>(this->rows.size());
+}
+
+QVariant ResultModel::data(const QModelIndex &index, int role) const {
+    if (!index.isValid() || index.row() < 0 || static_cast<std::size_t>(index.row()) >= this->rows.size()) {
+        return QVariant{};
+    }
+    const u32 at = static_cast<u32>(index.row());
+    const result_row &row = this->rows[at];
+    const Theme &t = *this->theme;
+    const result_item *item = row.kind == row_kind::list_item ? item_at(this->h, row.instance, row.index) : nullptr;
+    const bool selected = item != nullptr && this->row_selected(row, row.index);
+
+    switch (role) {
+        case ROLE_KIND:
+            return kind_name(row.kind);
+        case ROLE_ROW_HEIGHT:
+            return this->heights[at];
+        case ROLE_TEXT:
+            if (row.kind == row_kind::header) {
+                if (row.instance == ROWS_HOST) {
+                    const auto count = static_cast<u32>(this->h != nullptr ? host_diagnostics(this->h).size() : 0);
+                    return to_qstring(rows_problems_header(count));
+                }
+                if (this->h != nullptr && row.instance < host_instance_count(this->h)) {
+                    return to_qstring(host_instance_title(this->h, row.instance));
+                }
+            } else if (row.kind == row_kind::diagnostic) {
+                const std::string *text = diagnostic_at(this->h, row.instance, row.index);
+                if (text != nullptr) {
+                    return to_qstring(*text);
+                }
+            }
+            return QString{};
+        case ROLE_TEXT_COLOR:
+            return row.instance == ROWS_HOST ? t.fg_problem : t.fg_header;
+        case ROLE_TITLE:
+            return item != nullptr ? to_qstring(item->title) : QString{};
+        case ROLE_SUBTITLE:
+            return item != nullptr ? to_qstring(item->subtitle) : QString{};
+        case ROLE_HAS_SUBTITLE:
+            return item != nullptr && !item->subtitle.empty();
+        case ROLE_BACKGROUND:
+            return selected ? t.bg_selected : QColor{Qt::transparent};
+        case ROLE_HINT:
+            return selected ? to_qstring(item->completion) : QString{};
+        case ROLE_HINT_KEY:
+            return KEY_TAB;
+        case ROLE_HAS_HINT:
+            return selected && !item->completion.empty();
+        case ROLE_CELLS:
+            return row.kind == row_kind::grid_row ? this->cells(row) : QVariant{QVariantList{}};
+        case ROLE_CELL_WIDTH:
+            return this->cell_width;
+        case ROLE_CELL_HEIGHT:
+            return this->cell_height;
+        case ROLE_THUMB_HEIGHT:
+            return this->thumb_height;
+        default:
+            return QVariant{};
+    }
+}
+
+QHash<int, QByteArray> ResultModel::roleNames() const {
+    return {
+        {ROLE_KIND, "kind"},
+        {ROLE_ROW_HEIGHT, "row_height"},
+        {ROLE_TEXT, "text"},
+        {ROLE_TEXT_COLOR, "text_color"},
+        {ROLE_TITLE, "title"},
+        {ROLE_SUBTITLE, "subtitle"},
+        {ROLE_HAS_SUBTITLE, "has_subtitle"},
+        {ROLE_BACKGROUND, "background"},
+        {ROLE_HINT, "hint"},
+        {ROLE_HINT_KEY, "hint_key"},
+        {ROLE_HAS_HINT, "has_hint"},
+        {ROLE_CELLS, "cells"},
+        {ROLE_CELL_WIDTH, "cell_width"},
+        {ROLE_CELL_HEIGHT, "cell_height"},
+        {ROLE_THUMB_HEIGHT, "thumb_height"},
+    };
+}

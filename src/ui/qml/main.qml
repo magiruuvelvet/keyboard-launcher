@@ -3,14 +3,117 @@ import QtQuick.Effects
 import QtQml.Models
 
 Window {
-    height: 120
-    visible: false
-    color: "#ffffff"
-    title: "keyboard-launcher"
+    id: root
 
-    Text {
-        anchors.centerIn: parent
-        text: "keyboard-launcher"
-        font.pixelSize: 18
+    required property ResultModel results
+    readonly property QueryBinder query_binder: QueryBinder {
+        target: input
+    }
+
+    visible: false
+    color: "transparent"
+
+    MultiEffect {
+        source: frame_background
+        anchors.fill: frame_background
+        shadowEnabled: true
+        shadowColor: Theme.shadow
+        shadowBlur: Theme.shadow_blur
+        blurMax: Theme.shadow_blur_max
+        shadowVerticalOffset: Theme.shadow_offset
+    }
+
+    Rectangle {
+        id: frame_background
+        anchors.fill: parent
+        anchors.margins: Theme.shadow_margin
+        visible: false
+        color: Theme.bg_window
+        border.color: Theme.border
+        border.width: Theme.border_width
+    }
+
+    Item {
+        anchors.fill: frame_background
+        anchors.margins: Theme.border_width
+
+        Rectangle {
+            id: input_row
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: Theme.input_height
+            color: Theme.bg_input
+
+            TextInput {
+                id: input
+                anchors.fill: parent
+                anchors.leftMargin: Theme.input_padding_h
+                anchors.rightMargin: Theme.input_padding_h
+                verticalAlignment: TextInput.AlignVCenter
+                focus: true
+                font: Theme.font_input
+                color: Theme.fg
+                selectionColor: Theme.bg_selected
+                selectedTextColor: Theme.fg
+                cursorDelegate: Rectangle {
+                    width: Theme.cursor_width
+                    color: Theme.accent
+                }
+            }
+        }
+
+        Rectangle {
+            id: separator
+            anchors.top: input_row.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: root.results.separator_height
+            color: Theme.border
+        }
+
+        ListView {
+            id: list
+            anchors.top: separator.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: root.results.viewport_height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            pixelAligned: true
+            topMargin: Theme.results_padding
+            bottomMargin: Theme.results_padding
+            model: root.results
+
+            delegate: DelegateChooser {
+                role: "kind"
+
+                DelegateChoice {
+                    roleValue: "header"
+                    SectionHeader {}
+                }
+                DelegateChoice {
+                    roleValue: "diagnostic"
+                    DiagnosticRow {}
+                }
+                DelegateChoice {
+                    roleValue: "list"
+                    ListRow {}
+                }
+                DelegateChoice {
+                    roleValue: "grid"
+                    GridRow {}
+                }
+            }
+        }
+
+        Footer {
+            anchors.top: list.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: root.results.footer_height
+            clip: true
+            hints: root.results.footer
+        }
     }
 }

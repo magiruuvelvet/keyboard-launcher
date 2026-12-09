@@ -1,0 +1,70 @@
+import QtQuick
+
+Item {
+    id: row
+
+    required property int row_height
+    required property var cells
+    required property int cell_width
+    required property int cell_height
+    required property int thumb_height
+
+    width: ListView.view.width
+    height: row_height
+
+    Row {
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.grid_margin
+        spacing: Theme.grid_gap
+
+        Repeater {
+            model: row.cells
+
+            delegate: Rectangle {
+                id: cell
+
+                required property var modelData
+
+                width: row.cell_width
+                height: row.cell_height
+                color: cell.modelData.background
+
+                // stands in for the image until one arrives
+                Rectangle {
+                    id: thumb
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.margins: Theme.cell_padding
+                    height: row.thumb_height
+                    color: Theme.bg_pending
+                }
+
+                Text {
+                    id: title
+                    anchors.top: thumb.bottom
+                    anchors.topMargin: Theme.cell_title_gap
+                    anchors.left: thumb.left
+                    anchors.right: thumb.right
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    font: Theme.font_grid_title
+                    color: Theme.fg
+                    text: cell.modelData.title
+                }
+
+                Text {
+                    anchors.top: title.bottom
+                    anchors.left: thumb.left
+                    anchors.right: thumb.right
+                    visible: cell.modelData.has_subtitle
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    font: Theme.font_grid_subtitle
+                    color: Theme.fg_dim
+                    text: cell.modelData.subtitle
+                }
+            }
+        }
+    }
+}

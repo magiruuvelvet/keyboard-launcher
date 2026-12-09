@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the window, its placement, activation, focus loss and Esc. Next: the theme, the result model and the QML delegates. Plan 0001 is at spec revision 18 and impl revision 16; 0002 is a rough revision 4 and 0003 a draft revision 1. The suite has 86 test cases. The clipboard and the window behavior have no automated test yet and need checking on the host.
+Last landed: the theme, the result model, the QML delegates and the footer hints. Next: key filter navigation, Enter, the Alt tap, Ctrl+U and the action menu. Plan 0001 is at spec revision 19 and impl revision 17; 0002 is a rough revision 4 and 0003 a draft revision 1. The suite has 89 test cases. The clipboard and the window behavior have no automated test yet and need checking on the host.
 
 ## References
 
@@ -40,7 +40,7 @@ The order is the intended implementation order and may be resorted.
 13. [x] Activation, invoke results, spawn, open, copy, sensitive copy
 14. [x] Builtin quit, reload, help; reload flow, degraded start
 15. [x] UI: window, placement, activation, focus loss, ESC closes the window
-16. [ ] UI: theme, result model, diagnostic rows, QML delegates, height follows content
+16. [x] UI: theme, result model, diagnostic rows, QML delegates, footer hints, query binder, window shadow, height follows content
 17. [ ] UI: key filter navigation and Enter, Alt tap, Ctrl+U, action menu, key filter tests
 18. [ ] UI: image provider, visibility hints
 19. [ ] QML source rules test

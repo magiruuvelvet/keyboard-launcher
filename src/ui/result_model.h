@@ -1,0 +1,109 @@
+#pragma once
+
+#include "core/selection.h"
+#include "core/types.h"
+#include "ui/result_rows.h"
+
+#include <QAbstractListModel>
+#include <QHash>
+#include <QVariant>
+#include <QVariantList>
+#include <QtQml/qqmlregistration.h>
+
+#include <span>
+#include <vector>
+
+class Theme;
+struct host;
+
+// the result area: header, diagnostic, list and grid rows read from the host, plus the footer
+// hints of the selected item and the heights the window follows
+class ResultModel final : public QAbstractListModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("created by the host")
+
+    Q_PROPERTY(int separator_height READ separator_height NOTIFY layout_changed)
+    Q_PROPERTY(int viewport_height READ viewport_height NOTIFY layout_changed)
+    Q_PROPERTY(int footer_height READ footer_height NOTIFY layout_changed)
+    Q_PROPERTY(QVariantList footer READ footer NOTIFY footer_changed)
+
+    const Theme *theme;
+    const host *h = nullptr;
+    std::vector<result_row> rows;
+    std::vector<int> heights; // per row
+    int width = 0;            // of the frame, without the shadow margin
+    int max_height = 0;       // of the frame
+    u32 columns = 1;
+    int cell_width = 0;
+    int cell_height = 0;
+    int thumb_height = 0;
+    int content_height = 0;
+    int viewport = 0;
+    selection shown_selection; // position only, what data() renders
+    QVariantList hints;
+
+    void build(std::vector<result_row> *next, std::vector<int> *next_heights) const;
+    void apply(std::vector<result_row> next, std::vector<int> next_heights);
+    selection take_selection();
+    void repaint_selection(const selection &old);
+    void refresh_footer();
+    void refresh_layout();
+    void row_changed(u32 row);
+    bool row_selected(const result_row &row, u32 item) const;
+    QVariant cells(const result_row &row) const;
+
+public:
+    enum {
+        ROLE_KIND = Qt::UserRole + 1,
+        ROLE_ROW_HEIGHT,
+        ROLE_TEXT,
+        ROLE_TEXT_COLOR,
+        ROLE_TITLE,
+        ROLE_SUBTITLE,
+        ROLE_HAS_SUBTITLE,
+        ROLE_BACKGROUND,
+        ROLE_HINT,
+        ROLE_HINT_KEY,
+        ROLE_HAS_HINT,
+        ROLE_CELLS,
+        ROLE_CELL_WIDTH,
+        ROLE_CELL_HEIGHT,
+        ROLE_THUMB_HEIGHT,
+    };
+
+    explicit ResultModel(const Theme *theme, QObject *parent = nullptr);
+
+    // rebuilds every row for a window of the frame width and height cap
+    void reset(const host *h, int width, int max_height);
+
+    // follows the host's sections and selection
+    void update();
+
+    // the host diagnostics changed, possibly keeping their count
+    void update_host_diagnostics();
+
+    // items of an instance's section got a new image
+    void update_images(u32 instance, std::span<const u32> items);
+
+    u32 grid_columns() const;
+
+    // the whole window, including the shadow margin
+    int window_height() const;
+
+    int separator_height() const;
+    int viewport_height() const;
+    int footer_height() const;
+    QVariantList footer() const;
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    ResultModel(const ResultModel &) = delete;
+    ResultModel &operator=(const ResultModel &) = delete;
+
+signals:
+    void layout_changed();
+    void footer_changed();
+};
