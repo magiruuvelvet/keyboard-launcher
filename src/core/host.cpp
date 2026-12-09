@@ -561,6 +561,10 @@ bool host_shown(const host *h) {
     return h->shown;
 }
 
+const config &host_config(const host *h) {
+    return h->cfg;
+}
+
 void host_window_visible(host *h, bool visible) {
     set_shown(h, visible, WINDOW_BY_UI);
 }

@@ -3,6 +3,7 @@
 #include "core/host.h"
 #include "core/types.h"
 #include "ui/clipboard.h"
+#include "ui/key_filter.h"
 
 #include <QMetaObject>
 
@@ -16,11 +17,13 @@ class QWindow;
 // the host's display side: owns the host and delivers its wake descriptor to host_on_wake
 class App final : public HostSink {
     QWindow *window;
+    KeyFilter key_filter;
     Clipboard clipboard;
     host_ptr h;
     // declared after h: it goes first, while the descriptor it watches is still open
     std::unique_ptr<QSocketNotifier> notifier;
     QMetaObject::Connection visibility;
+    QMetaObject::Connection focus;
 
 public:
     explicit App(QWindow *window);

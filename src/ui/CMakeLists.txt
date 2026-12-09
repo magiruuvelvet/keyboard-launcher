@@ -5,6 +5,7 @@ qt_standard_project_setup(REQUIRES 6.9)
 qt_add_executable(kbd_launcher
     app.cpp
     clipboard.cpp
+    key_filter.cpp
     main.cpp
 )
 set_target_properties(kbd_launcher PROPERTIES OUTPUT_NAME kbd-launcher)

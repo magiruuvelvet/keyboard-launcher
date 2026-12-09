@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the quit, reload and help builtins, the reload flow and the degraded start. Next: the window, its placement and focus handling. Plan 0001 is at spec revision 18 and impl revision 16; 0002 is a rough revision 4 and 0003 a draft revision 1. The suite has 86 test cases. The clipboard and the xcb path have no automated test yet and need checking on the host.
+Last landed: the window, its placement, activation, focus loss and Esc. Next: the theme, the result model and the QML delegates. Plan 0001 is at spec revision 18 and impl revision 16; 0002 is a rough revision 4 and 0003 a draft revision 1. The suite has 86 test cases. The clipboard and the window behavior have no automated test yet and need checking on the host.
 
 ## References
 
@@ -39,9 +39,9 @@ The order is the intended implementation order and may be resorted.
 12. [x] Singleton lock, IPC thread, multi-line reply, client, role dispatch, xcb override
 13. [x] Activation, invoke results, spawn, open, copy, sensitive copy
 14. [x] Builtin quit, reload, help; reload flow, degraded start
-15. [ ] UI: window, placement, activation, focus loss, ESC closes the window
-16. [ ] UI: theme, result model, diagnostic rows, QML delegates
-17. [ ] UI: key filter, Alt tap, Ctrl+U, action menu
+15. [x] UI: window, placement, activation, focus loss, ESC closes the window
+16. [ ] UI: theme, result model, diagnostic rows, QML delegates, height follows content
+17. [ ] UI: key filter navigation and Enter, Alt tap, Ctrl+U, action menu, key filter tests
 18. [ ] UI: image provider, visibility hints
 19. [ ] QML source rules test
 20. [ ] Plugins: video files, desktop entries

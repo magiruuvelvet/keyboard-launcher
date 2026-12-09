@@ -102,6 +102,9 @@ void host_on_wake(host *h);
 // whether the host considers the window shown; it starts hidden
 bool host_shown(const host *h);
 
+// the configuration in effect, replaced by a successful reload. the defaults after an invalid start
+const config &host_config(const host *h);
+
 // the UI's report of the window's actual visibility. a change the host didn't ask for, such as a
 // window manager close, updates the shown state and the query like the show and hide commands,
 // without asking the sink to show or hide again. reporting a change the host asked for is a no-op
