@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the theme, the result model, the QML delegates and the footer hints. Next: key filter navigation, Enter, the Alt tap, Ctrl+U and the action menu. Plan 0001 is at spec revision 19 and impl revision 17; 0002 is a rough revision 4 and 0003 a draft revision 1. The suite has 89 test cases. The clipboard and the window behavior have no automated test yet and need checking on the host.
+Last landed: the keyboard model and the action menu as a popup window. Next: the image provider and visibility hints. Plan 0001 is at spec revision 21 and impl revision 18; 0002 is a rough revision 4 and 0003 a draft revision 1. The suite has 96 test cases. The clipboard, the window and the menu popup on xcb have no automated test and need checking on the host.
 
 ## References
 
@@ -41,7 +41,7 @@ The order is the intended implementation order and may be resorted.
 14. [x] Builtin quit, reload, help; reload flow, degraded start
 15. [x] UI: window, placement, activation, focus loss, ESC closes the window
 16. [x] UI: theme, result model, diagnostic rows, QML delegates, footer hints, query binder, window shadow, height follows content
-17. [ ] UI: key filter navigation and Enter, Alt tap, Ctrl+U, action menu, key filter tests
+17. [x] UI: key filter navigation and Enter, Tab, Alt tap, Ctrl+U, action menu popup window, key and placement tests
 18. [ ] UI: image provider, visibility hints
 19. [ ] QML source rules test
 20. [ ] Plugins: video files, desktop entries
@@ -49,6 +49,12 @@ The order is the intended implementation order and may be resorted.
 22. [ ] 0002 plugins: dns, virsh, pass
 
 ## Changelog
+
+- 2026-12-09: The window is sized only while shown and on show, never while hidden. On xcb, the resize that followed the hide after an activation raced with the window manager releasing the window, and the next show mapped it at its old size.
+
+- 2026-12-09: `builtin.help` accepts only prefix triggers, and its items gain a "Copy name" action. Under `any`, help listed every instance for every query. Copy name is also the default action of instances without a prefix, which before had none.
+
+- 2026-12-09: The action menu is a `Qt::Popup` window instead of an overlay inside the result area, and may extend past the frame. An overlay can't fit below its item in a window with one or two rows. On xcb the popup is override-redirect without a grab, so focus and activation stay with the launcher.
 
 - 2026-12-09: The host no longer links libxcb to send its own `_NET_ACTIVE_WINDOW`. Qt's xcb platform already sends it from `requestActivate`. The extra request was redundant. Forcing the xcb platform stays.
 

@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 17, 2026-12-09. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 18, 2026-12-09. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -23,16 +23,19 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 | `src/plugins/builtin/builtin.{h,cpp}` | `quit`, `reload` and `help` descriptors. |
 | `src/ui/app.{h,cpp}` | Window placement and activation, focus loss, forwarding section, selection and query changes to the model. |
 | `src/ui/clipboard.{h,cpp}` | CLIPBOARD ownership, sensitive clear timer, overwritten text buffer. |
-| `src/ui/key_filter.{h,cpp}` | Window event filter, Alt tap. |
+| `src/ui/key_filter.{h,cpp}` | Event filter on the window and the menu window, Qt key conversion. |
+| `src/ui/keys.{h,cpp}` | Qt-free key commands and Alt tap tracking, compiled into the test binary. |
+| `src/ui/menu_place.{h,cpp}` | Qt-free action menu placement, compiled into the test binary. |
+| `src/ui/menu_model.{h,cpp}` | Action menu rows, highlight and size. |
 | `src/ui/result_rows.{h,cpp}` | Qt-free flattening of sections into header, diagnostic, list and grid rows, compiled into the test binary. |
 | `src/ui/result_model.{h,cpp}` | List model over those rows, footer hints, viewport and window heights. |
 | `src/ui/theme.{h,cpp}` | Colors, fonts and metrics singleton. Every tweakable value is one constant at the top of `theme.cpp`. |
 | `src/ui/query_binder.{h,cpp}` | Query text behavior type. |
 | `src/ui/image_provider.{h,cpp}` | Asynchronous image provider. |
-| `src/ui/qml/*.qml` | `main`, `section_header`, `diagnostic_row`, `list_row`, `grid_row`, `key_cap`, `footer`, `action_menu`. Each file's PascalCase type name comes from `QT_QML_SOURCE_TYPENAME`. |
+| `src/ui/qml/*.qml` | `main`, `section_header`, `diagnostic_row`, `list_row`, `grid_row`, `key_cap`, `footer`, `action_menu` (the menu window). Each file's PascalCase type name comes from `QT_QML_SOURCE_TYPENAME`. |
 | `cmake/stdlib.cmake` | `KBD_LAUNCHER_STDLIB_FROM_QT`, on in the sandbox presets. |
 | `test/core/*_test.cpp` | One test file per core module. |
-| `test/ui/*_test.cpp` | Row flattening, key filter, QML source rules. |
+| `test/ui/*_test.cpp` | Row flattening, key commands, menu placement, QML source rules. |
 | `test/test_*.h` | Shared test helpers. |
 | `test/plugins/*_test.cpp` | Bundled plugins, loaded through the real loader. |
 
@@ -73,18 +76,21 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 - The GUI uses Qt Quick without `QtQuick.Controls`, so no platform `QStyle` takes part in rendering.
 - QML files only declare the GUI. Bindings are limited to literals, enum values and plain property references. There are no operators, functions, signal handlers or `.js` imports. Every derived value, such as a background, an opacity or a menu position, comes from C++ as a model role or property.
 - QML files contain no user-visible text and no `qsTr`. C++ translates every window text and exposes it as a property or model role.
-- A C++ event filter on the window handles every key event. Only text editing reaches the `TextInput`.
+- A C++ event filter on the window and the menu window handles every key event. Only text editing reaches the `TextInput`; a key the menu window receives but doesn't own closes the menu and is sent on to the main window.
 - An Alt tap is an `Alt` press followed by its release with no other key press, mouse press or focus change in between. Auto-repeat events are ignored, and `AltGr` never counts.
+- The action menu is a `Qt::Popup` window with the main window as transient parent. On xcb that is an override-redirect window without a grab, so X focus and activation stay with the launcher; `QGuiApplication` forwards key events to it first, closes it on a press outside and on application deactivation. On Wayland it is a grabbing `xdg_popup`.
+- Navigation scrolls the selected row into view with `ListView.positionViewAtIndex(Contain)`, first for its section's header when it is the section's first item.
+- The menu anchor comes from the selected delegate's scene geometry (`ListView.itemAtIndex`), mapped to global coordinates. `main.qml` binds `ListView.contentY` to the model's `content_y` with a `Binding`, whose change repositions the menu.
 - C++ behavior types declared in QML (for example `QueryBinder { target: input }`) connect to item signals through the meta-object system, replacing signal handlers.
 - Results are a flat C++ list model whose rows are section headers, diagnostics, list items or grid rows. A single `ListView` picks the delegate per row kind with `DelegateChooser` from `QtQml.Models`.
 - No QML file or C++ code sets a font family. Qt's default application font, which comes from fontconfig, is used everywhere, and the theme only varies size, weight, letter spacing and capitalization relative to it.
-- Metrics and colors come from a C++ theme singleton. Row heights are fixed per row kind, except diagnostic rows, whose height C++ computes with `QTextLayout`. C++ derives scroll positions, visibility hint sets and the action menu anchor from `contentY` and those heights.
+- Metrics and colors come from a C++ theme singleton. Row heights are fixed per row kind, except diagnostic rows, whose height C++ computes with `QTextLayout`. C++ derives visibility hint sets from `contentY` and those heights.
 - Font sizes are factors of the default application font's size. Row heights derive from the role fonts' metrics plus fixed paddings.
 - Grid columns are as many cells of at least the minimum cell width as fit the window, stretched to fill the row. Thumbnails are 16:9.
 - The model rebuilds the flat row list on every host change and replaces only the rows between the unchanged prefix and suffix, which keeps the view's scroll position. Rows reference host data by instance and index, and the selected position is taken over before rows change.
 - QML reaches the model as the window's required `results` property, and `App` finds the binder through the window's `query_binder` property.
 - The window and the action menu shadows use `MultiEffect`. The window is translucent and extends past the frame by the shadow margin, which placement and height subtract.
 - Images are loaded by an asynchronous image provider that resolves absolute paths and icon theme names.
-- The window is a frameless `Qt::Tool` window that stays on top. On show, C++ centers it horizontally on the `QGuiApplication::screenAt(QCursor::pos())` screen, with its top edge at `window.top` times the height of that screen's `availableGeometry()`, then calls `show`, `raise` and `requestActivate`. On xcb, `requestActivate` already sends `_NET_ACTIVE_WINDOW`.
+- The window is a frameless `Qt::Tool` window that stays on top. On show, C++ centers it horizontally on the `QGuiApplication::screenAt(QCursor::pos())` screen, with its top edge at `window.top` times the height of that screen's `availableGeometry()` and the height of the current content, then calls `show`, `raise` and `requestActivate`. A hidden window is never resized: on xcb, a resize right after the unmap races with the window manager releasing the window, which then maps it at its old size. On xcb, `requestActivate` already sends `_NET_ACTIVE_WINDOW`.
 - The window hides when `QWindow::activeChanged` reports that it lost activation.
 - A test rejects `.qml` files containing `function`, `on<Signal>:` handlers or `.js` imports.

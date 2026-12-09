@@ -3,7 +3,7 @@ import QtQuick
 Rectangle {
     id: footer
 
-    // maps of key and label
+    // maps with parts: key caps and label texts in order
     required property var hints
 
     color: Theme.bg_window
@@ -32,15 +32,30 @@ Rectangle {
 
                 spacing: Theme.key_label_gap
 
-                KeyCap {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: entry.modelData.key
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    font: Theme.font_footer
-                    color: Theme.fg_dim
-                    text: entry.modelData.label
+                Repeater {
+                    model: entry.modelData.parts
+
+                    // invisible children leave the row zero width
+                    delegate: Row {
+                        id: part
+
+                        required property var modelData
+
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        KeyCap {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: part.modelData.is_key
+                            text: part.modelData.text
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: part.modelData.is_label
+                            font: Theme.font_footer
+                            color: Theme.fg_dim
+                            text: part.modelData.text
+                        }
+                    }
                 }
             }
         }

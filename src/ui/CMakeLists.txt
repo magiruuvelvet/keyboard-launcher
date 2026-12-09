@@ -6,7 +6,9 @@ qt_add_executable(kbd_launcher
     app.cpp
     clipboard.cpp
     key_filter.cpp
+    keys.cpp
     main.cpp
+    menu_place.cpp
     result_rows.cpp
 )
 set_target_properties(kbd_launcher PROPERTIES OUTPUT_NAME kbd-launcher)
@@ -19,6 +21,7 @@ set_source_files_properties(qml/list_row.qml PROPERTIES QT_QML_SOURCE_TYPENAME L
 set_source_files_properties(qml/grid_row.qml PROPERTIES QT_QML_SOURCE_TYPENAME GridRow)
 set_source_files_properties(qml/key_cap.qml PROPERTIES QT_QML_SOURCE_TYPENAME KeyCap)
 set_source_files_properties(qml/footer.qml PROPERTIES QT_QML_SOURCE_TYPENAME Footer)
+set_source_files_properties(qml/action_menu.qml PROPERTIES QT_QML_SOURCE_TYPENAME ActionMenu)
 
 qt_add_qml_module(kbd_launcher
     URI kbd_launcher
@@ -31,7 +34,9 @@ qt_add_qml_module(kbd_launcher
         qml/grid_row.qml
         qml/key_cap.qml
         qml/footer.qml
+        qml/action_menu.qml
     SOURCES
+        menu_model.h menu_model.cpp
         query_binder.h query_binder.cpp
         result_model.h result_model.cpp
         theme.h theme.cpp

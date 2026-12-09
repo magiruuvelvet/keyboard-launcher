@@ -131,6 +131,13 @@ bool host_navigate(host *h, selection_move move, u32 columns);
 // a pointer selection. false for an item that doesn't exist
 bool host_select(host *h, u32 instance, u32 item);
 
+// the selected item, or nullptr. valid until the next host call
+const result_item *host_selected_item(const host *h);
+
+// applies the selected item's completion like a set_query action. false when nothing is selected
+// or the item has no completion
+bool host_complete(host *h);
+
 // runs action, 0 being the default, of the selected item: spawn, open and copy hide the window,
 // set_query replaces the query and invoke leaves the window to the plugin's result. false when
 // nothing is selected or the item has no such action

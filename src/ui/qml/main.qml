@@ -6,12 +6,23 @@ Window {
     id: root
 
     required property ResultModel results
+    required property MenuModel menu
     readonly property QueryBinder query_binder: QueryBinder {
         target: input
     }
+    readonly property ActionMenu action_menu: ActionMenu {
+        menu: root.menu
+    }
+    readonly property Item result_list: list
 
     visible: false
     color: "transparent"
+
+    Binding {
+        target: root.results
+        property: "content_y"
+        value: list.contentY
+    }
 
     MultiEffect {
         source: frame_background

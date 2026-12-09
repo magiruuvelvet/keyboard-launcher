@@ -15,6 +15,7 @@ class Theme final : public QObject {
 
     Q_PROPERTY(QColor bg_window MEMBER bg_window CONSTANT)
     Q_PROPERTY(QColor bg_input MEMBER bg_input CONSTANT)
+    Q_PROPERTY(QColor bg_menu MEMBER bg_menu CONSTANT)
     Q_PROPERTY(QColor bg_selected MEMBER bg_selected CONSTANT)
     Q_PROPERTY(QColor bg_pending MEMBER bg_pending CONSTANT)
     Q_PROPERTY(QColor bg_key MEMBER bg_key CONSTANT)
@@ -67,10 +68,15 @@ class Theme final : public QObject {
     Q_PROPERTY(int diagnostic_gap MEMBER diagnostic_gap CONSTANT)
     Q_PROPERTY(int footer_padding_h MEMBER footer_padding_h CONSTANT)
     Q_PROPERTY(int footer_gap MEMBER footer_gap CONSTANT)
+    Q_PROPERTY(int menu_padding_v MEMBER menu_padding_v CONSTANT)
+    Q_PROPERTY(int menu_row_margin MEMBER menu_row_margin CONSTANT)
+    Q_PROPERTY(int menu_row_padding_h MEMBER menu_row_padding_h CONSTANT)
+    Q_PROPERTY(int menu_row_height MEMBER menu_row_height CONSTANT)
 
 public:
     QColor bg_window;
     QColor bg_input;
+    QColor bg_menu;
     QColor bg_selected;
     QColor bg_pending;
     QColor bg_key;
@@ -123,8 +129,17 @@ public:
     int diagnostic_gap = 0;
     int footer_padding_h = 0;
     int footer_gap = 0;
+    int menu_padding_v = 0; // above the first and below the last menu row
+    int menu_row_margin = 0;
+    int menu_row_padding_h = 0;
 
-    // derived from the fonts and the values above, C++ only
+    // derived from the fonts and the values above
+    int menu_row_height = 0;
+
+    // C++ only
+    qreal dim_opacity = 1; // of the other items while the action menu is open
+    int menu_width = 0;    // of the menu frame
+    int menu_gap = 0;      // between a grid cell and its menu
     int header_height = 0;
     int list_row_height = 0;
     int cell_min_width = 0;

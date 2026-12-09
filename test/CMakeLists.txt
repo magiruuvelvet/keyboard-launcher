@@ -40,7 +40,11 @@ add_executable(kbd_launcher_tests
     core/trigger_test.cpp
     core/utf8_test.cpp
 
+    ui/keys_test.cpp
+    ui/menu_place_test.cpp
     ui/result_rows_test.cpp
+    "${PROJECT_SOURCE_DIR}/src/ui/keys.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/menu_place.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/result_rows.cpp"
 )
 

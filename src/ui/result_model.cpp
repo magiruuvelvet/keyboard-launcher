@@ -2,6 +2,7 @@
 
 #include "core/host.h"
 #include "core/results.h"
+#include "ui/text.h"
 #include "ui/theme.h"
 
 #include <QByteArray>
@@ -10,6 +11,7 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -21,14 +23,13 @@ const QString KEY_ENTER = QStringLiteral("Enter");
 const QString KEY_TAB = QStringLiteral("Tab");
 const QString KEY_ALT = QStringLiteral("Alt");
 const QString KEY_ESC = QStringLiteral("Esc");
+const QString KEY_SEPARATOR = QStringLiteral("/");
 const QString LABEL_RUN = QStringLiteral("run");
 const QString LABEL_COMPLETE = QStringLiteral("complete");
 const QString LABEL_ACTIONS = QStringLiteral("actions");
 const QString LABEL_HIDE = QStringLiteral("hide");
-
-QString to_qstring(std::string_view text) {
-    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
-}
+const QString LABEL_RUN_ACTION = QStringLiteral("run action");
+const QString LABEL_CLOSE_MENU = QStringLiteral("close menu");
 
 QString kind_name(row_kind kind) {
     switch (kind) {
@@ -45,10 +46,26 @@ QString kind_name(row_kind kind) {
     }
 }
 
-QVariantMap hint(const QString &key, const QString &label) {
+QVariantMap hint_part(const QString &text, bool key) {
     QVariantMap map;
-    map.insert(QStringLiteral("key"), key);
-    map.insert(QStringLiteral("label"), label);
+    map.insert(QStringLiteral("text"), text);
+    map.insert(QStringLiteral("is_key"), key);
+    map.insert(QStringLiteral("is_label"), !key);
+    return map;
+}
+
+// keys separated by KEY_SEPARATOR, then the label
+QVariantMap hint(std::initializer_list<QString> keys, const QString &label) {
+    QVariantList parts;
+    for (const QString &key : keys) {
+        if (!parts.isEmpty()) {
+            parts.push_back(hint_part(KEY_SEPARATOR, false));
+        }
+        parts.push_back(hint_part(key, true));
+    }
+    parts.push_back(hint_part(label, false));
+    QVariantMap map;
+    map.insert(QStringLiteral("parts"), parts);
     return map;
 }
 
@@ -128,7 +145,7 @@ void ResultModel::build(std::vector<result_row> *next, std::vector<int> *next_he
                 break;
             case row_kind::diagnostic: {
                 const std::string *text = diagnostic_at(this->h, row.instance, row.index);
-                height = t.diagnostic_height(text != nullptr ? to_qstring(*text) : QString{}, this->width);
+                height = t.diagnostic_height(text != nullptr ? ui_qstring(*text) : QString{}, this->width);
                 break;
             }
             case row_kind::list_item:
@@ -260,18 +277,21 @@ void ResultModel::repaint_selection(const selection &old) {
 void ResultModel::refresh_footer() {
     const selection &s = this->shown_selection;
     QVariantList next;
-    if (!this->rows.empty()) {
+    if (this->menu_open) {
+        next.push_back(hint({KEY_ENTER}, LABEL_RUN_ACTION));
+        next.push_back(hint({KEY_ALT, KEY_ESC}, LABEL_CLOSE_MENU));
+    } else if (!this->rows.empty()) {
         const result_item *item = s.active ? item_at(this->h, s.instance, s.item) : nullptr;
         if (item != nullptr && !item->actions.empty()) {
-            next.push_back(hint(KEY_ENTER, LABEL_RUN));
+            next.push_back(hint({KEY_ENTER}, LABEL_RUN));
         }
         if (item != nullptr && !item->completion.empty()) {
-            next.push_back(hint(KEY_TAB, LABEL_COMPLETE));
+            next.push_back(hint({KEY_TAB}, LABEL_COMPLETE));
         }
         if (item != nullptr && item->actions.size() > 1) {
-            next.push_back(hint(KEY_ALT, LABEL_ACTIONS));
+            next.push_back(hint({KEY_ALT}, LABEL_ACTIONS));
         }
-        next.push_back(hint(KEY_ESC, LABEL_HIDE));
+        next.push_back(hint({KEY_ESC}, LABEL_HIDE));
     }
     if (next != this->hints) {
         this->hints = std::move(next);
@@ -311,15 +331,62 @@ QVariant ResultModel::cells(const result_row &row) const {
             break;
         }
         QVariantMap cell;
-        cell.insert(QStringLiteral("title"), to_qstring(item->title));
-        cell.insert(QStringLiteral("subtitle"), to_qstring(item->subtitle));
+        cell.insert(QStringLiteral("title"), ui_qstring(item->title));
+        cell.insert(QStringLiteral("subtitle"), ui_qstring(item->subtitle));
         cell.insert(QStringLiteral("has_subtitle"), !item->subtitle.empty());
-        cell.insert(
-            QStringLiteral("background"),
-            this->row_selected(row, i) ? this->theme->bg_selected : QColor{Qt::transparent});
+        const bool selected = this->row_selected(row, i);
+        cell.insert(QStringLiteral("background"), selected ? this->theme->bg_selected : QColor{Qt::transparent});
+        cell.insert(QStringLiteral("opacity"), this->opacity(selected));
         list.push_back(cell);
     }
     return list;
+}
+
+qreal ResultModel::opacity(bool selected) const {
+    return this->menu_open && !selected ? this->theme->dim_opacity : 1.0;
+}
+
+void ResultModel::set_menu_open(bool open) {
+    if (open == this->menu_open) {
+        return;
+    }
+    this->menu_open = open;
+    if (!this->rows.empty()) {
+        emit this->dataChanged(this->index(0), this->index(static_cast<int>(this->rows.size() - 1)));
+    }
+    this->refresh_footer();
+}
+
+bool ResultModel::selected_place(row_place *out) const {
+    u32 row = 0;
+    if (!rows_find_selected(this->rows, this->shown_selection, &row)) {
+        return false;
+    }
+    const result_row &found = this->rows[row];
+    out->row = row;
+    out->header = row;
+    while (out->header > 0 && this->rows[out->header].kind != row_kind::header) {
+        --out->header;
+    }
+    out->grid = found.kind == row_kind::grid_row;
+    out->first = found.index == 0;
+    out->column = this->shown_selection.item - found.index;
+    return true;
+}
+
+qreal ResultModel::content_y() const {
+    return this->scroll_y;
+}
+
+void ResultModel::set_content_y(qreal y) {
+    if (y != this->scroll_y) {
+        this->scroll_y = y;
+        emit this->content_y_changed();
+    }
+}
+
+int ResultModel::grid_cell_width() const {
+    return this->cell_width;
 }
 
 u32 ResultModel::grid_columns() const {
@@ -375,30 +442,30 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const {
             if (row.kind == row_kind::header) {
                 if (row.instance == ROWS_HOST) {
                     const auto count = static_cast<u32>(this->h != nullptr ? host_diagnostics(this->h).size() : 0);
-                    return to_qstring(rows_problems_header(count));
+                    return ui_qstring(rows_problems_header(count));
                 }
                 if (this->h != nullptr && row.instance < host_instance_count(this->h)) {
-                    return to_qstring(host_instance_title(this->h, row.instance));
+                    return ui_qstring(host_instance_title(this->h, row.instance));
                 }
             } else if (row.kind == row_kind::diagnostic) {
                 const std::string *text = diagnostic_at(this->h, row.instance, row.index);
                 if (text != nullptr) {
-                    return to_qstring(*text);
+                    return ui_qstring(*text);
                 }
             }
             return QString{};
         case ROLE_TEXT_COLOR:
             return row.instance == ROWS_HOST ? t.fg_problem : t.fg_header;
         case ROLE_TITLE:
-            return item != nullptr ? to_qstring(item->title) : QString{};
+            return item != nullptr ? ui_qstring(item->title) : QString{};
         case ROLE_SUBTITLE:
-            return item != nullptr ? to_qstring(item->subtitle) : QString{};
+            return item != nullptr ? ui_qstring(item->subtitle) : QString{};
         case ROLE_HAS_SUBTITLE:
             return item != nullptr && !item->subtitle.empty();
         case ROLE_BACKGROUND:
             return selected ? t.bg_selected : QColor{Qt::transparent};
         case ROLE_HINT:
-            return selected ? to_qstring(item->completion) : QString{};
+            return selected ? ui_qstring(item->completion) : QString{};
         case ROLE_HINT_KEY:
             return KEY_TAB;
         case ROLE_HAS_HINT:
@@ -411,6 +478,9 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const {
             return this->cell_height;
         case ROLE_THUMB_HEIGHT:
             return this->thumb_height;
+        case ROLE_OPACITY:
+            // a grid row dims per cell
+            return row.kind == row_kind::grid_row ? 1.0 : this->opacity(selected);
         default:
             return QVariant{};
     }
@@ -433,5 +503,6 @@ QHash<int, QByteArray> ResultModel::roleNames() const {
         {ROLE_CELL_WIDTH, "cell_width"},
         {ROLE_CELL_HEIGHT, "cell_height"},
         {ROLE_THUMB_HEIGHT, "thumb_height"},
+        {ROLE_OPACITY, "row_opacity"},
     };
 }

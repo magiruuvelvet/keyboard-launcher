@@ -86,8 +86,16 @@ bool config_validate(const config &cfg, std::vector<config_diagnostic> *diagnost
                 fmt::format("instances[{}].plugin: '{}' needs an id", i, CONFIG_BUILTIN_PREFIX));
         }
 
+        // help filters by the text after its prefix. any other trigger would list every instance for
+        // queries meant for other instances
+        const bool prefix_only = plugin == CONFIG_HELP_PLUGIN;
         for (std::size_t t = 0; t < instance.triggers.size(); ++t) {
             const config_trigger &source = instance.triggers[t];
+
+            if (prefix_only && source.match != trigger_match::prefix) {
+                add(diagnostics, source.line,
+                    fmt::format("instances[{}].triggers[{}].match: {} accepts only prefix", i, t, CONFIG_HELP_PLUGIN));
+            }
 
             // an empty pattern was already reported by the conversion
             if (source.match != trigger_match::regex || source.pattern.empty()) {

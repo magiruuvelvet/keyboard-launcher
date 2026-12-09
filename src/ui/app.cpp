@@ -1,14 +1,22 @@
 #include "ui/app.h"
 
+#include "ui/menu_model.h"
+#include "ui/menu_place.h"
 #include "ui/query_binder.h"
 #include "ui/result_model.h"
+#include "ui/text.h"
 #include "ui/theme.h"
 
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QCursor>
 #include <QGuiApplication>
+#include <QMetaEnum>
+#include <QMetaObject>
+#include <QPoint>
+#include <QQuickItem>
 #include <QRect>
+#include <QRectF>
 #include <QScreen>
 #include <QSocketNotifier>
 #include <QString>
@@ -29,14 +37,14 @@ int window_width(const config &cfg, const Theme &theme) {
 }
 
 // the frame centered on the pointer's screen, its top edge at a fraction of the available height
-void place_window(QWindow *window, const config &cfg, const Theme &theme) {
+void place_window(QWindow *window, const config &cfg, const Theme &theme, int height) {
     QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
     if (screen == nullptr) {
         screen = QGuiApplication::primaryScreen();
     }
     const int width = window_width(cfg, theme);
     if (screen == nullptr) {
-        window->resize(width, window->height());
+        window->resize(width, height);
         return;
     }
     const QRect available = screen->availableGeometry();
@@ -44,35 +52,77 @@ void place_window(QWindow *window, const config &cfg, const Theme &theme) {
     const int y =
         available.y() + static_cast<int>(std::lround(cfg.window_top * available.height())) - theme.shadow_margin;
     window->setScreen(screen);
-    window->setGeometry(x, y, width, window->height());
+    window->setGeometry(x, y, width, height);
+}
+
+template<typename T>
+T *window_part(const QWindow *window, const char *property) {
+    return qobject_cast<T *>(window->property(property).value<QObject *>());
+}
+
+// ListView.Contain, or -1 for a view without it
+int contain_mode(const QObject *view) {
+    const QMetaObject *meta = view->metaObject();
+    const int at = meta->indexOfEnumerator("PositionMode");
+    return at < 0 ? -1 : meta->enumerator(at).keyToValue("Contain");
+}
+
+menu_rect to_menu_rect(const QRect &r) {
+    return menu_rect{r.x(), r.y(), r.width(), r.height()};
 }
 
 } // namespace
 
-// Qt::Tool keeps the window out of taskbars and pagers
-App::App(QWindow *window, const Theme *theme, ResultModel *model)
+// Qt::Tool keeps the window out of taskbars and pagers.
+// Qt::Popup makes the menu an override-redirect window on xcb that never takes X focus.
+App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *menu_model)
     : window(window),
       theme(theme),
       model(model),
-      binder(window->property("query_binder").value<QueryBinder *>()),
-      key_filter(window) {
+      menu_model(menu_model),
+      binder(window_part<QueryBinder>(window, "query_binder")),
+      menu(window_part<QWindow>(window, "action_menu")),
+      list(window_part<QQuickItem>(window, "result_list")),
+      key_filter(window, this->menu, this) {
     this->window->setTitle(QStringLiteral("keyboard-launcher"));
     this->window->setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+
     this->focus = QObject::connect(this->window, &QWindow::activeChanged, this->window, [this] {
         if (!this->window->isActive() && this->window->isVisible()) {
-            this->window->hide();
+            this->hide_window();
         }
     });
+
     this->layout = QObject::connect(this->model, &ResultModel::layout_changed, this->window, [this] {
         this->fit_height();
+        this->follow_menu();
     });
+
+    this->scroll = QObject::connect(this->model, &ResultModel::content_y_changed, this->window, [this] {
+        this->follow_menu();
+    });
+
+    if (this->menu != nullptr) {
+        this->menu->setFlags(Qt::Popup | Qt::FramelessWindowHint);
+        this->menu->setTransientParent(this->window);
+
+        // Qt closes a popup on a press outside it and when the application deactivates
+        this->menu_visibility =
+            QObject::connect(this->menu, &QWindow::visibleChanged, this->window, [this](bool shown) {
+                if (!shown) {
+                    this->close_menu();
+                }
+            });
+    }
 }
 
-// the window and the model outlive the app and may still signal as they go
+// the windows and the models outlive the app and may still signal as they go
 App::~App() {
     QObject::disconnect(this->focus);
     QObject::disconnect(this->visibility);
     QObject::disconnect(this->layout);
+    QObject::disconnect(this->scroll);
+    QObject::disconnect(this->menu_visibility);
     QObject::disconnect(this->edits);
 }
 
@@ -93,6 +143,9 @@ bool App::start(host_params params, std::string *error) {
     });
 
     this->visibility = QObject::connect(this->window, &QWindow::visibleChanged, this->window, [this](bool visible) {
+        if (!visible) {
+            this->close_menu();
+        }
         if (this->h != nullptr) {
             host_window_visible(this->h.get(), visible);
         }
@@ -100,6 +153,7 @@ bool App::start(host_params params, std::string *error) {
 
     if (this->binder != nullptr) {
         this->edits = QObject::connect(this->binder, &QueryBinder::edited, this->window, [this](const QString &text) {
+            this->close_menu();
             const QByteArray utf8 = text.toUtf8();
             host_set_query(this->h.get(), std::string_view{utf8.constData(), static_cast<std::size_t>(utf8.size())});
         });
@@ -120,50 +174,193 @@ void App::reset_model() {
     this->fit_height();
 }
 
-// keeps the top edge where it is, the height follows the content
+// keeps the top edge where it is, the height follows the content. a hidden window keeps its size:
+// on xcb, a resize right after the unmap races with the window manager releasing the window, which
+// may then map it at its old size. window_show sizes it instead
 void App::fit_height() {
-    if (this->h == nullptr) {
+    if (this->h == nullptr || !this->window->isVisible()) {
         return;
     }
     this->window->resize(window_width(host_config(this->h.get()), *this->theme), this->model->window_height());
 }
 
+// the visibility report tells the host, like any hide it didn't ask for.
+// the menu goes first, a popup must not outlive its parent's mapping.
+void App::hide_window() {
+    this->close_menu();
+    this->window->hide();
+}
+
+bool App::navigate(selection_move move) {
+    if (this->h == nullptr || !host_navigate(this->h.get(), move, this->model->grid_columns())) {
+        return false;
+    }
+    this->scroll_to_selection();
+    return true;
+}
+
+// the section's header comes into view along with its first item
+void App::scroll_to_selection() {
+    row_place place;
+    if (this->list == nullptr || !this->model->selected_place(&place)) {
+        return;
+    }
+
+    const int mode = contain_mode(this->list);
+    if (mode < 0) {
+        return;
+    }
+
+    if (place.first) {
+        QMetaObject::invokeMethod(
+            this->list, "positionViewAtIndex", Q_ARG(int, static_cast<int>(place.header)), Q_ARG(int, mode));
+    }
+
+    QMetaObject::invokeMethod(
+        this->list, "positionViewAtIndex", Q_ARG(int, static_cast<int>(place.row)), Q_ARG(int, mode));
+}
+
+void App::open_menu() {
+    if (this->h == nullptr || this->menu == nullptr) {
+        return;
+    }
+
+    const result_item *item = host_selected_item(this->h.get());
+    if (item == nullptr || item->actions.empty()) {
+        return;
+    }
+
+    this->menu_model->fill(item->actions);
+    this->menu_item = host_selection(this->h.get());
+    this->menu_open = true;
+    this->model->set_menu_open(true);
+    this->scroll_to_selection();
+
+    if (!this->place_menu()) {
+        this->close_menu();
+        return;
+    }
+    this->menu->show();
+}
+
+void App::close_menu() {
+    if (!this->menu_open) {
+        return;
+    }
+
+    // cleared first: hiding reports back through the visibility connection
+    this->menu_open = false;
+    if (this->menu != nullptr) {
+        this->menu->hide();
+    }
+
+    this->menu_model->clear();
+    this->model->set_menu_open(false);
+}
+
+bool App::place_menu() {
+    row_place place;
+    if (this->list == nullptr || !this->model->selected_place(&place)) {
+        return false;
+    }
+
+    // the view lays out changed rows on polish, which may not have happened yet
+    this->list->ensurePolished();
+    QQuickItem *delegate = nullptr;
+    const bool found = QMetaObject::invokeMethod(
+        this->list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, delegate), Q_ARG(int, static_cast<int>(place.row)));
+    if (!found || delegate == nullptr) {
+        return false;
+    }
+
+    const QRect row = delegate->mapRectToScene(QRectF{0, 0, delegate->width(), delegate->height()}).toRect();
+    const QRect view = this->list->mapRectToScene(QRectF{0, 0, this->list->width(), this->list->height()}).toRect();
+    if (!row.intersects(view)) {
+        return false;
+    }
+
+    const Theme &t = *this->theme;
+    const int margin = t.shadow_margin;
+    const QPoint origin = this->window->mapToGlobal(QPoint{0, 0});
+    const QRect item = row.translated(origin);
+
+    menu_anchor anchor;
+    anchor.grid = place.grid;
+    if (place.grid) {
+        const int cell = this->model->grid_cell_width();
+        const int x = item.x() + t.grid_margin + static_cast<int>(place.column) * (cell + t.grid_gap);
+        anchor.item = menu_rect{x, item.y(), cell, item.height() - t.grid_gap};
+        anchor.gap = t.menu_gap;
+    } else {
+        anchor.item = menu_rect{item.x() + t.row_margin, item.y(), item.width() - 2 * t.row_margin, item.height()};
+        anchor.text_x = anchor.item.x + t.row_padding_h + t.icon_size + t.row_spacing;
+    }
+
+    anchor.window = menu_rect{
+        origin.x() + margin,
+        origin.y() + margin,
+        this->window->width() - 2 * margin,
+        this->window->height() - 2 * margin,
+    };
+
+    if (const QScreen *screen = this->window->screen(); screen != nullptr) {
+        anchor.screen = to_menu_rect(screen->availableGeometry());
+    }
+
+    const menu_rect frame = menu_place(anchor, t.menu_width, this->menu_model->frame_height());
+    this->menu->setGeometry(frame.x - margin, frame.y - margin, frame.width + 2 * margin, frame.height + 2 * margin);
+    return true;
+}
+
+void App::follow_menu() {
+    if (!this->menu_open || this->h == nullptr) {
+        return;
+    }
+    if (!selection_same_position(host_selection(this->h.get()), this->menu_item) || !this->place_menu()) {
+        this->close_menu();
+    }
+}
+
 void App::section_reset(u32) {
     this->model->update();
+    this->follow_menu();
 }
 
 void App::section_changed(u32 instance, const section_change &change) {
     this->model->update();
     this->model->update_images(instance, change.images);
+    this->follow_menu();
 }
 
 void App::instances_replaced() {
+    this->close_menu();
     this->reset_model();
 }
 
 void App::host_diagnostics_changed() {
     this->model->update_host_diagnostics();
+    this->follow_menu();
 }
 
 void App::selection_changed() {
     this->model->update();
+    this->follow_menu();
 }
 
 void App::window_show() {
-    place_window(this->window, host_config(this->h.get()), *this->theme);
-    this->fit_height();
+    place_window(this->window, host_config(this->h.get()), *this->theme, this->model->window_height());
     this->window->show();
     this->window->raise();
     this->window->requestActivate();
 }
 
 void App::window_hide() {
-    this->window->hide();
+    this->hide_window();
 }
 
 void App::query_replaced(std::string_view query) {
     if (this->binder != nullptr) {
-        this->binder->replace(QString::fromUtf8(query.data(), static_cast<qsizetype>(query.size())));
+        this->binder->replace(ui_qstring(query));
     }
 }
 
@@ -173,4 +370,80 @@ void App::clipboard_copy(std::string_view text, bool sensitive, u32 clear_second
 
 void App::quit_requested() {
     QCoreApplication::quit();
+}
+
+bool App::menu_shown() const {
+    return this->menu_open;
+}
+
+bool App::run_key(const key_action &action) {
+    if (action.close_menu) {
+        this->close_menu();
+    }
+
+    host *h = this->h.get();
+
+    switch (action.command) {
+        case key_command::pass:
+            return false;
+        case key_command::hide:
+            this->hide_window();
+            return true;
+        case key_command::navigate_up:
+            this->navigate(selection_move::up);
+            return true;
+        case key_command::navigate_down:
+            this->navigate(selection_move::down);
+            return true;
+        case key_command::navigate_left:
+            return this->navigate(selection_move::left);
+        case key_command::navigate_right:
+            return this->navigate(selection_move::right);
+        case key_command::page_up:
+            this->navigate(selection_move::page_up);
+            return true;
+        case key_command::page_down:
+            this->navigate(selection_move::page_down);
+            return true;
+        case key_command::activate:
+            if (h != nullptr) {
+                host_activate(h, 0);
+            }
+            return true;
+        case key_command::complete:
+            if (h != nullptr) {
+                host_complete(h);
+            }
+            return true;
+        case key_command::clear_query:
+            // the edit reaches the host like typing does
+            if (this->binder != nullptr) {
+                this->binder->replace(QString{});
+            }
+            return true;
+        case key_command::toggle_menu:
+            if (this->menu_open) {
+                this->close_menu();
+            } else {
+                this->open_menu();
+            }
+            return true;
+        case key_command::menu_up:
+            this->menu_model->move(false);
+            return true;
+        case key_command::menu_down:
+            this->menu_model->move(true);
+            return true;
+        case key_command::menu_run: {
+            const u32 chosen = this->menu_model->highlighted();
+            this->close_menu();
+            if (h != nullptr) {
+                host_activate(h, chosen);
+            }
+            return true;
+        }
+        case key_command::none:
+        default:
+            return true;
+    }
 }

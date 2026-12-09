@@ -1,16 +1,37 @@
 #pragma once
 
+#include "ui/keys.h"
+
 #include <QObject>
 
 class QEvent;
 class QWindow;
 
-// handles every key event of the window before its items see it
+// runs the commands of the keyboard model
+class KeyTarget {
+public:
+    virtual ~KeyTarget() = default;
+
+    virtual bool menu_shown() const = 0;
+
+    // closes the menu if asked, then runs the command. false when the key still goes to the query
+    // input
+    virtual bool run_key(const key_action &action) = 0;
+};
+
+// handles every key event of the window and the menu window before their items see it
 class KeyFilter final : public QObject {
     QWindow *window;
+    QWindow *menu; // nullptr without a menu window
+    KeyTarget *target;
+    key_state state;
+    bool forwarding = false; // a key the menu passed on to the window
+
+    bool handle_press(QObject *watched, QEvent *event);
+    bool handle_release(QObject *watched, QEvent *event);
 
 public:
-    explicit KeyFilter(QWindow *window);
+    explicit KeyFilter(QWindow *window, QWindow *menu, KeyTarget *target);
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 

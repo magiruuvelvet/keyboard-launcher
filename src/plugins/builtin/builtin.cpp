@@ -226,10 +226,12 @@ void help_query(void *state, u64 generation, const kbl_match *match) {
         }
     }
 
-    // sized up front: items point into the other vectors until push_items returns
+    // sized up front: items point into the other vectors until push_items returns. each item has
+    // up to HELP_ACTIONS actions with one argument each, in consecutive slots
+    constexpr std::size_t HELP_ACTIONS = 2;
     std::vector<std::string> subtitles(listed.size());
-    std::vector<kbl_str> args(listed.size());
-    std::vector<kbl_action> actions(listed.size());
+    std::vector<kbl_str> args(listed.size() * HELP_ACTIONS);
+    std::vector<kbl_action> actions(listed.size() * HELP_ACTIONS);
     std::vector<kbl_item> items(listed.size());
     for (std::size_t i = 0; i < listed.size(); ++i) {
         const catalog_entry &entry = *listed[i];
@@ -241,15 +243,21 @@ void help_query(void *state, u64 generation, const kbl_match *match) {
         item.title = str_from(entry.title);
         item.subtitle = str_from(subtitles[i]);
         item.completion = str_from(prefix);
+        item.actions = &actions[i * HELP_ACTIONS];
+
+        const auto add_action = [&](std::string_view label, u32 kind, std::string_view arg) {
+            const std::size_t slot = i * HELP_ACTIONS + item.action_count;
+            args[slot] = str_from(arg);
+            actions[slot].label = str_from(label);
+            actions[slot].kind = kind;
+            actions[slot].args = &args[slot];
+            actions[slot].arg_count = 1;
+            ++item.action_count;
+        };
         if (!prefix.empty()) {
-            args[i] = str_from(prefix);
-            actions[i].label = str_from("Use prefix");
-            actions[i].kind = KBL_ACTION_SET_QUERY;
-            actions[i].args = &args[i];
-            actions[i].arg_count = 1;
-            item.actions = &actions[i];
-            item.action_count = 1;
+            add_action("Use prefix", KBL_ACTION_SET_QUERY, prefix);
         }
+        add_action("Copy name", KBL_ACTION_COPY, entry.name);
     }
     s->host->push_items(s->instance, generation, items.data(), static_cast<u32>(items.size()));
 }

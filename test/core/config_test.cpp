@@ -326,6 +326,24 @@ TEST_CASE("config: strings must be UTF-8 without NUL", "[config]") {
     CHECK(has(p, 7, "instances[0].settings.\xfe: invalid UTF-8"));
 }
 
+TEST_CASE("config: builtin.help accepts only prefix triggers", "[config]") {
+    const parsed p = parse(R"yaml(instances:
+  - name: "help"
+    plugin: "builtin.help"
+    triggers:
+      - match: prefix
+        pattern: "?"
+      - match: any
+      - match: regex
+        pattern: "help(.*)"
+)yaml");
+
+    INFO(dump(p));
+    CHECK(has(p, 7, "instances[0].triggers[1].match: builtin.help accepts only prefix"));
+    CHECK(has(p, 8, "instances[0].triggers[2].match: builtin.help accepts only prefix"));
+    CHECK(p.diagnostics.size() == 2);
+}
+
 TEST_CASE("config: invalid regex patterns", "[config]") {
     const parsed p = parse(R"yaml(instances:
   - name: "a"

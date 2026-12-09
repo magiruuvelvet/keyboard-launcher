@@ -14,6 +14,7 @@ namespace {
 // colors as 0xAARRGGBB
 constexpr QRgb BG_WINDOW = 0xffffffff;
 constexpr QRgb BG_INPUT = 0xfff6f7f9;
+constexpr QRgb BG_MENU = 0xffffffff;
 constexpr QRgb BG_SELECTED = 0xffdce6f8;
 constexpr QRgb BG_PENDING = 0xffe3e6eb;
 constexpr QRgb BG_KEY = 0xfff6f7f9;
@@ -73,6 +74,14 @@ constexpr int DIAGNOSTIC_GAP = 2; // below each diagnostic
 constexpr int FOOTER_PADDING_H = 14;
 constexpr int FOOTER_PADDING_V = 7;
 constexpr int FOOTER_GAP = 18; // between hints
+constexpr int MENU_WIDTH = 260;
+constexpr int MENU_GAP = 2;
+constexpr int MENU_PADDING_V = 4;
+constexpr int MENU_ROW_MARGIN = 4;
+constexpr int MENU_ROW_PADDING_H = 8;
+constexpr int MENU_ROW_PADDING_V = 5;
+
+constexpr qreal DIM_OPACITY = 0.45;
 
 // a default font may be sized in pixels instead of points
 QFont scaled(const QFont &base, qreal factor) {
@@ -94,6 +103,7 @@ int text_height(const QFont &font) {
 Theme::Theme(QObject *parent) : QObject(parent) {
     this->bg_window = QColor::fromRgba(BG_WINDOW);
     this->bg_input = QColor::fromRgba(BG_INPUT);
+    this->bg_menu = QColor::fromRgba(BG_MENU);
     this->bg_selected = QColor::fromRgba(BG_SELECTED);
     this->bg_pending = QColor::fromRgba(BG_PENDING);
     this->bg_key = QColor::fromRgba(BG_KEY);
@@ -150,6 +160,12 @@ Theme::Theme(QObject *parent) : QObject(parent) {
     this->diagnostic_gap = DIAGNOSTIC_GAP;
     this->footer_padding_h = FOOTER_PADDING_H;
     this->footer_gap = FOOTER_GAP;
+    this->menu_padding_v = MENU_PADDING_V;
+    this->menu_row_margin = MENU_ROW_MARGIN;
+    this->menu_row_padding_h = MENU_ROW_PADDING_H;
+    this->dim_opacity = DIM_OPACITY;
+    this->menu_width = MENU_WIDTH;
+    this->menu_gap = MENU_GAP;
 
     this->input_height = text_height(this->font_input) + 2 * INPUT_PADDING_V;
     this->header_height = text_height(this->font_header) + HEADER_PADDING_TOP + HEADER_PADDING_BOTTOM;
@@ -157,6 +173,8 @@ Theme::Theme(QObject *parent) : QObject(parent) {
         std::max(ICON_SIZE, text_height(this->font_title) + text_height(this->font_subtitle)) + 2 * ROW_PADDING_V;
     this->cell_text_height =
         CELL_TITLE_GAP + text_height(this->font_grid_title) + text_height(this->font_grid_subtitle) + 2 * CELL_PADDING;
+    this->menu_row_height =
+        std::max(text_height(this->font_title), text_height(this->font_footer)) + 2 * MENU_ROW_PADDING_V;
     const int key_height = text_height(this->font_key) + 2 * KEY_PADDING_V;
     this->footer_height = BORDER_WIDTH + std::max(key_height, text_height(this->font_footer)) + 2 * FOOTER_PADDING_V;
 }

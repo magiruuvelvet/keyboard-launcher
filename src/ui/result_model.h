@@ -16,6 +16,15 @@
 class Theme;
 struct host;
 
+// where the selected item is in the rows
+struct row_place final {
+    u32 row = 0;
+    u32 header = 0; // of the item's section
+    u32 column = 0; // within a grid row, 0 in a list
+    bool grid = false;
+    bool first = false; // the row holds the section's first item
+};
+
 // the result area: header, diagnostic, list and grid rows read from the host, plus the footer
 // hints of the selected item and the heights the window follows
 class ResultModel final : public QAbstractListModel {
@@ -27,6 +36,8 @@ class ResultModel final : public QAbstractListModel {
     Q_PROPERTY(int viewport_height READ viewport_height NOTIFY layout_changed)
     Q_PROPERTY(int footer_height READ footer_height NOTIFY layout_changed)
     Q_PROPERTY(QVariantList footer READ footer NOTIFY footer_changed)
+    // the view's scroll position, bound from QML
+    Q_PROPERTY(qreal content_y READ content_y WRITE set_content_y NOTIFY content_y_changed)
 
     const Theme *theme;
     const host *h = nullptr;
@@ -42,6 +53,10 @@ class ResultModel final : public QAbstractListModel {
     int viewport = 0;
     selection shown_selection; // position only, what data() renders
     QVariantList hints;
+    bool menu_open = false;
+    qreal scroll_y = 0;
+
+    qreal opacity(bool selected) const;
 
     void build(std::vector<result_row> *next, std::vector<int> *next_heights) const;
     void apply(std::vector<result_row> next, std::vector<int> next_heights);
@@ -70,6 +85,7 @@ public:
         ROLE_CELL_WIDTH,
         ROLE_CELL_HEIGHT,
         ROLE_THUMB_HEIGHT,
+        ROLE_OPACITY,
     };
 
     explicit ResultModel(const Theme *theme, QObject *parent = nullptr);
@@ -86,7 +102,17 @@ public:
     // items of an instance's section got a new image
     void update_images(u32 instance, std::span<const u32> items);
 
+    // dims every row but the selected item, and switches the footer to the menu's keys
+    void set_menu_open(bool open);
+
+    // false without a selected item in the rows
+    bool selected_place(row_place *out) const;
+
+    qreal content_y() const;
+    void set_content_y(qreal y);
+
     u32 grid_columns() const;
+    int grid_cell_width() const;
 
     // the whole window, including the shadow margin
     int window_height() const;
@@ -106,4 +132,5 @@ public:
 signals:
     void layout_changed();
     void footer_changed();
+    void content_y_changed();
 };

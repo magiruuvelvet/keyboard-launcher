@@ -607,17 +607,35 @@ bool host_select(host *h, u32 instance, u32 item) {
     return selected;
 }
 
-bool host_activate(host *h, u32 action) {
+const result_item *host_selected_item(const host *h) {
     const selection &s = h->selected;
     if (!s.active || s.instance >= h->instances.size()) {
-        return false;
+        return nullptr;
     }
     const section &results = h->instances[s.instance].results;
-    if (s.item >= results.items.size() || action >= results.items[s.item].actions.size()) {
+    return s.item < results.items.size() ? &results.items[s.item] : nullptr;
+}
+
+bool host_complete(host *h) {
+    const result_item *item = host_selected_item(h);
+    if (item == nullptr || item->completion.empty()) {
+        return false;
+    }
+    // a copy: the new generation clears the section that holds it
+    const std::string completion = item->completion;
+    host_set_query(h, completion);
+    h->sink->query_replaced(completion);
+    return true;
+}
+
+bool host_activate(host *h, u32 action) {
+    const result_item *found = host_selected_item(h);
+    if (found == nullptr || action >= found->actions.size()) {
         return false;
     }
 
-    const result_item &item = results.items[s.item];
+    const selection &s = h->selected;
+    const result_item &item = *found;
     const result_action chosen = item.actions[action];
     const std::string key = item.key;
     run_action(h, s.instance, chosen, key);

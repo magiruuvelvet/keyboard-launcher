@@ -11,9 +11,11 @@ Item {
     required property string hint
     required property string hint_key
     required property bool has_hint
+    required property real row_opacity
 
     width: ListView.view.width
     height: row_height
+    opacity: row.row_opacity
 
     Rectangle {
         anchors.fill: parent

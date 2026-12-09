@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/host.h"
+#include "core/selection.h"
 #include "core/types.h"
 #include "ui/clipboard.h"
 #include "ui/key_filter.h"
@@ -11,6 +12,8 @@
 #include <string>
 #include <string_view>
 
+class MenuModel;
+class QQuickItem;
 class QSocketNotifier;
 class QWindow;
 class QueryBinder;
@@ -18,11 +21,15 @@ class ResultModel;
 class Theme;
 
 // the host's display side: owns the host and delivers its wake descriptor to host_on_wake
-class App final : public HostSink {
+class App final : public HostSink, public KeyTarget {
     QWindow *window;
     const Theme *theme;
     ResultModel *model;
-    QueryBinder *binder; // nullptr when the window declares none
+    MenuModel *menu_model;
+    // nullptr when the window declares none
+    QueryBinder *binder;
+    QWindow *menu;
+    QQuickItem *list;
     KeyFilter key_filter;
     Clipboard clipboard;
     host_ptr h;
@@ -31,14 +38,28 @@ class App final : public HostSink {
     QMetaObject::Connection visibility;
     QMetaObject::Connection focus;
     QMetaObject::Connection layout;
+    QMetaObject::Connection scroll;
+    QMetaObject::Connection menu_visibility;
     QMetaObject::Connection edits;
+    bool menu_open = false;
+    selection menu_item; // position the open menu belongs to
 
     void reset_model();
     void fit_height();
+    void hide_window();
+    bool navigate(selection_move move);
+    void scroll_to_selection();
+    void open_menu();
+    void close_menu();
+    // false when the menu's item is out of view
+    bool place_menu();
+    // after the rows or the selection changed
+    void follow_menu();
 
 public:
-    // the window's query_binder property supplies the query input
-    explicit App(QWindow *window, const Theme *theme, ResultModel *model);
+    // the window's query_binder, action_menu and result_list properties supply the query input,
+    // the menu window and the result view
+    explicit App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *menu_model);
     ~App() override;
 
     // creates the host with this as its sink. false with error
@@ -54,6 +75,9 @@ public:
     void query_replaced(std::string_view query) override;
     void clipboard_copy(std::string_view text, bool sensitive, u32 clear_seconds) override;
     void quit_requested() override;
+
+    bool menu_shown() const override;
+    bool run_key(const key_action &action) override;
 
     App(const App &) = delete;
     App &operator=(const App &) = delete;

@@ -28,6 +28,7 @@ Item {
                 width: row.cell_width
                 height: row.cell_height
                 color: cell.modelData.background
+                opacity: cell.modelData.opacity
 
                 // stands in for the image until one arrives
                 Rectangle {

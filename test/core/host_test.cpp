@@ -234,6 +234,7 @@ void act_query(void *state, u64 generation, const kbl_match *) {
     kbl_item item{};
     item.key = str_from("k");
     item.title = str_from("title");
+    item.completion = str_from("completed");
     item.actions = actions;
     item.action_count = ACT_COUNT;
     act->host->push_items(act->instance, generation, &item, 1);
@@ -626,6 +627,7 @@ TEST_CASE("host: activation runs every action kind", "[host]") {
     take_act_invokes();
 
     CHECK_FALSE(host_activate(h.get(), ACT_COPY));
+    CHECK_FALSE(host_complete(h.get()));
     show_with_item(h.get(), "q");
     CHECK_FALSE(host_activate(h.get(), ACT_COUNT));
     sink.events.clear();
@@ -641,6 +643,12 @@ TEST_CASE("host: activation runs every action kind", "[host]") {
         CHECK(sink.events == std::vector<std::string>{"reset 0", "query 'a next'"});
         CHECK(host_shown(h.get()));
         CHECK(host_section(h.get(), 0).generation == 2);
+    }
+
+    SECTION("a completion replaces the query like set_query") {
+        CHECK(host_complete(h.get()));
+        CHECK(sink.events == std::vector<std::string>{"reset 0", "query 'completed'"});
+        CHECK(host_shown(h.get()));
     }
 
     SECTION("invoke with keep shown re-runs the unchanged query") {
@@ -914,11 +922,16 @@ TEST_CASE("builtins: help lists every configured instance", "[host][builtin]") {
     CHECK(items[3].subtitle == fmt::format("nolib · {} not found in plugin_paths · any", plugin_file_name("nolib")));
 
     CHECK(items[1].completion == "e:");
-    REQUIRE(items[1].actions.size() == 1);
+    REQUIRE(items[1].actions.size() == 2);
     CHECK(items[1].actions[0].kind == action_kind::set_query);
     CHECK(items[1].actions[0].args == std::vector<std::string>{"e:"});
+    CHECK(items[1].actions[1].kind == action_kind::copy);
+    CHECK(items[1].actions[1].args == std::vector<std::string>{"echo"});
+    // without a prefix, copying the name is the default action
     CHECK(items[2].completion.empty());
-    CHECK(items[2].actions.empty());
+    REQUIRE(items[2].actions.size() == 1);
+    CHECK(items[2].actions[0].kind == action_kind::copy);
+    CHECK(items[2].actions[0].args == std::vector<std::string>{"refused"});
 
     // terms fold ASCII case and may each match another field
     host_set_query(h.get(), "? title NOLIB");

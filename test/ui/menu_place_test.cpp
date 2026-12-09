@@ -1,0 +1,59 @@
+#include "ui/menu_place.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+namespace {
+
+constexpr s32 MENU_WIDTH = 100;
+constexpr s32 MENU_HEIGHT = 60;
+
+menu_anchor anchor_in_window() {
+    menu_anchor anchor;
+    anchor.window = menu_rect{0, 0, 400, 300};
+    anchor.screen = menu_rect{0, 0, 1000, 1000};
+    return anchor;
+}
+
+} // namespace
+
+TEST_CASE("menu place: below a list item's text", "[menu_place]") {
+    menu_anchor anchor = anchor_in_window();
+    anchor.item = menu_rect{10, 250, 380, 44};
+    anchor.text_x = 62;
+
+    // past the window's bottom edge, which the menu may cover
+    const menu_rect r = menu_place(anchor, MENU_WIDTH, MENU_HEIGHT);
+    CHECK(r.x == 62);
+    CHECK(r.y == 294);
+    CHECK(r.width == MENU_WIDTH);
+    CHECK(r.height == MENU_HEIGHT);
+}
+
+TEST_CASE("menu place: beside a grid cell, right when it fits inside the window", "[menu_place]") {
+    menu_anchor anchor = anchor_in_window();
+    anchor.grid = true;
+    anchor.gap = 2;
+
+    anchor.item = menu_rect{198, 40, 100, 90};
+    menu_rect r = menu_place(anchor, MENU_WIDTH, MENU_HEIGHT);
+    CHECK(r.x == 300);
+    CHECK(r.y == 40);
+
+    anchor.item.x = 199;
+    r = menu_place(anchor, MENU_WIDTH, MENU_HEIGHT);
+    CHECK(r.x == 97);
+    CHECK(r.y == 40);
+}
+
+TEST_CASE("menu place: moved up to the screen's bottom edge", "[menu_place]") {
+    menu_anchor anchor = anchor_in_window();
+    anchor.screen = menu_rect{0, 20, 1000, 300};
+    anchor.item = menu_rect{10, 250, 380, 44};
+
+    CHECK(menu_place(anchor, MENU_WIDTH, MENU_HEIGHT).y == 260);
+    // never above the screen's top edge
+    CHECK(menu_place(anchor, MENU_WIDTH, 400).y == 20);
+
+    anchor.screen = menu_rect{};
+    CHECK(menu_place(anchor, MENU_WIDTH, MENU_HEIGHT).y == 294);
+}

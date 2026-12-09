@@ -59,6 +59,9 @@ struct config_diagnostic final {
 
 constexpr std::string_view CONFIG_BUILTIN_PREFIX = "builtin.";
 
+// takes prefix triggers only
+constexpr std::string_view CONFIG_HELP_PLUGIN = "builtin.help";
+
 // "<path>:<line>: <message>", or "<path>: <message>" without a line
 std::string config_format_diagnostic(std::string_view path, const config_diagnostic &diagnostic);
 
