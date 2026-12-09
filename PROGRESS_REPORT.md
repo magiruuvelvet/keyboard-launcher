@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the keyboard model and the action menu as a popup window. Next: the image provider and visibility hints. Plan 0001 is at spec revision 21 and impl revision 18; 0002 is a rough revision 4 and 0003 a draft revision 1. The suite has 96 test cases. The clipboard, the window and the menu popup on xcb have no automated test and need checking on the host.
+Last landed: the keyboard model and the action menu as a popup window. Next: the image provider and visibility hints. Plan 0001 is at spec revision 21 and impl revision 18; 0002 is a rough revision 4, and 0003 and 0004 are drafts at revision 1. The suite has 96 test cases. The clipboard, the window and the menu popup on xcb have no automated test and need checking on the host.
 
 ## References
 
@@ -20,6 +20,7 @@ Last landed: the keyboard model and the action menu as a popup window. Next: the
 - [`docs/plans/0001-initial-impl.md`](docs/plans/0001-initial-impl.md) is its implementation part.
 - [`docs/plans/0002-bundled-plugins.md`](docs/plans/0002-bundled-plugins.md) specifies the bundled plugins, referred to as 0002 below; [`0002-bundled-plugins-impl.md`](docs/plans/0002-bundled-plugins-impl.md) is its implementation part.
 - [`docs/plans/0003-i18n.md`](docs/plans/0003-i18n.md) specifies internationalization, referred to as 0003 below. It is a draft until the catalog format is chosen.
+- [`docs/plans/0004-resize-flash.md`](docs/plans/0004-resize-flash.md) covers the window flashing while typing, referred to as 0004 below; [`0004-resize-flash-impl.md`](docs/plans/0004-resize-flash-impl.md) is its implementation part. It is a low-priority draft until investigated.
 
 ## TODO
 
@@ -47,6 +48,7 @@ The order is the intended implementation order and may be resorted.
 20. [ ] Plugins: video files, desktop entries
 21. [ ] 0002 plugins: freerdp, video-random, mpv
 22. [ ] 0002 plugins: dns, virsh, pass
+23. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
 
