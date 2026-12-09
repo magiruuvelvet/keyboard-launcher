@@ -44,7 +44,7 @@ struct image_update final {
     std::string image;
 };
 
-// one generation's updates drained from an instance. images only name keys pushed in that
+// one generation's updates drained from an instance. images only refer to keys pushed in that
 // generation and apply after items
 struct section_updates final {
     u64 generation = 0;
@@ -72,7 +72,7 @@ struct section_change final {
 };
 
 // both copy plugin memory only after checking each length and count against the KBL_MAX_*
-// limits, and validate UTF-8 on the copy. false with error naming the violation; out is then
+// limits, and validate UTF-8 on the copy. false with error describing the violation; out is then
 // unspecified
 bool results_copy_action(const kbl_action &action, result_action *out, std::string *error);
 bool results_copy_item(const kbl_item &item, result_item *out, std::string *error);

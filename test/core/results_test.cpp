@@ -170,7 +170,7 @@ TEST_CASE("results: item rejections", "[results]") {
     SECTION("null actions") {
         CHECK(item_rejection(make_item(nullptr, 2)) == "actions is null with count 2");
     }
-    SECTION("an invalid action names its index") {
+    SECTION("an invalid action's error gives its index") {
         const kbl_action actions[] = {make_action(KBL_ACTION_OPEN, one, 1), make_action(9, one, 1)};
         CHECK(item_rejection(make_item(actions, 2)) == "actions[1].kind 9 is unknown");
     }

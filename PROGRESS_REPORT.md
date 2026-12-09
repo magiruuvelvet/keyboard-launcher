@@ -4,7 +4,7 @@ Last updated 2026-12-06.
 
 This report tracks where the implementation stands relative to the plan. It is updated as items land, following these rules.
 
-- The status paragraph is rewritten on every update and stays under 80 words. It names the last landed item, the next item, the plan revision and the test count, plus at most one open caveat. It never recounts plan revisions or landed items, because the changelog and the checked-off items already hold them.
+- The status paragraph is rewritten on every update and stays under 80 words. It states the last landed item, the next item, the plan revision and the test count, plus at most one open caveat. It never recounts plan revisions or landed items, because the changelog and the checked-off items already hold them.
 - TODO items are keyword based, never full sentences.
 - A finished item is checked off without adding anything. If what landed differs from the item, the item is rewritten at its current length.
 - Unchecked items are rewritten as the implementation materializes and upcoming work becomes concrete.

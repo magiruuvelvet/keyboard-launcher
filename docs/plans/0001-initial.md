@@ -297,7 +297,7 @@ instances:
 - On startup, an invalid configuration does not stop the host. It runs with no instances and shows the configuration errors as host diagnostics (section 7.6). IPC commands keep working, `reload` included.
 - On `reload`, the new configuration is fully parsed and validated before anything changes. If it is invalid, the running instances stay untouched, the host diagnostics are replaced by its errors, and the client receives them in an `error` response.
 - A valid reload destroys all instances (section 10.7), unloads all libraries, then loads and creates the new set in configured order. A non-empty query then starts a new generation in the new set.
-- A base name `foo` names the file `foo` plus the platform's shared library suffix. A library comes from the first `plugin_paths` directory that contains its file. A file that fails to load does not fall through to later directories.
+- A base name `foo` refers to the file `foo` plus the platform's shared library suffix. A library comes from the first `plugin_paths` directory that contains its file. A file that fails to load does not fall through to later directories.
 - An instance whose library is missing, fails to load, has a mismatched ABI version or an invalid descriptor (section 10.2), or fails creation is disabled and becomes a host diagnostic of the form `instance <name>: <reason>`, with `create failed` as the reason for a failed creation. It does not prevent other instances from loading. `reload` reports such failures in its `error` response after completing the load, which includes the outcome of every `create`. The host waits for those outcomes without blocking its UI thread and takes no further IPC command until it has responded.
 
 ## 9. Built-in sources

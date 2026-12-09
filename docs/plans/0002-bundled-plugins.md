@@ -120,7 +120,7 @@ Looks up records with the syntax `dns <type> <domain>`.
 - Lookups go to the system's configured recursive resolvers. The hosts file and other name service sources are not consulted.
 - On the lookup trigger, `query` first calls the host's `wait` service with `debounce_ms` (0001 section 10.3) and returns without a lookup if the generation was canceled meanwhile. Only the latest query of a typing burst therefore reaches the network. Type suggestions are pushed without waiting. A lookup still in flight when canceled is abandoned.
 - Each answer record becomes one item in answer order. The title is the record data in presentation format, with TXT strings concatenated unquoted. The subtitle is type, TTL and owner name. The only action is `copy` of the title.
-- An unknown type, a non-success response code (such as `NXDOMAIN` or `SERVFAIL`), an empty answer or a timeout yields one item without actions naming the outcome.
+- An unknown type, a non-success response code (such as `NXDOMAIN` or `SERVFAIL`), an empty answer or a timeout yields one action-less item stating the outcome.
 
 Example triggers: regex `dns\s+(\S+)\s+(\S+)` (lookup), regex `dns(?:\s+(\S*))?` (suggestion).
 
@@ -150,7 +150,7 @@ Reads credentials from exactly one Secret Service collection on the session bus 
 | `collection` | required | Collection label, or a D-Bus object path when the value starts with `/`. |
 | `subtitle_attribute` | `username` | Attribute shown as subtitle. |
 
-- Only the configured collection is ever accessed. A label that matches no collection or several collections yields one item without actions naming the problem.
+- Only the configured collection is ever accessed. A label that matches no collection or several collections yields one action-less item describing the problem.
 - A query lists the collection's items by label and attributes, without retrieving any secret. The order is bytewise by label, filtered by capture 1 over the label and attribute values.
 - The default action "Copy secret" is an `invoke` that fetches the secret and hands over a follow-up `copy` with `sensitive` set (0001 sections 6.3 and 10.6). If the item has the subtitle attribute, a declarative `copy` of that attribute follows as a second action.
 - If the item or collection is locked, `invoke` requests an unlock and waits for the service's prompt to complete. A dismissed prompt returns "hide" without a follow-up.
@@ -167,7 +167,7 @@ Evaluates the whole query as an arithmetic expression, without a prefix. The plu
 - Operators, from lowest to highest precedence, are `+ -`, `* /`, unary `-` and `^`. `^` is right-associative and binds tighter than unary minus, so `-2^2` is `-4`. Parentheses group, and whitespace is ignored.
 - Functions take one parenthesized argument: `sqrt`, `cbrt`, `abs`, `exp`, `ln`, `log` (base 10), `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil` and `round`. Angles are in radians. The constants are `pi` and `e`. Names are lowercase and match exactly.
 - A query that is not a complete expression, such as `3+` or `sqrt(`, yields no items. This keeps the section absent while the user is typing.
-- A complete expression without a finite result, such as `1/0` or `sqrt(-1)`, reports a plugin diagnostic naming the problem and yields no items.
+- A complete expression without a finite result, such as `1/0` or `sqrt(-1)`, reports a plugin diagnostic that describes the problem and yields no items.
 - Otherwise the plugin pushes one item. Its title is the result and its subtitle is the query. The completion is the result. The only action is `copy` of the result.
 - The result text is the shortest decimal that reads back as the same value. It is always a valid expression itself, so Tab followed by more input chains calculations.
 - Arithmetic is IEEE 754 binary64 and shows its rounding errors (`0.1+0.2` gives `0.30000000000000004`). A future revision may switch to a decimal arithmetic library that bypasses the FPU entirely for mathematically correct results. libqalculate is a candidate; whether it avoids the FPU is still to be investigated.

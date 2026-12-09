@@ -77,7 +77,7 @@ const char *kind_name(action_kind kind) {
     }
 }
 
-// prefix names the action in messages, such as "actions[2]."
+// prefix identifies the action in messages, such as "actions[2]."
 bool copy_action(const kbl_action &action, std::string_view prefix, result_action *out, std::string *error) {
     if (!kind_from(action.kind, &out->kind)) {
         *error = fmt::format("{}kind {} is unknown", prefix, action.kind);
