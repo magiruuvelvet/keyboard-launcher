@@ -38,6 +38,9 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/compiler_flags.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/sanitizers.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/lto.cmake")
 
+# before every C++ target, the bundled dependencies included
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/stdlib.cmake")
+
 add_subdirectory(libs)
 
 # system packages

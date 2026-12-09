@@ -49,19 +49,26 @@
             "inherits": ["tsan", "base"]
         },
         {
+            "name": "sandbox-base",
+            "hidden": true,
+            "cacheVariables": {
+                "KBD_LAUNCHER_STDLIB_FROM_QT": "ON"
+            }
+        },
+        {
             "name": "sandbox",
             "displayName": "Sandbox debug",
-            "inherits": "base"
+            "inherits": ["sandbox-base", "base"]
         },
         {
             "name": "sandbox-asan-ubsan",
             "displayName": "Sandbox ASan and UBSan",
-            "inherits": ["asan-ubsan", "base"]
+            "inherits": ["sandbox-base", "asan-ubsan", "base"]
         },
         {
             "name": "sandbox-tsan",
             "displayName": "Sandbox TSan",
-            "inherits": ["tsan", "base"]
+            "inherits": ["sandbox-base", "tsan", "base"]
         }
     ],
     "buildPresets": [
