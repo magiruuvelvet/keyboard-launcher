@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 15, 2026-12-06. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 16, 2026-12-09. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -28,7 +28,6 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 | `src/ui/theme.{h,cpp}` | Metrics and colors singleton. |
 | `src/ui/query_binder.{h,cpp}` | Query text behavior type. |
 | `src/ui/image_provider.{h,cpp}` | Asynchronous image provider. |
-| `src/ui/x11_activate.h`, `x11_activate_xcb.cpp`, `x11_activate_none.cpp` | Window activation, selected by `KBD_LAUNCHER_X11`. |
 | `src/ui/qml/*.qml` | `main`, `section_header`, `list_row`, `grid_row`, `action_menu`, `footer`. Each file's PascalCase type name comes from `QT_QML_SOURCE_TYPENAME`. |
 | `test/core/*_test.cpp` | One test file per core module. |
 | `test/ui/*_test.cpp` | Model, key filter, QML source rules. |
@@ -36,7 +35,7 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 
 ## X11
 
-- With `KBD_LAUNCHER_X11` on, activation uses `x11_activate_xcb.cpp`. With it off, activation is just `requestActivate`. The xcb code has no XWayland-specific path and behaves the same on a real X server.
+- With `KBD_LAUNCHER_X11` on, `main()` forces `QT_QPA_PLATFORM=xcb`. The host links no X11 library itself; Qt's xcb platform does all window management, with no XWayland-specific path.
 
 ## Event integration
 
@@ -79,6 +78,6 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 - Metrics and colors come from a C++ theme singleton. Row heights are fixed per row kind, except diagnostic rows, whose height C++ computes with `QTextLayout`. C++ derives scroll positions, visibility hint sets and the action menu anchor from `contentY` and those heights.
 - The action menu shadow uses `MultiEffect`.
 - Images are loaded by an asynchronous image provider that resolves absolute paths and icon theme names.
-- The window is a frameless `Qt::Tool` window that stays on top. On show, C++ centers it horizontally on the `QGuiApplication::screenAt(QCursor::pos())` screen, with its top edge at `window.top` times the height of that screen's `availableGeometry()`, then calls `show`, `raise` and `requestActivate`. With `KBD_LAUNCHER_X11` on, it also sends `_NET_ACTIVE_WINDOW` to the root window with source indication 2, through `QNativeInterface::QX11Application`.
+- The window is a frameless `Qt::Tool` window that stays on top. On show, C++ centers it horizontally on the `QGuiApplication::screenAt(QCursor::pos())` screen, with its top edge at `window.top` times the height of that screen's `availableGeometry()`, then calls `show`, `raise` and `requestActivate`. On xcb, `requestActivate` already sends `_NET_ACTIVE_WINDOW`.
 - The window hides when `QWindow::activeChanged` reports that it lost activation.
 - A test rejects `.qml` files containing `function`, `on<Signal>:` handlers or `.js` imports.

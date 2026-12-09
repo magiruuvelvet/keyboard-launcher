@@ -30,7 +30,7 @@ set(_kbd_launcher_x11_default OFF)
 if(KBD_LAUNCHER_PLATFORM STREQUAL "LINUX" OR KBD_LAUNCHER_PLATFORM_BSD)
     set(_kbd_launcher_x11_default ON)
 endif()
-option(KBD_LAUNCHER_X11 "Run as an X11 client through xcb, which allows placing and activating the window" ${_kbd_launcher_x11_default})
+option(KBD_LAUNCHER_X11 "Run as an X11 client through Qt's xcb platform, which allows placing and activating the window" ${_kbd_launcher_x11_default})
 unset(_kbd_launcher_x11_default)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fingerprint.cmake")
@@ -43,7 +43,6 @@ add_subdirectory(libs)
 # system packages
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_qt.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_pcre2.cmake")
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_xcb.cmake") # after dep_qt
 
 # set after the dependencies, which keep their own output layout
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")

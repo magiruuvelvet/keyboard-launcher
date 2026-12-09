@@ -1,6 +1,6 @@
 # Progress report
 
-Last updated 2026-12-06.
+Last updated 2026-12-09.
 
 This report tracks where the implementation stands relative to the plan. It is updated as items land, following these rules.
 
@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the quit, reload and help builtins, the reload flow and the degraded start. Next: the window, its placement and focus handling. Plan 0001 is at spec revision 18 and impl revision 15; 0002 is a rough revision 4 and 0003 a draft revision 1. The suite has 86 test cases. The clipboard and the xcb path have no automated test yet and need checking on the host.
+Last landed: the quit, reload and help builtins, the reload flow and the degraded start. Next: the window, its placement and focus handling. Plan 0001 is at spec revision 18 and impl revision 16; 0002 is a rough revision 4 and 0003 a draft revision 1. The suite has 86 test cases. The clipboard and the xcb path have no automated test yet and need checking on the host.
 
 ## References
 
@@ -26,7 +26,7 @@ Last landed: the quit, reload and help builtins, the reload flow and the degrade
 The order is the intended implementation order and may be resorted.
 
 1. [x] Build: Qt 6.9, QML module, PCRE2, rapidyaml
-2. [x] Build: `KBD_LAUNCHER_X11`, xcb
+2. [x] Build: `KBD_LAUNCHER_X11`, Qt xcb feature check
 3. [x] Plugin ABI header
 4. [x] Paths, log, env snapshot
 5. [x] Config: guarded parse, conversion, validation, UTF-8 check
@@ -49,6 +49,8 @@ The order is the intended implementation order and may be resorted.
 22. [ ] 0002 plugins: dns, virsh, pass
 
 ## Changelog
+
+- 2026-12-09: The host no longer links libxcb to send its own `_NET_ACTIVE_WINDOW`. Qt's xcb platform already sends it from `requestActivate`. The extra request was redundant. Forcing the xcb platform stays.
 
 - 2026-12-06: Builtins reach the host through core calls on their instance token instead of a control table passed to `create`. A quit or reload request travels back with the invoke result and runs on the main thread, and help reads a mutex-guarded catalog, since create failures arrive after the load.
 
