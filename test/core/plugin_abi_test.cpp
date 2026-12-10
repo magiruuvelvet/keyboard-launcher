@@ -99,8 +99,10 @@ TEST_CASE("plugin abi: calls cross between C and C++", "[plugin_abi]") {
     REQUIRE(plugin->create(&host, instance, &state));
     REQUIRE(state != nullptr);
 
-    const kbl_str captures[2] = {str_from("v clip.mkv"), str_from("clip.mkv")};
-    const kbl_match match{str_from("v clip.mkv"), 3, captures, 2};
+    // the C plugin plays the last set capture
+    const kbl_str captures[3] = {str_from("v clip.mkv"), str_from("clip.mkv"), str_from("")};
+    const bool capture_set[3] = {true, true, false};
+    const kbl_match match{str_from("v clip.mkv"), 3, captures, capture_set, 3};
     plugin->query(state, 42, &match);
 
     CHECK(rec.instance == instance);

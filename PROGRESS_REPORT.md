@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the platform `open` handler. Next: the capture set flags. Plan 0001 is at spec revision 26 and impl revision 23; 0002 is a rough revision 4, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 102 test cases. 0002 needs its revision before any plugin lands.
+Last landed: the capture set flags. Next: the YAML services for plugins. Plan 0001 is at spec revision 26 and impl revision 24; 0002 is a rough revision 4, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 102 test cases. 0002 needs its revision before any plugin lands.
 
 ## References
 
@@ -47,7 +47,7 @@ The order is the intended implementation order and may be resorted.
 19. [x] UI: hover selects, left click runs the default action, right click and Menu key open the action menu, menu hover and click, outside press consumed, `mouse.middle_click_paste` config bool, clicks on diagnostic rows ignored
 20. [x] QML source rules test
 21. [x] Core: platform `open` handler, Linux and BSD `xdg-open`
-22. [ ] ABI: capture set flags
+22. [x] ABI: capture set flags
 23. [ ] ABI: YAML parse, read and free services, shared rule pass with config
 24. [ ] ABI: translate service, stub lookup, named placeholders, one/other plurals, window texts through it
 25. [ ] 0002 revision: video files, desktop entries, plugin helper home

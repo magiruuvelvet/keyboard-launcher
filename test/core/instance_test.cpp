@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -140,9 +141,10 @@ instance_ptr start(probe *p, instance_params params) {
 }
 
 void run_query(kbl_instance *instance, u64 generation, std::vector<std::string> captures) {
+    const std::string query = captures.empty() ? "" : captures[0];
     trigger_hit hit;
-    hit.captures = std::move(captures);
-    instance_query(instance, generation, hit.captures.empty() ? "" : hit.captures[0], hit);
+    hit.captures.assign(captures.begin(), captures.end());
+    instance_query(instance, generation, query, hit);
 }
 
 instance_updates drain(kbl_instance *instance) {
@@ -262,8 +264,9 @@ TEST_CASE("instance: a query stages layout, items, images and diagnostics", "[in
     std::string match_text;
     p.on_query = [&match_text](probe *self, u64 generation, const kbl_match *match) {
         match_text = fmt::format(
-            "{} {} {} {}", str_view(match->query), match->trigger_index, match->capture_count,
-            match->captures[1].ptr[match->captures[1].len] == '\0');
+            "{} {} {} {} {} {} {} {}", str_view(match->query), match->trigger_index, match->capture_count,
+            match->captures[1].ptr[match->captures[1].len] == '\0', match->capture_set[0], match->capture_set[1],
+            match->capture_set[2], match->captures[2].ptr != nullptr && match->captures[2].len == 0);
         const kbl_host *host = self->host;
         host->set_layout(self->instance, generation, KBL_LAYOUT_GRID);
         host->set_layout(self->instance, generation, 7);
@@ -280,11 +283,11 @@ TEST_CASE("instance: a query stages layout, items, images and diagnostics", "[in
 
     trigger_hit hit;
     hit.trigger_index = 2;
-    hit.captures = {"vid foo", "foo"};
+    hit.captures = {"vid foo", "foo", std::nullopt};
     instance_query(instance.get(), 5, "vid foo", hit);
     REQUIRE(wait_calls(&p, 2));
-    CHECK(calls(&p)[1] == "query 5 vid foo foo");
-    CHECK(match_text == "vid foo 2 2 true");
+    CHECK(calls(&p)[1] == "query 5 vid foo foo ");
+    CHECK(match_text == "vid foo 2 3 true true true false true");
     CHECK(instance_generation(instance.get()) == 5);
 
     instance_updates updates = drain(instance.get());

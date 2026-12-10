@@ -7,7 +7,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <new>
+#include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 struct trigger_regex final {
     pcre2_code *code;
@@ -45,7 +48,7 @@ PCRE2_SPTR subject(std::string_view text) {
     return reinterpret_cast<PCRE2_SPTR>(text.data());
 }
 
-bool match_regex(trigger_regex *regex, std::string_view query, std::vector<std::string> *captures) {
+bool match_regex(trigger_regex *regex, std::string_view query, std::vector<std::optional<std::string>> *captures) {
     const int rc = pcre2_match(regex->code, subject(query), query.size(), 0, 0, regex->match_data, nullptr);
 
     // negative is no match or a matching error such as a hit limit. both select nothing
@@ -62,7 +65,7 @@ bool match_regex(trigger_regex *regex, std::string_view query, std::vector<std::
         const PCRE2_SIZE start = ovector[2 * i];
         const PCRE2_SIZE end = ovector[2 * i + 1];
         if (start == PCRE2_UNSET || end < start || end > query.size()) {
-            captures->emplace_back();
+            captures->emplace_back(std::nullopt);
         } else {
             captures->emplace_back(query.substr(start, end - start));
         }

@@ -4,6 +4,7 @@
 #include "core/types.h"
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -27,10 +28,10 @@ struct trigger_error final {
     std::string message;
 };
 
-// captures[0] is the full query. unset regex groups are empty
+// captures[0] is the full query. a regex group that took no part in the match is nullopt
 struct trigger_hit final {
     u32 trigger_index = 0;
-    std::vector<std::string> captures;
+    std::vector<std::optional<std::string>> captures;
 };
 
 // false with error for an invalid regex or exhausted memory

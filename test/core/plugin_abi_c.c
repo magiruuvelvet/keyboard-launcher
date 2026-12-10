@@ -32,7 +32,11 @@ static void c_destroy(void *state) {
 
 static void c_query(void *state, uint64_t generation, const kbl_match *match) {
     const c_plugin_state *self = (const c_plugin_state *)state;
-    const kbl_str argv[2] = {c_str("mpv"), match->captures[match->capture_count - 1]};
+    uint32_t last = match->capture_count - 1;
+    while (last > 0 && !match->capture_set[last]) {
+        --last;
+    }
+    const kbl_str argv[2] = {c_str("mpv"), match->captures[last]};
     const kbl_action action = {c_str("Play"), KBL_ACTION_SPAWN, 0, argv, 2, c_str("/tmp")};
     const kbl_item item = {
         c_str("key"), c_str("title"), c_str("subtitle"), c_str("video"), c_str("completion"), &action, 1};

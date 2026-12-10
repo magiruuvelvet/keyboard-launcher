@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -11,7 +12,7 @@
 
 namespace {
 
-using strings = std::vector<std::string>;
+using strings = std::vector<std::optional<std::string>>;
 
 trigger compile(trigger_match match, std::string_view pattern) {
     config_trigger source;
@@ -79,9 +80,9 @@ TEST_CASE("trigger: regex is anchored at both ends", "[trigger]") {
 
 TEST_CASE("trigger: regex captures", "[trigger]") {
     std::vector<trigger> triggers = one(trigger_match::regex, "(a)|(b)(x)?");
-    CHECK(select(&triggers, "a") == strings{"a", "a", "", ""});
-    CHECK(select(&triggers, "b") == strings{"b", "", "b", ""});
-    CHECK(select(&triggers, "bx") == strings{"bx", "", "b", "x"});
+    CHECK(select(&triggers, "a") == strings{"a", "a", std::nullopt, std::nullopt});
+    CHECK(select(&triggers, "b") == strings{"b", std::nullopt, "b", std::nullopt});
+    CHECK(select(&triggers, "bx") == strings{"bx", std::nullopt, "b", "x"});
 
     // capture 0 stays the full query even when \K moves the match start
     std::vector<trigger> keep = one(trigger_match::regex, "a\\K(b)");

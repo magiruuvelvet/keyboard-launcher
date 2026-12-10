@@ -2,13 +2,16 @@
 
 #include "core/log.h"
 #include "core/str.h"
+#include "core/trigger.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <concepts>
 #include <condition_variable>
+#include <cstddef>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <optional>
@@ -30,9 +33,9 @@ struct instance_task final {
 
     kind_t kind = TASK_DESTROY;
     u64 generation = 0;
-    u32 trigger_index = 0;
     std::string query;
-    std::vector<std::string> strings; // captures for query, keys for visible
+    trigger_hit hit;                  // query only
+    std::vector<std::string> strings; // keys for visible
     std::string action_id;
     std::string item_key;
 };
@@ -190,12 +193,23 @@ void run_task(kbl_instance *instance, instance_task *task) {
     const kbl_plugin *plugin = instance->plugin;
     switch (task->kind) {
         case instance_task::TASK_QUERY: {
-            const std::vector<kbl_str> captures = str_list(task->strings);
+            const std::size_t count = task->hit.captures.size();
+            std::vector<kbl_str> captures;
+            captures.reserve(count);
+            // std::vector<bool> has no contiguous bool storage to hand out
+            const std::unique_ptr<bool[]> capture_set = std::make_unique<bool[]>(count);
+            for (std::size_t i = 0; i < count; ++i) {
+                const std::optional<std::string> &capture = task->hit.captures[i];
+                captures.push_back(capture.has_value() ? str_from(*capture) : str_from(""));
+                capture_set[i] = capture.has_value();
+            }
+
             kbl_match match{};
             match.query = str_from(task->query);
-            match.trigger_index = task->trigger_index;
+            match.trigger_index = task->hit.trigger_index;
             match.captures = captures.data();
-            match.capture_count = static_cast<u32>(captures.size());
+            match.capture_set = capture_set.get();
+            match.capture_count = static_cast<u32>(count);
 
             set_query_generation(instance, task->generation);
             plugin->query(instance->plugin_state, task->generation, &match);
@@ -539,9 +553,9 @@ void instance_query(kbl_instance *instance, u64 generation, std::string_view que
     instance_task task;
     task.kind = instance_task::TASK_QUERY;
     task.generation = generation;
-    task.trigger_index = hit.trigger_index;
     task.query.assign(query);
-    task.strings = hit.captures;
+    task.hit.trigger_index = hit.trigger_index;
+    task.hit.captures = hit.captures;
     enqueue(instance, std::move(task));
 }
 
