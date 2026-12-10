@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the YAML services for plugins. Next: the translate service. Plan 0001 is at spec revision 27 and impl revision 25; 0002 is a rough revision 4, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 108 test cases. 0002 needs its revision before any plugin lands.
+Last landed: the translate service. Next: host diagnostics as message templates. Plan 0001 is at spec revision 27 and impl revision 26; 0002 is a rough revision 4, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 113 test cases. 0002 needs its revision before any plugin lands.
 
 ## References
 
@@ -49,14 +49,17 @@ The order is the intended implementation order and may be resorted.
 21. [x] Core: platform `open` handler, Linux and BSD `xdg-open`
 22. [x] ABI: capture set flags
 23. [x] ABI: YAML parse, read and free services, shared rule pass with config
-24. [ ] ABI: translate service, stub lookup, named placeholders, one/other plurals, window texts through it
-25. [ ] 0002 revision: video files, desktop entries, plugin helper home
-26. [ ] Plugins: video files, desktop entries
-27. [ ] 0002 plugins: freerdp, video-random, mpv
-28. [ ] 0002 plugins: dns, virsh, pass, calc
-29. [ ] 0004: resize flash while typing (low priority)
+24. [x] ABI: translate service, stub lookup, named placeholders, one/other plurals, window texts except host diagnostic bodies through it
+25. [ ] i18n: host diagnostics as message templates, rendered when shown
+26. [ ] 0002 revision: video files, desktop entries, plugin helper home
+27. [ ] Plugins: video files, desktop entries
+28. [ ] 0002 plugins: freerdp, video-random, mpv
+29. [ ] 0002 plugins: dns, virsh, pass, calc
+30. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-10: Host diagnostic bodies stay formatted source-language strings for now and get their own item. Translating them means storing about 60 messages across config, loader and host as templates with arguments, which would have buried the translate service in one large change. The problems header already goes through the lookup.
 
 - 2026-12-10: A plugin YAML document is a copy of the parsed tree with its own string pool, not the parser's arena kept alive. Host strings need a NUL terminator, which rapidyaml's in-place scalars lack. Children sit next to each other, so a single node read gives kind, line, key, scalar and child range.
 

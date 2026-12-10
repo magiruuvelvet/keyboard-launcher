@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 25, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 26, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -19,6 +19,7 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 |---|---|
 | `src/core/host.{h,cpp}` | Reload, activation. |
 | `src/core/yaml_doc.h` | Plugin YAML documents, implemented in `config_yaml.cpp` next to the guarded parse and the rule pass the configuration shares. |
+| `src/core/i18n.{h,cpp}` | Qt-free translation lookup, plural selection and placeholder substitution. The lookup finds nothing until catalogs exist. |
 | `src/core/catalog.{h,cpp}` | Instance list that `help` reads, shared with builtin workers. |
 | `src/core/spawn.h`, `spawn_posix.cpp` | Detached child start. |
 | `src/core/spawn_open_xdg.cpp` | `open` handler argv on Linux and the BSDs. |
@@ -62,10 +63,7 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 
 ## Translation
 
-- `kbl_host` gains `translate(kbl_instance *, const kbl_message *, char *out, size_t capacity)` returning `size_t`. `kbl_message` holds `context`, `singular`, `plural`, `uint64_t count`, `const kbl_arg *args` and `uint32_t arg_count`; `kbl_arg` is a `name` and `value` pair. `KBL_MAX_MESSAGE_ARGS` is 32.
-- `src/core/i18n.{h,cpp}` holds the Qt-free lookup and substitution: `i18n_translate` takes the namespace, the message and an output `std::string`. Its lookup is a stub that finds nothing; the pattern parser validates and substitutes either way.
-- The host and built-in namespace is a core constant; plugin instances use their descriptor id. The ABI service resolves the namespace from the instance token.
-- Every window text goes through `i18n_translate`: the problems header in `diagnostics.cpp`, the footer and menu labels in `result_model.cpp`, the built-in item titles and action labels, `help` subtitles, and host diagnostics, which are logged before translation. `src/ui` converts the result with `ui_qstring`.
+- Host diagnostics become message templates with named arguments instead of formatted strings: config conversion and validation, plugin loader reasons, and `instance <name>: <reason>` in `host.cpp`. The host stores them unrendered, logs them and sends them over IPC rendered in the source language, and `src/ui` renders them through `i18n_translate` when shown. Nested texts such as the expected-value descriptions in `config_yaml.cpp` are translated before they become arguments, while third-party messages (PCRE2, rapidyaml) stay as delivered.
 
 ## Routing and results
 

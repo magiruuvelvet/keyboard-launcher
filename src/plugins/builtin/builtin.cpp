@@ -3,6 +3,7 @@
 #include "core/catalog.h"
 #include "core/config.h"
 #include "core/host.h"
+#include "core/i18n.h"
 #include "core/instance.h"
 #include "core/plugin_abi.h"
 #include "core/str.h"
@@ -17,7 +18,11 @@
 
 namespace {
 
-// one item whose invoke hands request to the host
+std::string host_text(std::string_view text) {
+    return i18n_text(I18N_HOST_DOMAIN, "", text);
+}
+
+// one item whose invoke hands request to the host. title, subtitle and label are source texts
 struct single_item final {
     std::string_view key;
     std::string_view title;
@@ -72,17 +77,20 @@ void single_query(void *state, u64 generation, const kbl_match *) {
     const builtin_state *s = static_cast<const builtin_state *>(state);
     const single_item &spec = *s->item;
     const kbl_str args[] = {str_from(spec.key)};
+    const std::string label = host_text(spec.label);
+    const std::string title = host_text(spec.title);
+    const std::string subtitle = host_text(spec.subtitle);
 
     kbl_action action{};
-    action.label = str_from(spec.label);
+    action.label = str_from(label);
     action.kind = KBL_ACTION_INVOKE;
     action.args = args;
     action.arg_count = 1;
 
     kbl_item item{};
     item.key = str_from(spec.key);
-    item.title = str_from(spec.title);
-    item.subtitle = str_from(spec.subtitle);
+    item.title = str_from(title);
+    item.subtitle = str_from(subtitle);
     item.image = str_from(spec.image);
     item.actions = &action;
     item.action_count = 1;
@@ -175,11 +183,15 @@ std::string help_triggers(const std::vector<config_trigger> &triggers) {
     return out;
 }
 
+// descriptor texts translate within the plugin's domain. a configured plugin value is data
 std::string help_subtitle(const catalog_entry &entry) {
     const std::string triggers = help_triggers(entry.triggers);
+    const bool translated = !entry.domain.empty();
+    const std::string plugin = translated ? i18n_text(entry.domain, "", entry.plugin) : entry.plugin;
+    const std::string description = translated ? i18n_text(entry.domain, "", entry.description) : entry.description;
     const std::string_view parts[] = {
-        entry.plugin,
-        entry.failure.empty() ? entry.description : entry.failure,
+        plugin,
+        entry.failure.empty() ? std::string_view{description} : std::string_view{entry.failure},
         triggers,
     };
 
@@ -229,6 +241,8 @@ void help_query(void *state, u64 generation, const kbl_match *match) {
     // sized up front: items point into the other vectors until push_items returns. each item has
     // up to HELP_ACTIONS actions with one argument each, in consecutive slots
     constexpr std::size_t HELP_ACTIONS = 2;
+    const std::string use_prefix = host_text("Use prefix");
+    const std::string copy_name = host_text("Copy name");
     std::vector<std::string> subtitles(listed.size());
     std::vector<kbl_str> args(listed.size() * HELP_ACTIONS);
     std::vector<kbl_action> actions(listed.size() * HELP_ACTIONS);
@@ -255,9 +269,9 @@ void help_query(void *state, u64 generation, const kbl_match *match) {
             ++item.action_count;
         };
         if (!prefix.empty()) {
-            add_action("Use prefix", KBL_ACTION_SET_QUERY, prefix);
+            add_action(use_prefix, KBL_ACTION_SET_QUERY, prefix);
         }
-        add_action("Copy name", KBL_ACTION_COPY, entry.name);
+        add_action(copy_name, KBL_ACTION_COPY, entry.name);
     }
     s->host->push_items(s->instance, generation, items.data(), static_cast<u32>(items.size()));
 }

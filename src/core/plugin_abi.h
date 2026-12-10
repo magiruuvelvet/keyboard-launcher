@@ -137,6 +137,29 @@ typedef struct kbl_yaml_node {
     uint32_t count;
 } kbl_yaml_node;
 
+enum {
+    KBL_MAX_MESSAGE_ARGS = 32,
+};
+
+/* name is ASCII lowercase letters, digits and '_', starting with a letter */
+typedef struct kbl_arg {
+    kbl_str name;
+    kbl_str value;
+} kbl_arg;
+
+/* a source text with optional context. plural is empty for a message with a single form, which
+ * leaves count unused. otherwise the singular serves a count of 1, the plural every other count,
+ * and {count} stands for the count in decimal. {name} placeholders take the argument of that name,
+ * {{ and }} stand for literal braces */
+typedef struct kbl_message {
+    kbl_str context;
+    kbl_str singular;
+    kbl_str plural;
+    uint64_t count;
+    const kbl_arg *args;
+    uint32_t arg_count;
+} kbl_message;
+
 /* host services. every entry is callable from any thread unless stated otherwise. calls for a
  * superseded generation are accepted and discarded */
 typedef struct kbl_host {
@@ -171,6 +194,11 @@ typedef struct kbl_host {
     bool (*yaml_node)(const kbl_yaml_doc *doc, uint32_t id, kbl_yaml_node *out);
     /* null is ignored */
     void (*yaml_free)(kbl_instance *instance, kbl_yaml_doc *doc);
+    /* translates message for the instance's plugin and replaces its placeholders. writes the
+     * UTF-8 result and a NUL into out only when capacity holds both, and returns the result's
+     * length without the NUL either way. invalid UTF-8, an invalid argument name, an empty
+     * singular or an exceeded limit yields an empty result and 0, and is logged */
+    size_t (*translate)(kbl_instance *instance, const kbl_message *message, char *out, size_t capacity);
 } kbl_host;
 
 /* all calls run serially on the instance's worker thread. host and instance stay valid until

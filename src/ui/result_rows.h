@@ -35,9 +35,6 @@ void rows_build(
     std::span<const std::string> host_diagnostics, selection_sections sections, u32 columns,
     std::vector<result_row> *out);
 
-// header text of the host diagnostics section
-std::string rows_problems_header(u32 count);
-
 // the row holding the selected item, or false
 bool rows_find_selected(std::span<const result_row> rows, const selection &s, u32 *out);
 

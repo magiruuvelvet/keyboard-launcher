@@ -1,5 +1,6 @@
 #include "ui/result_model.h"
 
+#include "core/diagnostics.h"
 #include "core/host.h"
 #include "core/results.h"
 #include "ui/image_provider.h"
@@ -21,18 +22,23 @@
 
 namespace {
 
-// window texts
-const QString KEY_ENTER = QStringLiteral("Enter");
-const QString KEY_TAB = QStringLiteral("Tab");
-const QString KEY_ALT = QStringLiteral("Alt");
-const QString KEY_ESC = QStringLiteral("Esc");
+// source texts of window texts, translated on every use
+constexpr std::string_view KEY_ENTER = "Enter";
+constexpr std::string_view KEY_TAB = "Tab";
+constexpr std::string_view KEY_ALT = "Alt";
+constexpr std::string_view KEY_ESC = "Esc";
+constexpr std::string_view LABEL_RUN = "run";
+constexpr std::string_view LABEL_COMPLETE = "complete";
+constexpr std::string_view LABEL_ACTIONS = "actions";
+constexpr std::string_view LABEL_HIDE = "hide";
+constexpr std::string_view LABEL_RUN_ACTION = "run action";
+constexpr std::string_view LABEL_CLOSE_MENU = "close menu";
+
 const QString KEY_SEPARATOR = QStringLiteral("/");
-const QString LABEL_RUN = QStringLiteral("run");
-const QString LABEL_COMPLETE = QStringLiteral("complete");
-const QString LABEL_ACTIONS = QStringLiteral("actions");
-const QString LABEL_HIDE = QStringLiteral("hide");
-const QString LABEL_RUN_ACTION = QStringLiteral("run action");
-const QString LABEL_CLOSE_MENU = QStringLiteral("close menu");
+
+QString key_name(std::string_view key) {
+    return ui_text("key", key);
+}
 
 QString kind_name(row_kind kind) {
     switch (kind) {
@@ -58,15 +64,15 @@ QVariantMap hint_part(const QString &text, bool key) {
 }
 
 // keys separated by KEY_SEPARATOR, then the label
-QVariantMap hint(std::initializer_list<QString> keys, const QString &label) {
+QVariantMap hint(std::initializer_list<std::string_view> keys, std::string_view label) {
     QVariantList parts;
-    for (const QString &key : keys) {
+    for (const std::string_view key : keys) {
         if (!parts.isEmpty()) {
             parts.push_back(hint_part(KEY_SEPARATOR, false));
         }
-        parts.push_back(hint_part(key, true));
+        parts.push_back(hint_part(key_name(key), true));
     }
-    parts.push_back(hint_part(label, false));
+    parts.push_back(hint_part(ui_text("footer", label), false));
     QVariantMap map;
     map.insert(QStringLiteral("parts"), parts);
     return map;
@@ -509,7 +515,7 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const {
             if (row.kind == row_kind::header) {
                 if (row.instance == ROWS_HOST) {
                     const auto count = static_cast<u32>(this->h != nullptr ? host_diagnostics(this->h).size() : 0);
-                    return ui_qstring(rows_problems_header(count));
+                    return ui_qstring(diagnostics_header(count));
                 }
                 if (this->h != nullptr && row.instance < host_instance_count(this->h)) {
                     return ui_qstring(host_instance_title(this->h, row.instance));
@@ -534,7 +540,7 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const {
         case ROLE_HINT:
             return selected ? ui_qstring(item->completion) : QString{};
         case ROLE_HINT_KEY:
-            return KEY_TAB;
+            return key_name(KEY_TAB);
         case ROLE_HAS_HINT:
             return selected && !item->completion.empty();
         case ROLE_CELLS:

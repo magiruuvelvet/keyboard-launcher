@@ -1,5 +1,6 @@
 #include "core/instance.h"
 
+#include "core/i18n.h"
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/str.h"
@@ -62,6 +63,7 @@ struct kbl_instance final {
     // immutable while the worker runs
     std::string name;
     const kbl_plugin *plugin = nullptr;
+    std::string domain;
     std::vector<config_setting> settings;
     u32 item_cap = 0;
     std::string private_dir;
@@ -552,6 +554,72 @@ void host_yaml_free(kbl_instance *instance, kbl_yaml_doc *doc) {
     yaml_doc_free(doc);
 }
 
+// copies every string of a plugin message, then translates the copy. false after logging a
+// violation
+bool translate_copy(const kbl_instance *instance, const kbl_message *message, std::string *out) {
+    if (message == nullptr) {
+        log_print(instance->name, "translate discarded: no message");
+        return false;
+    }
+    if (message->arg_count > KBL_MAX_MESSAGE_ARGS) {
+        log_print(
+            instance->name, "translate discarded: {} arguments, the limit is {}", message->arg_count,
+            +KBL_MAX_MESSAGE_ARGS);
+        return false;
+    }
+    if (message->args == nullptr && message->arg_count != 0) {
+        log_print(instance->name, "translate discarded: args is null with count {}", message->arg_count);
+        return false;
+    }
+
+    std::string context;
+    std::string singular;
+    std::string plural;
+    // names and values alternate
+    std::vector<std::string> strings(2 * message->arg_count);
+    const auto copy = [instance](std::string_view field, kbl_str value, std::string *to) {
+        const str_status status = str_copy(value, to);
+        if (status != str_status::ok) {
+            log_print(instance->name, "translate discarded: {}", str_status_message(field, value, status));
+        }
+        return status == str_status::ok;
+    };
+    if (!copy("context", message->context, &context) ||
+        !copy("singular", message->singular, &singular) ||
+        !copy("plural", message->plural, &plural)) {
+        return false;
+    }
+    std::vector<i18n_arg> args(message->arg_count);
+    for (u32 i = 0; i < message->arg_count; ++i) {
+        const kbl_arg &arg = message->args[i];
+        if (!copy(fmt::format("args[{}].name", i), arg.name, &strings[2 * i]) ||
+            !copy(fmt::format("args[{}].value", i), arg.value, &strings[2 * i + 1])) {
+            return false;
+        }
+        args[i] = i18n_arg{strings[2 * i], strings[2 * i + 1]};
+    }
+
+    i18n_message copied;
+    copied.context = context;
+    copied.singular = singular;
+    copied.plural = plural;
+    copied.count = message->count;
+    copied.args = args;
+    return i18n_translate(instance->domain, copied, out);
+}
+
+size_t host_translate(kbl_instance *instance, const kbl_message *message, char *out, size_t capacity) {
+    std::string result;
+    if (!translate_copy(instance, message, &result)) {
+        result.clear();
+    }
+    if (out != nullptr && capacity > result.size()) {
+        std::memcpy(out, result.data(), result.size());
+        out[result.size()] = '\0';
+    }
+    return result.size();
+}
+
 const kbl_host HOST_SERVICES = {
     host_setting,
     host_item_cap,
@@ -569,6 +637,7 @@ const kbl_host HOST_SERVICES = {
     host_yaml_load,
     yaml_doc_node,
     host_yaml_free,
+    host_translate,
 };
 
 const kbl_host *host_services() {
@@ -616,6 +685,7 @@ instance_ptr instance_start(instance_params params) {
 
     instance->name = std::move(params.name);
     instance->plugin = params.plugin;
+    instance->domain = std::move(params.domain);
     instance->settings = std::move(params.settings);
     instance->item_cap = params.item_cap;
     instance->private_dir = std::move(params.private_dir);

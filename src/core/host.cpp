@@ -4,6 +4,7 @@
 #include "core/config.h"
 #include "core/diagnostics.h"
 #include "core/env.h"
+#include "core/i18n.h"
 #include "core/instance.h"
 #include "core/log.h"
 #include "core/plugin_loader.h"
@@ -121,6 +122,15 @@ void remove_temporary_dir(const host *h, host_instance *hi) {
     hi->temporary_dir.clear();
 }
 
+// the translation namespace of an instance's texts, empty without a valid descriptor. builtins
+// share the host's
+std::string instance_domain(const config_instance &source, const plugin_module &module) {
+    if (module.info.id.empty()) {
+        return {};
+    }
+    return is_builtin(source) ? std::string{I18N_HOST_DOMAIN} : module.info.id;
+}
+
 // false with error when the instance stays disabled
 bool load_instance(host *h, const config_instance &source, host_instance *out, std::string *error) {
     for (std::size_t i = 0; i < source.triggers.size(); ++i) {
@@ -149,6 +159,7 @@ bool load_instance(host *h, const config_instance &source, host_instance *out, s
     instance_params start;
     start.name = source.name;
     start.plugin = out->module.descriptor;
+    start.domain = instance_domain(source, out->module);
     start.settings = source.settings;
     start.item_cap = config_item_cap(h->cfg, source);
     start.private_dir = std::move(dir);
@@ -189,6 +200,7 @@ void load_instances(host *h) {
         entry.title = source.title;
         entry.plugin = hi.module.info.name.empty() ? source.plugin : hi.module.info.name;
         entry.description = hi.module.info.description;
+        entry.domain = instance_domain(source, hi.module);
         entry.triggers = source.triggers;
 
         if (loaded) {

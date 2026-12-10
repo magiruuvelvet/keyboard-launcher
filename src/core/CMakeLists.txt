@@ -31,6 +31,7 @@ add_library(kbd_launcher_core STATIC
     diagnostics.cpp
     env.cpp
     host.cpp
+    i18n.cpp
     instance.cpp
     ipc.cpp
     log.cpp

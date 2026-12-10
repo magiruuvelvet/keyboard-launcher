@@ -58,9 +58,6 @@ TEST_CASE("result rows: host diagnostics are a pinned section above all others",
     CHECK(render({"bad key", "bad regex"}, sections, 4) == "h! d!.0 d!.1 h1 l1.0");
     CHECK(render({}, sections, 4) == "h1 l1.0");
     CHECK(render({"only"}, {}, 4) == "h! d!.0");
-
-    CHECK(rows_problems_header(1) == "1 problem");
-    CHECK(rows_problems_header(2) == "2 problems");
 }
 
 TEST_CASE("result rows: non-empty sections in instance order, diagnostics before items", "[result_rows]") {

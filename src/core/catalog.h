@@ -14,6 +14,7 @@ struct catalog_entry final {
     std::string title;
     std::string plugin;      // the descriptor name, else the configured plugin value
     std::string description; // empty without a descriptor
+    std::string domain;      // translates plugin and description, empty without a descriptor
     std::string failure;     // non-empty for a disabled instance
     std::vector<config_trigger> triggers;
 };

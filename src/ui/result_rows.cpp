@@ -49,10 +49,6 @@ void rows_build(
     }
 }
 
-std::string rows_problems_header(u32 count) {
-    return std::to_string(count) + (count == 1 ? " problem" : " problems");
-}
-
 bool rows_find_selected(std::span<const result_row> rows, const selection &s, u32 *out) {
     if (!s.active) {
         return false;

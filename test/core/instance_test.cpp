@@ -13,6 +13,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <cstring>
 #include <functional>
 #include <mutex>
 #include <optional>
@@ -579,6 +580,30 @@ TEST_CASE("instance: YAML files resolve against the config directory", "[instanc
     instance_ptr instance = start(&p, std::move(params));
     instance.reset();
     CHECK(seen == "true 0 not found a=b");
+}
+
+TEST_CASE("instance: translate writes only a result that fits with its NUL", "[instance]") {
+    probe p;
+    instance_ptr instance = start(&p, make_params(&p));
+    const kbl_arg args[] = {{str_from("name"), str_from("clip")}};
+    kbl_message message{};
+    message.singular = str_from("Play {name}");
+    message.args = args;
+    message.arg_count = 1;
+
+    char buffer[16];
+    std::memset(buffer, 'x', sizeof(buffer));
+    CHECK(p.host->translate(p.instance, &message, buffer, 9) == 9);
+    CHECK(buffer[0] == 'x');
+    CHECK(p.host->translate(p.instance, &message, nullptr, 0) == 9);
+    CHECK(p.host->translate(p.instance, &message, buffer, 10) == 9);
+    CHECK(std::string_view{buffer} == "Play clip");
+
+    // refused messages leave a lone NUL where there is room
+    const kbl_arg bad[] = {{str_from("name"), str_from("\xff")}};
+    message.args = bad;
+    CHECK(p.host->translate(p.instance, &message, buffer, sizeof(buffer)) == 0);
+    CHECK(buffer[0] == '\0');
 }
 
 TEST_CASE("instance: destroy cancels a running query", "[instance]") {

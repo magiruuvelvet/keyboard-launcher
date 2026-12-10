@@ -6,25 +6,29 @@
 #include <QColor>
 
 #include <cmath>
+#include <string_view>
 
 namespace {
 
-// window texts
-QString kind_label(action_kind kind) {
+std::string_view kind_source(action_kind kind) {
     switch (kind) {
         case action_kind::spawn:
-            return QStringLiteral("spawn");
+            return "spawn";
         case action_kind::open:
-            return QStringLiteral("open");
+            return "open";
         case action_kind::copy:
-            return QStringLiteral("copy");
+            return "copy";
         case action_kind::set_query:
-            return QStringLiteral("query");
+            return "query";
         case action_kind::invoke:
-            return QStringLiteral("plugin");
+            return "plugin";
         default:
-            return QString{};
+            return {};
     }
+}
+
+QString kind_label(action_kind kind) {
+    return ui_text("action kind", kind_source(kind));
 }
 
 } // namespace

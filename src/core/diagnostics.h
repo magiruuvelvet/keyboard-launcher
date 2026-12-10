@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-// "<count> problem" or "<count> problems"
+// the translated "<count> problem" or "<count> problems"
 std::string diagnostics_header(std::size_t count);
 
 // replaces list with replacement and logs each new entry

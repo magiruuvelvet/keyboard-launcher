@@ -26,6 +26,7 @@ add_executable(kbd_launcher_tests
     core/config_test.cpp
     core/env_test.cpp
     core/host_test.cpp
+    core/i18n_test.cpp
     core/instance_test.cpp
     core/ipc_test.cpp
     core/lock_test.cpp
