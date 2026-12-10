@@ -1,8 +1,8 @@
 # keyboard-launcher: bundled plugins
 
-Revision 5, 2026-12-10. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 6, 2026-12-10. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
-> **Partly a draft.** Section 3 (`mpv`) is ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
+> **Partly a draft.** Sections 3 (`mpv`) and 9 (`unicode`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
 ## 1. Scope
 
@@ -16,6 +16,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 | `virsh` | List, start and stop libvirt domains and open their console. |
 | `pass` | Credentials from one Secret Service collection. |
 | `calc` | Inline evaluation of arithmetic expressions. |
+| `unicode` | Name and character of a code point given as `U+` notation. |
 
 ## 2. Common rules
 
@@ -209,7 +210,41 @@ Evaluates the whole query as an arithmetic expression, without a prefix. The plu
 
 Example trigger: regex `(?=.*\d)[\d\s.+\-*/^()a-z]+`.
 
-## 9. Rejected alternatives
+## 9. unicode
+
+Looks up one Unicode code point by its `U+` notation. The plugin has no settings.
+
+- Capture 1 holds the hexadecimal digits, matched ASCII case-insensitively. Up to six digits are accepted, leading zeros included.
+- A capture that is empty yields no items, which keeps the section absent while `U+` is being typed. A capture with a non-hex character, more than six digits or a value above `10FFFF` reports a plugin diagnostic and yields no items.
+- Otherwise the plugin pushes one item with layout `list`. Its key and subtitle are the normalized notation: `U+`, then the value in uppercase hex padded to at least four digits.
+- Name data comes from the Unicode version the system provides, which the plugin does not pin.
+
+### 9.1 Title
+
+The title is the first of these that exists:
+
+1. The code point's Name property, which includes the algorithmic names of CJK unified ideographs and Hangul syllables.
+2. Its first alias of type `control` in `NameAliases.txt`, such as `CHARACTER TABULATION` for `U+0009`.
+3. Its code point label from the Unicode Standard: `<control-0080>`, `<private-use-E000>`, `<surrogate-D800>`, `<noncharacter-FDD0>` or `<reserved-0378>`.
+
+### 9.2 Image
+
+- A code point is printable when its general category is a letter, mark, number, punctuation or symbol (`L*`, `M*`, `N*`, `P*`, `S*`).
+- A printable code point gets a `text` image (0001 section 6.2) of the character itself. A combining mark (`M*`) is drawn on `U+25CC DOTTED CIRCLE`, since it has no base to attach to otherwise.
+- Every other code point gets no image and shows the fallback.
+
+### 9.3 Actions
+
+| Label | Kind | Payload |
+|---|---|---|
+| Copy character | `copy` | The code point encoded as UTF-8, without the dotted circle. |
+| Copy name | `copy` | The title. |
+
+- Surrogates have no UTF-8 encoding, and `U+0000` would end the text for most clipboard readers. Neither gets "Copy character", which leaves "Copy name" as the default.
+
+Example trigger: regex `(?i)u\+([0-9a-f]*)`.
+
+## 10. Rejected alternatives
 
 - A separate `video-random` plugin was rejected because it duplicated the library scan, filter and actions of `mpv`.
 - A single random pick per activation was rejected because a grid of picks offers a choice, and Tab draws again.
@@ -224,3 +259,5 @@ Example trigger: regex `(?=.*\d)[\d\s.+\-*/^()a-z]+`.
 - Fetching secrets at query time was rejected because it keeps secrets in memory on every keystroke.
 - The DH Secret Service session was rejected because it adds a crypto dependency to protect a bus that only the user's own processes can read.
 - Implicit multiplication in `calc` (`2pi`) was rejected because it makes `2e5` ambiguous between an exponent and a product with `e`.
+- A name table generated into `unicode` at build time was rejected because the system's Unicode library already carries the data, and a pinned copy needs a generator and its own updates.
+- The character as the `unicode` subtitle was rejected because a `text` image shows it at icon size, where small marks and punctuation stay readable.

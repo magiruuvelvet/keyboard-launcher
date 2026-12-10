@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the translate service. Next: host diagnostics as message templates. Plan 0001 is at spec revision 28 and impl revision 26; 0002 is at revision 5 with only `mpv` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 113 test cases. Other 0002 plugins still need their revision.
+Last landed: the translate service. Next: host diagnostics as message templates. Plan 0001 is at spec revision 29 and impl revision 26; 0002 is at revision 6 with only `mpv` and `unicode` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 113 test cases. Other 0002 plugins still need their revision.
 
 ## References
 
@@ -52,12 +52,16 @@ The order is the intended implementation order and may be resorted.
 24. [x] ABI: translate service, stub lookup, named placeholders, one/other plurals, window texts except host diagnostic bodies through it
 25. [ ] i18n: host diagnostics as message templates, rendered when shown
 26. [ ] 0002 revision: desktop entries, plugin helper home
-27. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
-28. [ ] 0002 plugins: freerdp
-29. [ ] 0002 plugins: dns, virsh, pass, calc
-30. [ ] 0004: resize flash while typing (low priority)
+27. [ ] ABI: image kinds, `text` images drawn in the icon slot
+28. [ ] Plugins: unicode, ICU
+29. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
+30. [ ] 0002 plugins: freerdp
+31. [ ] 0002 plugins: dns, virsh, pass, calc
+32. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-10: Image references carry an explicit kind (file, icon, text), and the ABI version stays 1 until v1. The `unicode` plugin shows its character in the icon slot, and a prefix inside the image string would collide with icon names containing `:`. Control aliases come from a small static table, since ICU carries only correction aliases.
 
 - 2026-12-10: The `mpv` plugin absorbs `video-random` and the video files example. It searches one root on an `any` trigger, draws a grid of random picks behind a configurable prefix and keeps only a pause toggle. Three plugins would have duplicated scan, filter and thumbnails. Thumbnails use libffmpegthumbnailer behind a build option, since a helper process from the multithreaded host is out.
 

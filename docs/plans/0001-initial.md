@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 28, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 29, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -99,16 +99,19 @@ Strings are UTF-8.
 
 ### 6.2 Image reference
 
-An image is either:
+An image reference carries an explicit kind and a string. The kinds are:
 
-- An absolute file path to an image file the host can decode, or
-- A freedesktop icon theme name.
+- `file`, an absolute file path to an image file the host can decode,
+- `icon`, a freedesktop icon theme name,
+- `text`, a short UTF-8 text of at most 64 bytes, typically one grapheme cluster, which the host draws as a glyph.
 
 The host decodes, scales and caches images; plugins never pass pixels.
 
+- A `text` image is drawn in the theme's text color with the window font and the platform's font fallback, centered in its slot and sized to the slot's height. The host does not check whether any installed font covers the text.
+
 - An item without an image, with an image that cannot be resolved or decoded, or with an image still being decoded shows the host's fallback image. The fallback is the same generic outlined glyph in a dim theme color for every plugin, drawn on the row or cell background without a filled area.
 - The host does not distinguish a pending image from an absent one. A plugin that delivers images late pushes its own pending image first, typically an icon theme name, and replaces it with `set image`. A plugin without per-item images may push one plugin-wide image, such as a logo, on every item.
-- Images keep their aspect ratio and are shown whole, centered in their slot; the rest of the slot stays blank. A file image in a grid cell may take the whole thumbnail area, every other image the icon size of its layout. A raster file image is never scaled above its own size, a vector image scales freely.
+- Images keep their aspect ratio and are shown whole, centered in their slot; the rest of the slot stays blank. A file image in a grid cell may take the whole thumbnail area, every other image the icon size of its layout. A raster file image is never scaled above its own size, a vector or text image scales freely.
 
 Each instance receives from the host a private, writable directory for derived files such as thumbnails. Its kind is chosen per instance in the configuration (`private_dir`), not by the plugin.
 
@@ -379,9 +382,10 @@ The host passes a service table to `create`, plus an opaque instance token valid
 
 - Every generation-scoped service takes the instance token and a generation number.
 - Calls for superseded generations are accepted and discarded; plugins never need to synchronize with the host to avoid stale updates.
-- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, an action without a label, an unknown action kind, `spawn` without argv or with an empty program, any other kind without exactly one non-empty payload, invalid UTF-8, or a limit from section 10.8 exceeded.
+- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, a non-empty image with an unknown kind or a `text` image above 64 bytes, an action without a label, an unknown action kind, `spawn` without argv or with an empty program, any other kind without exactly one non-empty payload, invalid UTF-8, or a limit from section 10.8 exceeded.
 - The `sensitive` flag is ignored on kinds other than `copy`, and `cwd` on kinds other than `spawn`.
-- `set image` for a key not in the generation's section, such as one beyond the item cap, is discarded.
+- `set image` for a key not in the generation's section, such as one beyond the item cap, is discarded. So is one with an image that would make the item a violation, which also gets logged.
+- The image kind is ignored when the image string is empty, which leaves the fallback image.
 - A generation remains current for an instance until the next query routed to that instance or a query that no longer selects it.
 
 ### 10.4 Threading and lifecycle of a query
@@ -468,6 +472,8 @@ The bundled `mpv` plugin ([`0002-bundled-plugins.md`](0002-bundled-plugins.md) s
 - Host-side frecency was rejected because ordering must stay deterministic and configured.
 - Size-prefixed, append-only ABI structs were rejected for now in favor of strict versioning, since the plugin set is small and recompiling is cheap.
 - Raw pixel or encoded-byte image transfer was rejected because file paths plus a host-provided directory suffice.
+- A scheme prefix such as `text:` inside the image string was rejected because icon theme names may contain `:`, which makes the kind a guess.
+- A separate glyph field next to the image was rejected because two fields would describe one slot, and `set image` could not switch between them.
 - Cropping grid images to the thumbnail's aspect ratio was rejected because logos and banners lose most of their content.
 - An item flag marking its image as pending was rejected because the host can't verify that an image will arrive, and a plugin's own pending image conveys the same.
 - Host-scheduled debouncing, where the host holds back `query` calls, was rejected because it needs main-thread timers and rules for what a held-back section shows.

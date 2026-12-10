@@ -5,6 +5,13 @@ Revision 2, 2026-12-10. Specification: [`0002-bundled-plugins.md`](0002-bundled-
 - Each plugin is a `MODULE` library under `src/plugins/<name>`.
 - `KBD_LAUNCHER_PLUGIN_VIRSH` takes `AUTO` (default), `ON` or `OFF`. `AUTO` looks for libvirt through `pkg_check_modules` and prints a configure message saying whether the plugin is built. `ON` fails the configure step when libvirt is missing.
 
+## unicode
+
+- The plugin lives in `src/plugins/unicode` and links ICU's `icu-uc` through `pkg_check_modules`, the same ICU that Qt uses where Qt was built with it.
+- Names come from `u_charName` with `U_UNICODE_CHAR_NAME`, labels from `U_EXTENDED_CHAR_NAME`, and categories from `u_charType`. ICU only carries correction aliases. The control aliases are therefore a static table holding the first `control` alias of each of the 62 code points in `NameAliases.txt` that have one: `U+0000` to `U+001F`, `U+007F`, and `U+0082` to `U+009F` except `U+0099`.
+- The UTF-8 encoding uses `U8_APPEND_UNSAFE` from `unicode/utf8.h` after the surrogate and NUL checks.
+- Tests cover hex parsing limits (empty, seven digits, `110000`, mixed case, leading zeros), the title order with `U+0041`, `U+AC00`, `U+0009`, `U+0080`, `U+E000`, `U+D800` and `U+0378`, the dotted circle for `U+0301`, and the missing "Copy character" for `U+D800` and `U+0000`.
+
 ## mpv
 
 - The plugin lives in `src/plugins/mpv`.
