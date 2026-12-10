@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 22, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 23, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -20,6 +20,7 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 | `src/core/host.{h,cpp}` | Reload, activation. |
 | `src/core/catalog.{h,cpp}` | Instance list that `help` reads, shared with builtin workers. |
 | `src/core/spawn.h`, `spawn_posix.cpp` | Detached child start. |
+| `src/core/spawn_open_xdg.cpp` | `open` handler argv on Linux and the BSDs. |
 | `src/plugins/builtin/builtin.{h,cpp}` | `quit`, `reload` and `help` descriptors. |
 | `src/ui/app.{h,cpp}` | Window placement and activation, focus loss, forwarding section, selection and query changes to the model. |
 | `src/ui/clipboard.{h,cpp}` | CLIPBOARD ownership, sensitive clear timer, overwritten text buffer. |
@@ -78,8 +79,6 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 
 - `main()` keeps the `env_snapshot` from its xcb override; spawn takes it from there through `host_params`.
 - The parent builds the `char *` arrays for argv and `env_child_environment` and resolves the executable against `PATH` before `fork`. After `fork`, only async-signal-safe calls are made: `setsid`, a second `fork`, `chdir`, `open("/dev/null")`, `dup2`, closing all descriptors above 2, then `execve`. The intermediate child `_exit`s and the parent reaps it right away.
-- `open` resolves to the platform's handler argv and is started the same way. The handler lives in a platform source selected through `kbd_launcher_platform_sources`, one file shared by `LINUX` and `BSD` returning `xdg-open <target>`; `host.cpp` holds no platform code.
-
 ## UI
 
 - The GUI uses Qt Quick without `QtQuick.Controls`, so no platform `QStyle` takes part in rendering.

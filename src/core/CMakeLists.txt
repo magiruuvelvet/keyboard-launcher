@@ -8,6 +8,10 @@ kbd_launcher_platform_sources(plugin_loader_sources plugin_loader
 kbd_launcher_platform_sources(spawn_sources spawn
     POSIX spawn_posix.cpp
 )
+kbd_launcher_platform_sources(open_sources open
+    LINUX spawn_open_xdg.cpp
+    BSD spawn_open_xdg.cpp
+)
 
 find_package(Threads REQUIRED)
 
@@ -40,6 +44,7 @@ add_library(kbd_launcher_core STATIC
     ${core_platform_sources}
     ${plugin_loader_sources}
     ${spawn_sources}
+    ${open_sources}
     ${wake_sources}
     ${ipc_sources}
 )

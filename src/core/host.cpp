@@ -328,13 +328,10 @@ void run_action(host *h, u32 index, const result_action &action, std::string_vie
             start_process(h, hi.name, action.args, action.cwd.empty() ? h->paths.home : action.cwd);
             set_shown(h, false, WINDOW_BY_HOST);
             break;
-        case action_kind::open: {
-            // TODO: don't hardcode non-portable code here
-            const std::string argv[] = {"xdg-open", action.args[0]};
-            start_process(h, hi.name, argv, h->paths.home);
+        case action_kind::open:
+            start_process(h, hi.name, spawn_open_argv(action.args[0]), h->paths.home);
             set_shown(h, false, WINDOW_BY_HOST);
             break;
-        }
         case action_kind::copy:
             h->sink->clipboard_copy(action.args[0], action.sensitive, h->cfg.sensitive_clear_seconds);
             set_shown(h, false, WINDOW_BY_HOST);

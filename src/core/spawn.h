@@ -2,6 +2,7 @@
 
 #include <span>
 #include <string>
+#include <vector>
 
 // starts argv as a detached process: a new session, not a child of the caller once this returns,
 // standard streams on /dev/null and no other inherited descriptor. argv[0] containing '/' is a
@@ -12,3 +13,6 @@
 bool spawn_detached(
     std::span<const std::string> argv, const std::string &cwd, std::span<const std::string> environment,
     std::string *error);
+
+// argv that hands a path or URL to the desktop's default handler, started with spawn_detached
+std::vector<std::string> spawn_open_argv(const std::string &target);
