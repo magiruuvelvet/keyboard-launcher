@@ -21,15 +21,9 @@ void log_print(std::string_view tag, fmt::format_string<Args...> format, Args &&
     log_write(tag, fmt::format(format, std::forward<Args>(args)...));
 }
 
-#ifdef KBD_LAUNCHER_DEBUG
-constexpr bool LOG_DEBUG = true;
-#else
-constexpr bool LOG_DEBUG = false;
-#endif
-
 template<typename... Args>
 void log_debug([[maybe_unused]] fmt::format_string<Args...> format, [[maybe_unused]] Args &&...args) {
-    if constexpr (LOG_DEBUG) {
-        log_write("debug", fmt::format(format, std::forward<Args>(args)...));
-    }
+#ifdef KBD_LAUNCHER_DEBUG
+    log_write("debug", fmt::format(format, std::forward<Args>(args)...));
+#endif
 }

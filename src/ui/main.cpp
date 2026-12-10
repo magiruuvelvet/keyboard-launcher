@@ -27,12 +27,6 @@
 
 namespace {
 
-#ifdef KBD_LAUNCHER_X11
-constexpr bool FORCE_XCB = true;
-#else
-constexpr bool FORCE_XCB = false;
-#endif
-
 constexpr int EXIT_OK = 0;
 constexpr int EXIT_NO_HOST = 1; // also the host's failure to start
 constexpr int EXIT_USAGE = 2;
@@ -109,10 +103,12 @@ bool prepare_host_dirs(const host_paths &paths, lock_ptr *lock) {
 int run_host(int argc, char **argv) {
     // the original values go to child processes
     env_snapshot env;
-    if (FORCE_XCB && !env_override(&env, "QT_QPA_PLATFORM", "xcb")) {
+#ifdef KBD_LAUNCHER_X11
+    if (!env_override(&env, "QT_QPA_PLATFORM", "xcb")) {
         log_write("", "cannot set QT_QPA_PLATFORM");
         return EXIT_NO_HOST;
     }
+#endif
 
     host_paths paths;
     lock_ptr lock;
