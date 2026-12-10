@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the keyboard model and the action menu as a popup window. Next: the image provider and visibility hints. Plan 0001 is at spec revision 21 and impl revision 18; 0002 is a rough revision 4, and 0003 and 0004 are drafts at revision 1. The suite has 96 test cases. The clipboard, the window and the menu popup on xcb have no automated test and need checking on the host.
+Last landed: the image cache with the fallback glyph, and visibility hints. Next: pointer clicks. Plan 0001 is at spec revision 22 and impl revision 19; 0002 is a rough revision 4, and 0003 and 0004 are drafts at revision 1. The suite has 98 test cases. Image rendering, the clipboard, the window and the menu popup have no automated test and need checking on the host.
 
 ## References
 
@@ -43,14 +43,21 @@ The order is the intended implementation order and may be resorted.
 15. [x] UI: window, placement, activation, focus loss, ESC closes the window
 16. [x] UI: theme, result model, diagnostic rows, QML delegates, footer hints, query binder, window shadow, height follows content
 17. [x] UI: key filter navigation and Enter, Tab, Alt tap, Ctrl+U, action menu popup window, key and placement tests
-18. [ ] UI: image provider, visibility hints
-19. [ ] QML source rules test
-20. [ ] Plugins: video files, desktop entries
-21. [ ] 0002 plugins: freerdp, video-random, mpv
-22. [ ] 0002 plugins: dns, virsh, pass
-23. [ ] 0004: resize flash while typing (low priority)
+18. [x] UI: image cache and provider, fallback glyph, aspect-preserving fit, visibility hints
+19. [ ] UI: pointer click selects and runs the default action, clicks on diagnostic rows ignored
+20. [ ] QML source rules test
+21. [ ] Plugins: video files, desktop entries
+22. [ ] 0002 plugins: freerdp, video-random, mpv
+23. [ ] 0002 plugins: dns, virsh, pass
+24. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-10: Grid images are fitted whole instead of cropped to 16:9, and raster images are never scaled above their own size. A 332x38 logo kept only an upscaled sliver of its middle.
+
+- 2026-12-10: The wheel scrolls through the event filter by whole lines per notch, and the result view takes no pointer input itself. Qt Quick's own wheel handling animated each notch into a slow flick, which also broke the no-animation rule.
+
+- 2026-12-10: Icon theme images are looked up on the main thread, only file images decode on a thread pool. `QIcon` is GUI thread only, and theme lookups are cached and cheap. A reload drops every decoded image, which is how changed files get picked up.
 
 - 2026-12-09: The window is sized only while shown and on show, never while hidden. On xcb, the resize that followed the hide after an activation raced with the window manager releasing the window, and the next show mapped it at its old size.
 

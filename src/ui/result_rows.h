@@ -41,5 +41,11 @@ std::string rows_problems_header(u32 count);
 // the row holding the selected item, or false
 bool rows_find_selected(std::span<const result_row> rows, const selection &s, u32 *out);
 
+// the items of instance whose rows overlap [top, bottom), in display order. rows are stacked from
+// y 0 with the given heights
+void rows_visible_items(
+    std::span<const result_row> rows, std::span<const int> heights, f64 top, f64 bottom, u32 instance,
+    std::vector<u32> *out);
+
 // grid columns that fit inner_width with cells of at least min_cell_width, at least 1
 u32 rows_grid_columns(u32 inner_width, u32 min_cell_width, u32 gap);

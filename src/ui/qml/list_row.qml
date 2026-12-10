@@ -12,6 +12,9 @@ Item {
     required property string hint_key
     required property bool has_hint
     required property real row_opacity
+    required property string image
+    required property int image_width
+    required property int image_height
 
     width: ListView.view.width
     height: row_height
@@ -23,7 +26,7 @@ Item {
         anchors.rightMargin: Theme.row_margin
         color: row.background
 
-        // reserved for the item image, empty without one
+        // the item image or the fallback glyph at the size C++ fitted it to, centered in the slot
         Item {
             id: icon
             anchors.left: parent.left
@@ -31,6 +34,14 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: Theme.icon_size
             height: Theme.icon_size
+
+            Image {
+                anchors.centerIn: parent
+                width: row.image_width
+                height: row.image_height
+                cache: false
+                source: row.image
+            }
         }
 
         // invisible children leave the row zero width, which gives the text the room

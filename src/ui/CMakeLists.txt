@@ -5,6 +5,7 @@ qt_standard_project_setup(REQUIRES 6.9)
 qt_add_executable(kbd_launcher
     app.cpp
     clipboard.cpp
+    image_provider.cpp
     key_filter.cpp
     keys.cpp
     main.cpp

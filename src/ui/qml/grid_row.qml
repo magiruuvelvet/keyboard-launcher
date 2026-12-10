@@ -30,15 +30,22 @@ Item {
                 color: cell.modelData.background
                 opacity: cell.modelData.opacity
 
-                // stands in for the image until one arrives
-                Rectangle {
+                // the image at the size C++ fitted it to, centered, the rest of the area stays blank
+                Item {
                     id: thumb
                     anchors.top: parent.top
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.margins: Theme.cell_padding
                     height: row.thumb_height
-                    color: Theme.bg_pending
+
+                    Image {
+                        anchors.centerIn: parent
+                        width: cell.modelData.image_width
+                        height: cell.modelData.image_height
+                        cache: false
+                        source: cell.modelData.image
+                    }
                 }
 
                 Text {

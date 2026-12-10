@@ -17,9 +17,14 @@ public:
     // closes the menu if asked, then runs the command. false when the key still goes to the query
     // input
     virtual bool run_key(const key_action &action) = 0;
+
+    // a wheel turn over the window. angle is in eighths of a degree, positive away from the user.
+    // pixels is non-zero for devices that report a scroll distance, such as touchpads
+    virtual void wheel(int angle, int pixels) = 0;
 };
 
-// handles every key event of the window and the menu window before their items see it
+// handles every key and wheel event of the window and every key event of the menu window before
+// their items see it
 class KeyFilter final : public QObject {
     QWindow *window;
     QWindow *menu; // nullptr without a menu window

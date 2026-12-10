@@ -17,7 +17,6 @@ class Theme final : public QObject {
     Q_PROPERTY(QColor bg_input MEMBER bg_input CONSTANT)
     Q_PROPERTY(QColor bg_menu MEMBER bg_menu CONSTANT)
     Q_PROPERTY(QColor bg_selected MEMBER bg_selected CONSTANT)
-    Q_PROPERTY(QColor bg_pending MEMBER bg_pending CONSTANT)
     Q_PROPERTY(QColor bg_key MEMBER bg_key CONSTANT)
     Q_PROPERTY(QColor bg_problem MEMBER bg_problem CONSTANT)
     Q_PROPERTY(QColor fg MEMBER fg CONSTANT)
@@ -78,7 +77,6 @@ public:
     QColor bg_input;
     QColor bg_menu;
     QColor bg_selected;
-    QColor bg_pending;
     QColor bg_key;
     QColor bg_problem;
     QColor fg;
@@ -145,6 +143,10 @@ public:
     int cell_min_width = 0;
     int cell_text_height = 0; // a grid cell without its thumbnail
     int footer_height = 0;
+    int grid_icon_size = 0;
+    QColor fallback;          // of the image fallback glyph
+    qreal fallback_scale = 0; // glyph size as a fraction of the fallback image's side
+    qreal fallback_stroke = 0;
 
     // reads the default application font, which needs the QGuiApplication
     explicit Theme(QObject *parent = nullptr);

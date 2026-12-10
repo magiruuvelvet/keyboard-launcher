@@ -16,7 +16,6 @@ constexpr QRgb BG_WINDOW = 0xffffffff;
 constexpr QRgb BG_INPUT = 0xfff6f7f9;
 constexpr QRgb BG_MENU = 0xffffffff;
 constexpr QRgb BG_SELECTED = 0xffdce6f8;
-constexpr QRgb BG_PENDING = 0xffe3e6eb;
 constexpr QRgb BG_KEY = 0xfff6f7f9;
 constexpr QRgb BG_PROBLEM = 0xfffbeeee;
 constexpr QRgb FG = 0xff1f2329;
@@ -27,6 +26,7 @@ constexpr QRgb ACCENT = 0xff2f62d0;
 constexpr QRgb BORDER = 0xffd5d9e0;
 constexpr QRgb PROBLEM_BAR = 0xffc44545;
 constexpr QRgb SHADOW = 0x4d1e283c;
+constexpr QRgb FALLBACK = 0x806b7280; // the image fallback glyph
 
 // font sizes as factors of the default application font
 constexpr qreal SCALE_INPUT = 1.30;
@@ -58,6 +58,10 @@ constexpr int ROW_PADDING_H = 8;
 constexpr int ROW_PADDING_V = 6;
 constexpr int ROW_SPACING = 12; // between icon, text and hint
 constexpr int ICON_SIZE = 32;
+constexpr int GRID_ICON_SIZE = 48; // icon theme images and the fallback in a grid cell
+// the fallback glyph is a diamond outline of this fraction of its image's side
+constexpr qreal FALLBACK_SCALE = 0.5;
+constexpr qreal FALLBACK_STROKE = 1.5;
 constexpr int KEY_PADDING_H = 5;
 constexpr int KEY_PADDING_V = 2;
 constexpr int KEY_LABEL_GAP = 6;
@@ -105,7 +109,6 @@ Theme::Theme(QObject *parent) : QObject(parent) {
     this->bg_input = QColor::fromRgba(BG_INPUT);
     this->bg_menu = QColor::fromRgba(BG_MENU);
     this->bg_selected = QColor::fromRgba(BG_SELECTED);
-    this->bg_pending = QColor::fromRgba(BG_PENDING);
     this->bg_key = QColor::fromRgba(BG_KEY);
     this->bg_problem = QColor::fromRgba(BG_PROBLEM);
     this->fg = QColor::fromRgba(FG);
@@ -116,6 +119,7 @@ Theme::Theme(QObject *parent) : QObject(parent) {
     this->border = QColor::fromRgba(BORDER);
     this->problem_bar = QColor::fromRgba(PROBLEM_BAR);
     this->shadow = QColor::fromRgba(SHADOW);
+    this->fallback = QColor::fromRgba(FALLBACK);
 
     const QFont base = QGuiApplication::font();
     this->font_input = scaled(base, SCALE_INPUT);
@@ -145,6 +149,9 @@ Theme::Theme(QObject *parent) : QObject(parent) {
     this->row_padding_h = ROW_PADDING_H;
     this->row_spacing = ROW_SPACING;
     this->icon_size = ICON_SIZE;
+    this->grid_icon_size = GRID_ICON_SIZE;
+    this->fallback_scale = FALLBACK_SCALE;
+    this->fallback_stroke = FALLBACK_STROKE;
     this->key_padding_h = KEY_PADDING_H;
     this->key_padding_v = KEY_PADDING_V;
     this->key_label_gap = KEY_LABEL_GAP;

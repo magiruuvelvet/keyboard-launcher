@@ -3,6 +3,8 @@
 #include <QCoreApplication>
 #include <QEvent>
 #include <QKeyEvent>
+#include <QPoint>
+#include <QWheelEvent>
 #include <QWindow>
 
 namespace {
@@ -76,6 +78,14 @@ bool KeyFilter::eventFilter(QObject *watched, QEvent *event) {
             return this->handle_press(watched, event);
         case QEvent::KeyRelease:
             return this->handle_release(watched, event);
+        case QEvent::Wheel: {
+            if (watched != this->window) {
+                return false;
+            }
+            const QWheelEvent *wheel = static_cast<const QWheelEvent *>(event);
+            this->target->wheel(wheel->angleDelta().y(), wheel->pixelDelta().y());
+            return true;
+        }
         case QEvent::MouseButtonPress:
         case QEvent::FocusIn:
         case QEvent::FocusOut:

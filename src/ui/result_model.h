@@ -13,6 +13,7 @@
 #include <span>
 #include <vector>
 
+class ImageCache;
 class Theme;
 struct host;
 
@@ -40,6 +41,7 @@ class ResultModel final : public QAbstractListModel {
     Q_PROPERTY(qreal content_y READ content_y WRITE set_content_y NOTIFY content_y_changed)
 
     const Theme *theme;
+    ImageCache *images;
     const host *h = nullptr;
     std::vector<result_row> rows;
     std::vector<int> heights; // per row
@@ -65,6 +67,8 @@ class ResultModel final : public QAbstractListModel {
     void refresh_footer();
     void refresh_layout();
     void row_changed(u32 row);
+    void all_rows_changed();
+    void images_ready();
     bool row_selected(const result_row &row, u32 item) const;
     QVariant cells(const result_row &row) const;
 
@@ -86,9 +90,13 @@ public:
         ROLE_CELL_HEIGHT,
         ROLE_THUMB_HEIGHT,
         ROLE_OPACITY,
+        ROLE_IMAGE,
+        ROLE_IMAGE_WIDTH,
+        ROLE_IMAGE_HEIGHT,
     };
 
-    explicit ResultModel(const Theme *theme, QObject *parent = nullptr);
+    // images outlives the model
+    explicit ResultModel(const Theme *theme, ImageCache *images, QObject *parent = nullptr);
 
     // rebuilds every row for a window of the frame width and height cap
     void reset(const host *h, int width, int max_height);
@@ -104,6 +112,9 @@ public:
 
     // dims every row but the selected item, and switches the footer to the menu's keys
     void set_menu_open(bool open);
+
+    // the items of instance whose rows overlap [top, bottom) in content coordinates
+    void visible_items(u32 instance, f64 top, f64 bottom, std::vector<u32> *out) const;
 
     // false without a selected item in the rows
     bool selected_place(row_place *out) const;

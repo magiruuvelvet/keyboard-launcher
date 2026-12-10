@@ -31,6 +31,8 @@ struct host_instance final {
     std::string temporary_dir; // removed after destroy, empty for a persistent directory
     instance_ptr instance;     // null once disabled
     section results;
+    u64 visible_generation = 0; // of visible_keys
+    std::vector<std::string> visible_keys;
 };
 
 } // namespace
@@ -567,6 +569,36 @@ const config &host_config(const host *h) {
 
 void host_window_visible(host *h, bool visible) {
     set_shown(h, visible, WINDOW_BY_UI);
+}
+
+void host_visible(host *h, u32 instance, std::span<const u32> items) {
+    if (instance >= h->instances.size()) {
+        return;
+    }
+    host_instance &hi = h->instances[instance];
+    const u64 generation = hi.results.generation;
+    if (hi.instance == nullptr || generation == 0) {
+        return;
+    }
+
+    std::vector<std::string> keys;
+    keys.reserve(items.size());
+    for (const u32 item : items) {
+        if (item < hi.results.items.size()) {
+            keys.push_back(hi.results.items[item].key);
+        }
+    }
+
+    // a new generation starts with nothing sent, which also leaves an empty set unsent
+    if (hi.visible_generation != generation) {
+        hi.visible_generation = generation;
+        hi.visible_keys.clear();
+    }
+    if (keys == hi.visible_keys) {
+        return;
+    }
+    hi.visible_keys = keys;
+    instance_visible(hi.instance.get(), generation, std::move(keys));
 }
 
 u32 host_instance_count(const host *h) {

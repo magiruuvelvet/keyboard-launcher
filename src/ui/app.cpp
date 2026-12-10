@@ -1,5 +1,6 @@
 #include "ui/app.h"
 
+#include "ui/image_provider.h"
 #include "ui/menu_model.h"
 #include "ui/menu_place.h"
 #include "ui/query_binder.h"
@@ -20,12 +21,15 @@
 #include <QScreen>
 #include <QSocketNotifier>
 #include <QString>
+#include <QStyleHints>
 #include <QVariant>
 #include <QWindow>
 
+#include <algorithm>
 #include <cmath>
 #include <new>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -75,11 +79,12 @@ menu_rect to_menu_rect(const QRect &r) {
 
 // Qt::Tool keeps the window out of taskbars and pagers.
 // Qt::Popup makes the menu an override-redirect window on xcb that never takes X focus.
-App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *menu_model)
+App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *menu_model, ImageCache *images)
     : window(window),
       theme(theme),
       model(model),
       menu_model(menu_model),
+      images(images),
       binder(window_part<QueryBinder>(window, "query_binder")),
       menu(window_part<QWindow>(window, "action_menu")),
       list(window_part<QQuickItem>(window, "result_list")),
@@ -101,6 +106,30 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
     this->scroll = QObject::connect(this->model, &ResultModel::content_y_changed, this->window, [this] {
         this->follow_menu();
     });
+
+    this->images->follow_window(this->window);
+
+    // connections made with the timer as context end with it
+    this->visible_timer.setSingleShot(true);
+    this->visible_timer.setInterval(0);
+
+    QTimer *timer = &this->visible_timer;
+    QObject::connect(timer, &QTimer::timeout, timer, [this] {
+        this->report_visible();
+    });
+
+    const auto schedule = [timer] {
+        if (!timer->isActive()) {
+            timer->start();
+        }
+    };
+
+    QObject::connect(this->model, &ResultModel::layout_changed, timer, schedule);
+    QObject::connect(this->model, &ResultModel::content_y_changed, timer, schedule);
+    QObject::connect(this->model, &ResultModel::modelReset, timer, schedule);
+    QObject::connect(this->model, &ResultModel::rowsInserted, timer, schedule);
+    QObject::connect(this->model, &ResultModel::rowsRemoved, timer, schedule);
+    QObject::connect(this->model, &ResultModel::dataChanged, timer, schedule);
 
     if (this->menu != nullptr) {
         this->menu->setFlags(Qt::Popup | Qt::FramelessWindowHint);
@@ -172,6 +201,22 @@ void App::reset_model() {
     // config caps both at 2^31 - 1
     this->model->reset(this->h.get(), static_cast<int>(cfg.window_width), static_cast<int>(cfg.window_max_height));
     this->fit_height();
+}
+
+// the shown rows plus a margin of one viewport height above and below
+void App::report_visible() {
+    host *h = this->h.get();
+    if (h == nullptr || !this->window->isVisible()) {
+        return;
+    }
+
+    const f64 viewport = this->model->viewport_height();
+    const f64 top = this->model->content_y();
+    std::vector<u32> items;
+    for (u32 i = 0; i < host_instance_count(h); ++i) {
+        this->model->visible_items(i, top - viewport, top + 2 * viewport, &items);
+        host_visible(h, i, items);
+    }
 }
 
 // keeps the top edge where it is, the height follows the content. a hidden window keeps its size:
@@ -334,6 +379,8 @@ void App::section_changed(u32 instance, const section_change &change) {
 
 void App::instances_replaced() {
     this->close_menu();
+    // a reload is also how images that changed on disk get picked up
+    this->images->clear();
     this->reset_model();
 }
 
@@ -374,6 +421,23 @@ void App::quit_requested() {
 
 bool App::menu_shown() const {
     return this->menu_open;
+}
+
+// moves the view at once, a wheel notch by the desktop's lines per notch with a list row as the line
+void App::wheel(int angle, int pixels) {
+    if (this->list == nullptr) {
+        return;
+    }
+    const qreal lines = QGuiApplication::styleHints()->wheelScrollLines();
+    const qreal distance = pixels != 0 ? pixels : angle / 120.0 * lines * this->theme->list_row_height;
+
+    const QQuickItem *view = this->list;
+    const qreal origin = view->property("originY").toReal();
+    const qreal top = origin - view->property("topMargin").toReal();
+    const qreal bottom =
+        origin + view->property("contentHeight").toReal() + view->property("bottomMargin").toReal() - view->height();
+    const qreal y = std::round(view->property("contentY").toReal() - distance);
+    this->list->setProperty("contentY", std::clamp(y, top, std::max(top, bottom)));
 }
 
 bool App::run_key(const key_action &action) {

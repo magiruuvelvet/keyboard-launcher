@@ -266,10 +266,27 @@ kbl_plugin make_act_plugin() {
 
 const kbl_plugin ACT_PLUGIN = make_act_plugin();
 
+// echo that reports each visible call as a diagnostic "<generation>: <keys>"
+kbl_plugin make_visible_plugin() {
+    kbl_plugin plugin = make_plugin(echo_create);
+    plugin.visible = +[](void *state, u64 generation, const kbl_str *keys, u32 count) {
+        const echo_state *echo = static_cast<const echo_state *>(state);
+        std::string report = fmt::format("{}:", generation);
+        for (u32 i = 0; i < count; ++i) {
+            report += fmt::format(" {}", str_view(keys[i]));
+        }
+        echo->host->diagnostic(echo->instance, generation, str_from(report));
+    };
+    return plugin;
+}
+
+const kbl_plugin VISIBLE_PLUGIN = make_visible_plugin();
+
 // the test sources followed by the real ones
 std::vector<host_builtin> make_builtins() {
     std::vector<host_builtin> out = {
         {"echo", &ECHO_PLUGIN},
+        {"visible", &VISIBLE_PLUGIN},
         {"refuse", &REFUSE_PLUGIN},
         {"dir", &DIR_PLUGIN},
         {"act", &ACT_PLUGIN},
@@ -465,6 +482,50 @@ TEST_CASE("host: routing and generations", "[host]") {
     for (u32 i = 0; i < host_instance_count(h.get()); ++i) {
         CHECK(host_section(h.get(), i).generation == 0);
     }
+}
+
+TEST_CASE("host: visibility hints carry changed key sets of the current generation", "[host]") {
+    const test_scratch_dir scratch;
+    TestSink sink;
+    config cfg;
+    cfg.instances = {
+        make_instance("v", "builtin.visible", {make_trigger(trigger_match::regex, "(\\w) (\\w)")}),
+    };
+    host_ptr h = start_host(scratch, std::move(cfg), &sink);
+    const section &results = host_section(h.get(), 0);
+    const auto reports = [&results](std::size_t count) {
+        return results.diagnostics.size() == count;
+    };
+
+    host_set_query(h.get(), "a b");
+    REQUIRE(pump(h.get(), [&results] {
+        return results.items.size() == 3;
+    }));
+
+    // display order, indices past the section left out
+    const u32 first[] = {2, 0, 7};
+    host_visible(h.get(), 0, first);
+    REQUIRE(pump(h.get(), [&] {
+        return reports(1);
+    }));
+    const u32 next[] = {0};
+    host_visible(h.get(), 0, first);
+    host_visible(h.get(), 0, next);
+    REQUIRE(pump(h.get(), [&] {
+        return reports(2);
+    }));
+    CHECK(results.diagnostics == std::vector<std::string>{"1: c2 c0", "1: c0"});
+
+    // the same set again for a new generation
+    host_set_query(h.get(), "c d");
+    REQUIRE(pump(h.get(), [&results] {
+        return results.items.size() == 3;
+    }));
+    host_visible(h.get(), 0, next);
+    REQUIRE(pump(h.get(), [&] {
+        return reports(1);
+    }));
+    CHECK(results.diagnostics == std::vector<std::string>{"2: c0"});
 }
 
 TEST_CASE("host: selection follows generations and navigation", "[host]") {

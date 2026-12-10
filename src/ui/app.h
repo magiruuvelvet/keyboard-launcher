@@ -7,11 +7,13 @@
 #include "ui/key_filter.h"
 
 #include <QMetaObject>
+#include <QTimer>
 
 #include <memory>
 #include <string>
 #include <string_view>
 
+class ImageCache;
 class MenuModel;
 class QQuickItem;
 class QSocketNotifier;
@@ -26,6 +28,7 @@ class App final : public HostSink, public KeyTarget {
     const Theme *theme;
     ResultModel *model;
     MenuModel *menu_model;
+    ImageCache *images;
     // nullptr when the window declares none
     QueryBinder *binder;
     QWindow *menu;
@@ -43,8 +46,11 @@ class App final : public HostSink, public KeyTarget {
     QMetaObject::Connection edits;
     bool menu_open = false;
     selection menu_item; // position the open menu belongs to
+    // coalesces row, scroll and size changes into one visibility report per event loop pass
+    QTimer visible_timer;
 
     void reset_model();
+    void report_visible();
     void fit_height();
     void hide_window();
     bool navigate(selection_move move);
@@ -59,7 +65,7 @@ class App final : public HostSink, public KeyTarget {
 public:
     // the window's query_binder, action_menu and result_list properties supply the query input,
     // the menu window and the result view
-    explicit App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *menu_model);
+    explicit App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *menu_model, ImageCache *images);
     ~App() override;
 
     // creates the host with this as its sink. false with error
@@ -78,6 +84,7 @@ public:
 
     bool menu_shown() const override;
     bool run_key(const key_action &action) override;
+    void wheel(int angle, int pixels) override;
 
     App(const App &) = delete;
     App &operator=(const App &) = delete;

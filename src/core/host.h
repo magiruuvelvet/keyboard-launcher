@@ -114,6 +114,11 @@ void host_window_visible(host *h, bool visible);
 // it with a query call, every other instance's section is cleared
 void host_set_query(host *h, std::string_view query);
 
+// the items of an instance's section that are shown or within the view's margin, as indices in
+// display order. enqueues a visible call when their keys differ from the last set sent for the
+// section's generation. indices past the section are ignored
+void host_visible(host *h, u32 instance, std::span<const u32> items);
+
 // instances in configuration order, including disabled ones
 u32 host_instance_count(const host *h);
 std::string_view host_instance_name(const host *h, u32 instance);

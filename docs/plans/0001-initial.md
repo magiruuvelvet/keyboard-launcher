@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 21, 2026-12-09. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 22, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -104,6 +104,10 @@ An image is either:
 
 The host decodes, scales and caches images; plugins never pass pixels.
 
+- An item without an image, with an image that cannot be resolved or decoded, or with an image still being decoded shows the host's fallback image. The fallback is the same generic outlined glyph in a dim theme color for every plugin, drawn on the row or cell background without a filled area.
+- The host does not distinguish a pending image from an absent one. A plugin that delivers images late pushes its own pending image first, typically an icon theme name, and replaces it with `set image`. A plugin without per-item images may push one plugin-wide image, such as a logo, on every item.
+- Images keep their aspect ratio and are shown whole, centered in their slot; the rest of the slot stays blank. A file image in a grid cell may take the whole thumbnail area, every other image the icon size of its layout. A raster file image is never scaled above its own size, a vector image scales freely.
+
 Each instance receives from the host a private, writable directory for derived files such as thumbnails. Its kind is chosen per instance in the configuration (`private_dir`), not by the plugin.
 
 | Kind | Location | Lifetime |
@@ -188,7 +192,7 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 - The action menu also closes when the selection moves to another item, when its item scrolls out of view, when the window hides and on a pointer press outside the menu.
 - The action menu is a popup window, anchored to the selected item. It overlays the launcher window without moving any item and may extend past the window's frame. In a list section, its top edge sits on the item's bottom edge and its left edge on the item's text. In a grid section, it sits beside the cell with top edges aligned, on the right side if it fits inside the window, otherwise on the left side. A menu that would extend past the bottom of the screen moves up until it fits. It follows its item when the result area scrolls or changes.
 - While the action menu is open, every other item is dimmed and the footer lists Enter to run the action and Alt or Esc to close the menu.
-- Mouse support is minimal: a click selects an item and runs its default action, and the wheel scrolls.
+- Mouse support is minimal: a click selects an item and runs its default action, and the wheel scrolls. A wheel notch moves the result area at once by the desktop's configured lines per notch, a line being one list row; devices that report a scroll distance move it by that distance. Pointer dragging does not scroll.
 - Diagnostic rows (section 7.6) are never selected. Navigation skips them, and a click on one does nothing.
 - While any row is shown and the action menu is closed, a footer lists the keys that apply, in this order: Enter if the selected item has actions, Tab if it has a completion, Alt if it has more than one action, and Esc always. Without rows there is no footer.
 - A selected list item with a completion shows it next to the Tab key on its row.
@@ -437,6 +441,8 @@ The host passes a service table to `create`, plus an opaque instance token valid
 - Host-side frecency was rejected because ordering must stay deterministic and configured.
 - Size-prefixed, append-only ABI structs were rejected for now in favor of strict versioning, since the plugin set is small and recompiling is cheap.
 - Raw pixel or encoded-byte image transfer was rejected because file paths plus a host-provided directory suffice.
+- Cropping grid images to the thumbnail's aspect ratio was rejected because logos and banners lose most of their content.
+- An item flag marking its image as pending was rejected because the host can't verify that an image will arrive, and a plugin's own pending image conveys the same.
 - Host-scheduled debouncing, where the host holds back `query` calls, was rejected because it needs main-thread timers and rules for what a held-back section shows.
 - Diagnostics as items without actions were rejected because they would be selectable, count against the item cap and get elided like subtitles.
 - A fatal exit on an invalid startup configuration was rejected because the error would only reach stderr, which a compositor-started host rarely shows.

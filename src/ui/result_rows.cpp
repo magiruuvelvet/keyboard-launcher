@@ -8,6 +8,10 @@ void push(std::vector<result_row> *out, row_kind kind, u32 instance, u32 index, 
     out->push_back(result_row{kind, instance, index, count});
 }
 
+bool is_item_row(const result_row &row) {
+    return row.kind == row_kind::list_item || row.kind == row_kind::grid_row;
+}
+
 } // namespace
 
 void rows_build(
@@ -54,13 +58,30 @@ bool rows_find_selected(std::span<const result_row> rows, const selection &s, u3
     }
     for (u32 i = 0; i < rows.size(); ++i) {
         const result_row &row = rows[i];
-        const bool item_row = row.kind == row_kind::list_item || row.kind == row_kind::grid_row;
-        if (item_row && row.instance == s.instance && s.item >= row.index && s.item - row.index < row.count) {
+        if (is_item_row(row) && row.instance == s.instance && s.item >= row.index && s.item - row.index < row.count) {
             *out = i;
             return true;
         }
     }
     return false;
+}
+
+void rows_visible_items(
+    std::span<const result_row> rows, std::span<const int> heights, f64 top, f64 bottom, u32 instance,
+    std::vector<u32> *out) {
+    out->clear();
+    f64 y = 0;
+    const std::size_t count = std::min(rows.size(), heights.size());
+    for (std::size_t i = 0; i < count && y < bottom; ++i) {
+        const result_row &row = rows[i];
+        const f64 end = y + heights[i];
+        if (end > top && is_item_row(row) && row.instance == instance) {
+            for (u32 item = row.index; item - row.index < row.count; ++item) {
+                out->push_back(item);
+            }
+        }
+        y = end;
+    }
 }
 
 u32 rows_grid_columns(u32 inner_width, u32 min_cell_width, u32 gap) {

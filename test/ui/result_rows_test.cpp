@@ -81,3 +81,29 @@ TEST_CASE("result rows: a grid section fills rows of columns items, the last one
     CHECK(render({}, sections, 3) == "h0 d0.0 g0.0+3 g0.3+3 g0.6+1 h1 l1.0");
     CHECK(render({}, sections, 7) == "h0 d0.0 g0.0+7 h1 l1.0");
 }
+
+TEST_CASE("result rows: visible items are the instance's items of every row overlapping the range", "[result_rows]") {
+    // y ranges: h0 0-10, l0.0 10-30, l0.1 30-50, h1 50-60, g1.0+3 60-110, g1.3+2 110-160
+    const std::vector<result_row> rows = {
+        {row_kind::header, 0, 0, 1},
+        {row_kind::list_item, 0, 0, 1},
+        {row_kind::list_item, 0, 1, 1},
+        {row_kind::header, 1, 0, 1},
+        {row_kind::grid_row, 1, 0, 3},
+        {row_kind::grid_row, 1, 3, 2},
+    };
+    const std::vector<int> heights = {10, 20, 20, 10, 50, 50};
+    const auto visible = [&](f64 top, f64 bottom, u32 instance) {
+        std::vector<u32> out = {99};
+        rows_visible_items(rows, heights, top, bottom, instance, &out);
+        return out;
+    };
+
+    CHECK(visible(0, 40, 0) == std::vector<u32>{0, 1});
+    // touching a row's edge is not overlapping it
+    CHECK(visible(30, 60, 0) == std::vector<u32>{1});
+    CHECK(visible(0, 60, 1).empty());
+    // a grid row contributes all of its cells
+    CHECK(visible(-50, 300, 1) == std::vector<u32>{0, 1, 2, 3, 4});
+    CHECK(visible(115, 300, 1) == std::vector<u32>{3, 4});
+}

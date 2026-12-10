@@ -90,6 +90,8 @@ Window {
             anchors.right: parent.right
             height: root.results.viewport_height
             clip: true
+            // C++ scrolls on navigation and wheel turns, without flick animations
+            interactive: false
             boundsBehavior: Flickable.StopAtBounds
             pixelAligned: true
             topMargin: Theme.results_padding

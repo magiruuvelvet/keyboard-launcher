@@ -7,6 +7,7 @@
 #include "core/paths.h"
 #include "plugins/builtin/builtin.h"
 #include "ui/app.h"
+#include "ui/image_provider.h"
 #include "ui/menu_model.h"
 #include "ui/result_model.h"
 #include "ui/theme.h"
@@ -131,10 +132,11 @@ int run_host(int argc, char **argv) {
     QQuickWindow::setDefaultAlphaBuffer(true);
     QQmlApplicationEngine engine;
     const Theme *theme = engine.singletonInstance<Theme *>("kbd_launcher", "Theme");
-    // parented to the engine, which deletes the windows that use them first
-    ResultModel *model = theme == nullptr ? nullptr : new (std::nothrow) ResultModel{theme, &engine};
+    // parented to the engine, which deletes the windows and the image provider that use them first
+    ImageCache *images = theme == nullptr ? nullptr : new (std::nothrow) ImageCache{theme, &engine};
+    ResultModel *model = images == nullptr ? nullptr : new (std::nothrow) ResultModel{theme, images, &engine};
     MenuModel *menu = theme == nullptr ? nullptr : new (std::nothrow) MenuModel{theme, &engine};
-    if (model == nullptr || menu == nullptr) {
+    if (model == nullptr || menu == nullptr || !image_provider_install(&engine, images)) {
         log_write("", "cannot create the result models");
         return EXIT_NO_HOST;
     }
@@ -150,7 +152,7 @@ int run_host(int argc, char **argv) {
         return EXIT_NO_HOST;
     }
 
-    App app{window, theme, model, menu};
+    App app{window, theme, model, menu, images};
     std::string error;
     if (!app.start(std::move(params), &error)) {
         log_write("", error);

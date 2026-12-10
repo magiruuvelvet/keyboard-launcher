@@ -2,6 +2,7 @@
 
 #include "core/host.h"
 #include "core/results.h"
+#include "ui/image_provider.h"
 #include "ui/text.h"
 #include "ui/theme.h"
 
@@ -14,7 +15,9 @@
 #include <initializer_list>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -95,7 +98,17 @@ const std::string *diagnostic_at(const host *h, u32 instance, u32 index) {
 
 } // namespace
 
-ResultModel::ResultModel(const Theme *theme, QObject *parent) : QAbstractListModel(parent), theme(theme) {}
+ResultModel::ResultModel(const Theme *theme, ImageCache *images, QObject *parent)
+    : QAbstractListModel(parent),
+      theme(theme),
+      images(images) {
+    QObject::connect(this->images, &ImageCache::images_ready, this, [this] {
+        this->images_ready();
+    });
+    QObject::connect(this->images, &ImageCache::cleared, this, [this] {
+        this->all_rows_changed();
+    });
+}
 
 void ResultModel::reset(const host *h, int width, int max_height) {
     const Theme &t = *this->theme;
@@ -115,6 +128,7 @@ void ResultModel::reset(const host *h, int width, int max_height) {
     this->take_selection();
     this->build(&this->rows, &this->heights);
     this->endResetModel();
+    this->images->set_thumb_size(std::max(this->cell_width - 2 * t.cell_padding, 0), this->thumb_height);
 
     this->refresh_footer();
     this->refresh_layout();
@@ -247,6 +261,31 @@ void ResultModel::row_changed(u32 row) {
     emit this->dataChanged(at, at);
 }
 
+void ResultModel::all_rows_changed() {
+    if (!this->rows.empty()) {
+        emit this->dataChanged(this->index(0), this->index(static_cast<int>(this->rows.size() - 1)));
+    }
+}
+
+// the rows showing a fallback for a now decoded image
+void ResultModel::images_ready() {
+    const std::vector<std::string> list = this->images->take_ready();
+    const std::unordered_set<std::string_view> ready{list.begin(), list.end()};
+    for (u32 at = 0; at < this->rows.size(); ++at) {
+        const result_row &row = this->rows[at];
+        if (row.kind != row_kind::list_item && row.kind != row_kind::grid_row) {
+            continue;
+        }
+        for (u32 i = row.index; i - row.index < row.count; ++i) {
+            const result_item *item = item_at(this->h, row.instance, i);
+            if (item != nullptr && ready.contains(item->image)) {
+                this->row_changed(at);
+                break;
+            }
+        }
+    }
+}
+
 // taken before rows change, which lets inserted rows render the new selection right away
 selection ResultModel::take_selection() {
     const selection old = this->shown_selection;
@@ -334,6 +373,10 @@ QVariant ResultModel::cells(const result_row &row) const {
         cell.insert(QStringLiteral("title"), ui_qstring(item->title));
         cell.insert(QStringLiteral("subtitle"), ui_qstring(item->subtitle));
         cell.insert(QStringLiteral("has_subtitle"), !item->subtitle.empty());
+        const image_view view = this->images->lookup(item->image, image_place::grid);
+        cell.insert(QStringLiteral("image"), view.source);
+        cell.insert(QStringLiteral("image_width"), view.width);
+        cell.insert(QStringLiteral("image_height"), view.height);
         const bool selected = this->row_selected(row, i);
         cell.insert(QStringLiteral("background"), selected ? this->theme->bg_selected : QColor{Qt::transparent});
         cell.insert(QStringLiteral("opacity"), this->opacity(selected));
@@ -351,10 +394,12 @@ void ResultModel::set_menu_open(bool open) {
         return;
     }
     this->menu_open = open;
-    if (!this->rows.empty()) {
-        emit this->dataChanged(this->index(0), this->index(static_cast<int>(this->rows.size() - 1)));
-    }
+    this->all_rows_changed();
     this->refresh_footer();
+}
+
+void ResultModel::visible_items(u32 instance, f64 top, f64 bottom, std::vector<u32> *out) const {
+    rows_visible_items(this->rows, this->heights, top, bottom, instance, out);
 }
 
 bool ResultModel::selected_place(row_place *out) const {
@@ -481,6 +526,12 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const {
         case ROLE_OPACITY:
             // a grid row dims per cell
             return row.kind == row_kind::grid_row ? 1.0 : this->opacity(selected);
+        case ROLE_IMAGE:
+            return item != nullptr ? this->images->lookup(item->image, image_place::list).source : QString{};
+        case ROLE_IMAGE_WIDTH:
+            return item != nullptr ? this->images->lookup(item->image, image_place::list).width : 0;
+        case ROLE_IMAGE_HEIGHT:
+            return item != nullptr ? this->images->lookup(item->image, image_place::list).height : 0;
         default:
             return QVariant{};
     }
@@ -504,5 +555,8 @@ QHash<int, QByteArray> ResultModel::roleNames() const {
         {ROLE_CELL_HEIGHT, "cell_height"},
         {ROLE_THUMB_HEIGHT, "thumb_height"},
         {ROLE_OPACITY, "row_opacity"},
+        {ROLE_IMAGE, "image"},
+        {ROLE_IMAGE_WIDTH, "image_width"},
+        {ROLE_IMAGE_HEIGHT, "image_height"},
     };
 }
