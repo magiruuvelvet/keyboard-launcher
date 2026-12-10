@@ -419,6 +419,28 @@ bool ResultModel::selected_place(row_place *out) const {
     return true;
 }
 
+bool ResultModel::hit_item(u32 row, qreal x, qreal y, qreal width, u32 *instance, u32 *item) const {
+    if (row >= this->rows.size()) {
+        return false;
+    }
+    const Theme &t = *this->theme;
+    rows_hit_layout layout;
+    layout.width = width;
+    layout.height = this->heights[row];
+    layout.list_margin = t.row_margin;
+    layout.grid_margin = t.grid_margin;
+    layout.cell_width = this->cell_width;
+    layout.cell_height = this->cell_height;
+    layout.grid_gap = t.grid_gap;
+
+    const result_row &hit = this->rows[row];
+    if (!rows_item_at(hit, layout, x, y, item)) {
+        return false;
+    }
+    *instance = hit.instance;
+    return true;
+}
+
 qreal ResultModel::content_y() const {
     return this->scroll_y;
 }

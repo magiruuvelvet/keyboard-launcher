@@ -45,6 +45,32 @@ TEST_CASE("menu place: beside a grid cell, right when it fits inside the window"
     CHECK(r.y == 40);
 }
 
+TEST_CASE("menu place: at the pointer, moved left to the screen's right edge", "[menu_place]") {
+    menu_anchor anchor = anchor_in_window();
+    anchor.grid = true;
+    anchor.gap = 2;
+    anchor.at_pointer = true;
+    anchor.item = menu_rect{198, 40, 100, 90};
+    anchor.pointer_x = 30;
+    anchor.pointer_y = 20;
+
+    // past the window's right edge, which the menu may cover
+    menu_rect r = menu_place(anchor, MENU_WIDTH, MENU_HEIGHT);
+    CHECK(r.x == 228);
+    CHECK(r.y == 60);
+
+    anchor.item.x = 890;
+    r = menu_place(anchor, MENU_WIDTH, MENU_HEIGHT);
+    CHECK(r.x == 900);
+    CHECK(r.y == 60);
+
+    // never left of the screen's left edge
+    CHECK(menu_place(anchor, 2000, MENU_HEIGHT).x == 0);
+
+    anchor.screen = menu_rect{};
+    CHECK(menu_place(anchor, MENU_WIDTH, MENU_HEIGHT).x == 920);
+}
+
 TEST_CASE("menu place: moved up to the screen's bottom edge", "[menu_place]") {
     menu_anchor anchor = anchor_in_window();
     anchor.screen = menu_rect{0, 20, 1000, 300};

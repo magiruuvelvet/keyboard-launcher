@@ -282,6 +282,7 @@ void report_missing(converter *c, id_type map, std::string_view where, std::stri
 constexpr u32 INT_MAX_VALUE = 2147483647;
 constexpr std::string_view INT_EXPECTED = "an integer from 1 to 2147483647";
 constexpr std::string_view FRACTION_EXPECTED = "a number from 0 to 1";
+constexpr std::string_view BOOL_EXPECTED = "true or false";
 
 bool parse_positive_int(std::string_view text, u32 *out) {
     if (text.empty()) {
@@ -376,6 +377,25 @@ void read_fraction_key(converter *c, id_type map, std::string_view where, std::s
     *out = value;
 }
 
+void read_bool_key(converter *c, id_type map, std::string_view where, std::string_view key, bool *out) {
+    const id_type node = find(*c, map, key);
+    if (node == NO_NODE) {
+        return;
+    }
+    const std::string path = field(where, key);
+    std::string text;
+    if (!read_scalar(c, node, path, BOOL_EXPECTED, &text)) {
+        return;
+    }
+    if (text == "true") {
+        *out = true;
+    } else if (text == "false") {
+        *out = false;
+    } else {
+        report_expected(c, node, path, BOOL_EXPECTED);
+    }
+}
+
 constexpr std::size_t NO_CHOICE = SIZE_MAX;
 
 // false when key is absent. *index stays NO_CHOICE for a value outside names
@@ -456,8 +476,9 @@ id_type open_section(converter *c, id_type map, std::string_view key, std::span<
     return node;
 }
 
-constexpr std::string_view ROOT_KEYS[] = {"window", "limits", "clipboard", "plugin_paths", "instances"};
+constexpr std::string_view ROOT_KEYS[] = {"window", "mouse", "limits", "clipboard", "plugin_paths", "instances"};
 constexpr std::string_view WINDOW_KEYS[] = {"width", "max_height", "top"};
+constexpr std::string_view MOUSE_KEYS[] = {"middle_click_paste"};
 constexpr std::string_view LIMITS_KEYS[] = {"items_per_section"};
 constexpr std::string_view CLIPBOARD_KEYS[] = {"sensitive_clear_seconds"};
 constexpr std::string_view INSTANCE_KEYS[] = {
@@ -613,6 +634,10 @@ void convert_root(converter *c, id_type root, config *out) {
         read_int_key(c, window, "window", "width", &out->window_width);
         read_int_key(c, window, "window", "max_height", &out->window_max_height);
         read_fraction_key(c, window, "window", "top", &out->window_top);
+    }
+    const id_type mouse = open_section(c, root, "mouse", MOUSE_KEYS);
+    if (mouse != NO_NODE) {
+        read_bool_key(c, mouse, "mouse", "middle_click_paste", &out->middle_click_paste);
     }
     const id_type limits = open_section(c, root, "limits", LIMITS_KEYS);
     if (limits != NO_NODE) {

@@ -24,6 +24,9 @@ public:
     // replaces the target's text with the cursor at the end
     void replace(const QString &text);
 
+    // inserts text at the target's cursor, through its insert(int, string) method
+    void insert(const QString &text);
+
     QueryBinder(const QueryBinder &) = delete;
     QueryBinder &operator=(const QueryBinder &) = delete;
 

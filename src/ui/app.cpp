@@ -9,6 +9,7 @@
 #include "ui/theme.h"
 
 #include <QByteArray>
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QCursor>
 #include <QGuiApplication>
@@ -265,7 +266,7 @@ void App::scroll_to_selection() {
         this->list, "positionViewAtIndex", Q_ARG(int, static_cast<int>(place.row)), Q_ARG(int, mode));
 }
 
-void App::open_menu() {
+void App::open_menu(const QPointF *pointer) {
     if (this->h == nullptr || this->menu == nullptr) {
         return;
     }
@@ -279,7 +280,21 @@ void App::open_menu() {
     this->menu_item = host_selection(this->h.get());
     this->menu_open = true;
     this->model->set_menu_open(true);
-    this->scroll_to_selection();
+
+    this->menu_at_pointer = false;
+    // a clicked item is in view already, scrolling would move it away from the pointer
+    if (pointer != nullptr) {
+        menu_anchor anchor;
+        if (!this->selected_anchor(&anchor)) {
+            this->close_menu();
+            return;
+        }
+        const QPoint at = this->window->mapToGlobal(pointer->toPoint());
+        this->menu_offset = QPoint{at.x() - anchor.item.x, at.y() - anchor.item.y};
+        this->menu_at_pointer = true;
+    } else {
+        this->scroll_to_selection();
+    }
 
     if (!this->place_menu()) {
         this->close_menu();
@@ -303,7 +318,14 @@ void App::close_menu() {
     this->model->set_menu_open(false);
 }
 
-bool App::place_menu() {
+void App::run_menu_row(u32 row) {
+    this->close_menu();
+    if (this->h != nullptr) {
+        host_activate(this->h.get(), row);
+    }
+}
+
+bool App::selected_anchor(menu_anchor *out) {
     row_place place;
     if (this->list == nullptr || !this->model->selected_place(&place)) {
         return false;
@@ -329,7 +351,8 @@ bool App::place_menu() {
     const QPoint origin = this->window->mapToGlobal(QPoint{0, 0});
     const QRect item = row.translated(origin);
 
-    menu_anchor anchor;
+    menu_anchor &anchor = *out;
+    anchor = menu_anchor{};
     anchor.grid = place.grid;
     if (place.grid) {
         const int cell = this->model->grid_cell_width();
@@ -351,7 +374,20 @@ bool App::place_menu() {
     if (const QScreen *screen = this->window->screen(); screen != nullptr) {
         anchor.screen = to_menu_rect(screen->availableGeometry());
     }
+    return true;
+}
 
+bool App::place_menu() {
+    menu_anchor anchor;
+    if (!this->selected_anchor(&anchor)) {
+        return false;
+    }
+    anchor.at_pointer = this->menu_at_pointer;
+    anchor.pointer_x = this->menu_offset.x();
+    anchor.pointer_y = this->menu_offset.y();
+
+    const Theme &t = *this->theme;
+    const int margin = t.shadow_margin;
     const menu_rect frame = menu_place(anchor, t.menu_width, this->menu_model->frame_height());
     this->menu->setGeometry(frame.x - margin, frame.y - margin, frame.width + 2 * margin, frame.height + 2 * margin);
     return true;
@@ -489,7 +525,7 @@ bool App::run_key(const key_action &action) {
             if (this->menu_open) {
                 this->close_menu();
             } else {
-                this->open_menu();
+                this->open_menu(nullptr);
             }
             return true;
         case key_command::menu_up:
@@ -498,16 +534,126 @@ bool App::run_key(const key_action &action) {
         case key_command::menu_down:
             this->menu_model->move(true);
             return true;
-        case key_command::menu_run: {
-            const u32 chosen = this->menu_model->highlighted();
-            this->close_menu();
-            if (h != nullptr) {
-                host_activate(h, chosen);
-            }
+        case key_command::menu_run:
+            this->run_menu_row(this->menu_model->highlighted());
             return true;
-        }
         case key_command::none:
         default:
             return true;
+    }
+}
+
+bool App::item_under(QPointF at, u32 *instance, u32 *item) const {
+    if (this->list == nullptr) {
+        return false;
+    }
+    const QPointF in_view = this->list->mapFromScene(at);
+    if (!this->list->contains(in_view)) {
+        return false;
+    }
+
+    const qreal x = in_view.x() + this->list->property("contentX").toReal();
+    const qreal y = in_view.y() + this->list->property("contentY").toReal();
+    int row = -1;
+    const bool found =
+        QMetaObject::invokeMethod(this->list, "indexAt", Q_RETURN_ARG(int, row), Q_ARG(qreal, x), Q_ARG(qreal, y));
+    if (!found || row < 0) {
+        return false;
+    }
+
+    QQuickItem *delegate = nullptr;
+    QMetaObject::invokeMethod(this->list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, delegate), Q_ARG(int, row));
+    if (delegate == nullptr) {
+        return false;
+    }
+    const QPointF in_row = delegate->mapFromScene(at);
+    return this->model->hit_item(static_cast<u32>(row), in_row.x(), in_row.y(), delegate->width(), instance, item);
+}
+
+bool App::over_input(QPointF at) const {
+    const QQuickItem *input =
+        this->binder != nullptr ? qobject_cast<const QQuickItem *>(this->binder->target()) : nullptr;
+    return input != nullptr && input->contains(input->mapFromScene(at));
+}
+
+// a left or right click acts on the item both the press and the release hit. a middle click
+// pastes anywhere
+void App::click(Qt::MouseButton button, QPointF press, QPointF release) {
+    host *h = this->h.get();
+    if (h == nullptr) {
+        return;
+    }
+
+    if (button == Qt::MiddleButton) {
+        if (host_config(h).middle_click_paste && this->binder != nullptr) {
+            const QClipboard *clipboard = QGuiApplication::clipboard();
+            if (clipboard != nullptr && clipboard->supportsSelection()) {
+                this->binder->insert(clipboard->text(QClipboard::Selection));
+            }
+        }
+        return;
+    }
+
+    u32 instance = 0;
+    u32 item = 0;
+    u32 released_instance = 0;
+    u32 released_item = 0;
+    if (!this->item_under(press, &instance, &item) ||
+        !this->item_under(release, &released_instance, &released_item) ||
+        instance != released_instance ||
+        item != released_item ||
+        !host_select(h, instance, item)) {
+        return;
+    }
+
+    if (button == Qt::LeftButton) {
+        host_activate(h, 0);
+    } else if (button == Qt::RightButton) {
+        this->open_menu(&release);
+    }
+}
+
+// the host reports a selection change only when the position differs
+void App::hover(QPointF at) {
+    u32 instance = 0;
+    u32 item = 0;
+    if (this->h != nullptr && this->item_under(at, &instance, &item)) {
+        host_select(this->h.get(), instance, item);
+    }
+}
+
+bool App::menu_contains(QPointF at) const {
+    if (this->menu == nullptr) {
+        return false;
+    }
+    const int margin = this->theme->shadow_margin;
+    const QRectF frame{
+        static_cast<qreal>(margin),
+        static_cast<qreal>(margin),
+        static_cast<qreal>(this->menu->width() - 2 * margin),
+        static_cast<qreal>(this->menu->height() - 2 * margin),
+    };
+    return frame.contains(at);
+}
+
+bool App::menu_row_under(QPointF at, u32 *row) const {
+    if (!this->menu_open || this->menu == nullptr) {
+        return false;
+    }
+    const int margin = this->theme->shadow_margin;
+    return this->menu_model->row_at(at.x() - margin, at.y() - margin, this->menu->width() - 2 * margin, row);
+}
+
+void App::menu_hover(QPointF at) {
+    u32 row = 0;
+    if (this->menu_row_under(at, &row)) {
+        this->menu_model->set_highlight(row);
+    }
+}
+
+void App::menu_click(QPointF at) {
+    u32 row = 0;
+    if (this->menu_row_under(at, &row)) {
+        this->run_menu_row(row);
     }
 }

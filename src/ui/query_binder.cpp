@@ -35,6 +35,14 @@ void QueryBinder::replace(const QString &text) {
     this->bound->setProperty("cursorPosition", static_cast<int>(text.size()));
 }
 
+void QueryBinder::insert(const QString &text) {
+    if (this->bound == nullptr || text.isEmpty()) {
+        return;
+    }
+    const int at = this->bound->property("cursorPosition").toInt();
+    QMetaObject::invokeMethod(this->bound, "insert", Q_ARG(int, at), Q_ARG(QString, text));
+}
+
 void QueryBinder::forward_edit() {
     emit this->edited(this->bound->property("text").toString());
 }

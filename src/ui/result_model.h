@@ -119,6 +119,10 @@ public:
     // false without a selected item in the rows
     bool selected_place(row_place *out) const;
 
+    // the item under the point (x, y) of a row's delegate, which is width wide. false over a
+    // header, a diagnostic or empty space
+    bool hit_item(u32 row, qreal x, qreal y, qreal width, u32 *instance, u32 *item) const;
+
     qreal content_y() const;
     void set_content_y(qreal y);
 

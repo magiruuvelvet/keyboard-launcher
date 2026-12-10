@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 24, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 25, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -171,7 +171,7 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 - `list` renders one row per item with image, title and subtitle.
 - `grid` renders fixed-size cells with a large image and the title beneath; subtitle is optional, as a single line.
 
-### 7.4 Keyboard model
+### 7.4 Keyboard and pointer input
 
 | Key | Context | Effect |
 |---|---|---|
@@ -195,6 +195,7 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 - The action menu is a popup window, anchored to the selected item. It overlays the launcher window without moving any item and may extend past the window's frame. Opened by key, it sits in a list section with its top edge on the item's bottom edge and its left edge on the item's text, and in a grid section beside the cell with top edges aligned, on the right side if it fits inside the window, otherwise on the left side. Opened by a right click, its top left corner sits at the pointer, and a menu that would extend past the right edge of the screen moves left until it fits. A menu that would extend past the bottom of the screen moves up until it fits. It follows its item when the result area scrolls or changes, keeping its offset to the item.
 - While the action menu is open, every other item is dimmed and the footer lists Enter to run the action and Alt or Esc to close the menu.
 - A left click on an item selects it and runs its default action. A right click on an item selects it and opens its action menu at the pointer if it has at least one action.
+- While the action menu is closed, moving the pointer over an item with no button held selects it, like keyboard navigation. Scrolling or changing results under a resting pointer does not.
 - In the action menu, the pointer highlights the entry it hovers, and a left click on an entry runs that action.
 - A middle click anywhere in the window inserts the primary selection at the query's text cursor if `mouse.middle_click_paste` is enabled (section 8.2), and does nothing otherwise, also inside the query input.
 - Left presses and drags in the query input place the text cursor and select text, as usual. Other buttons, and any click on a section header or on empty space, do nothing.

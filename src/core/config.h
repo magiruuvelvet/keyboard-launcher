@@ -46,6 +46,7 @@ struct config final {
     u32 window_width = 810;
     u32 window_max_height = 560;
     f64 window_top = 1.0 / 3.0;
+    bool middle_click_paste = false;
     u32 items_per_section = 100;
     u32 sensitive_clear_seconds = 45;
     std::vector<std::string> plugin_paths; // absolute, "~" expanded

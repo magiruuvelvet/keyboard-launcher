@@ -5,9 +5,13 @@
 #include "core/types.h"
 #include "ui/clipboard.h"
 #include "ui/key_filter.h"
+#include "ui/menu_place.h"
 
 #include <QMetaObject>
+#include <QPoint>
+#include <QPointF>
 #include <QTimer>
+#include <Qt>
 
 #include <memory>
 #include <string>
@@ -46,6 +50,9 @@ class App final : public HostSink, public KeyTarget {
     QMetaObject::Connection edits;
     bool menu_open = false;
     selection menu_item; // position the open menu belongs to
+    // opened by a right click, with the pointer's offset to the item's top left corner
+    bool menu_at_pointer = false;
+    QPoint menu_offset;
     // coalesces row, scroll and size changes into one visibility report per event loop pass
     QTimer visible_timer;
 
@@ -55,10 +62,18 @@ class App final : public HostSink, public KeyTarget {
     void hide_window();
     bool navigate(selection_move move);
     void scroll_to_selection();
-    void open_menu();
+    // at the pointer, in window coordinates, or at the item when nullptr
+    void open_menu(const QPointF *pointer);
     void close_menu();
+    void run_menu_row(u32 row);
+    // the selected item's place in global coordinates. false when it is out of view
+    bool selected_anchor(menu_anchor *out);
     // false when the menu's item is out of view
     bool place_menu();
+    // the item under a point of the window, false over anything else
+    bool item_under(QPointF at, u32 *instance, u32 *item) const;
+    // the open menu's row under a point of the menu window
+    bool menu_row_under(QPointF at, u32 *row) const;
     // after the rows or the selection changed
     void follow_menu();
 
@@ -85,6 +100,12 @@ public:
     bool menu_shown() const override;
     bool run_key(const key_action &action) override;
     void wheel(int angle, int pixels) override;
+    bool over_input(QPointF at) const override;
+    void click(Qt::MouseButton button, QPointF press, QPointF release) override;
+    void hover(QPointF at) override;
+    bool menu_contains(QPointF at) const override;
+    void menu_hover(QPointF at) override;
+    void menu_click(QPointF at) override;
 
     App(const App &) = delete;
     App &operator=(const App &) = delete;

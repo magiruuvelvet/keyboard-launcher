@@ -67,6 +67,9 @@ TEST_CASE("config: full example", "[config]") {
   max_height: 600
   top: 0.25
 
+mouse:
+  middle_click_paste: true
+
 limits:
   items_per_section: 50
 
@@ -110,6 +113,7 @@ instances:
     CHECK(cfg.window_width == 800);
     CHECK(cfg.window_max_height == 600);
     CHECK(cfg.window_top == 0.25);
+    CHECK(cfg.middle_click_paste);
     CHECK(cfg.items_per_section == 50);
     CHECK(cfg.sensitive_clear_seconds == 10);
     CHECK(cfg.plugin_paths == std::vector<std::string>{"/home/u/.local/lib/keyboard-launcher/plugins", "/opt/kbl"});
@@ -211,6 +215,11 @@ TEST_CASE("config: value formats", "[config]") {
             const parsed p = parse(std::string{"window:\n  top: "} + std::string{value} + "\n");
             INFO(value);
             CHECK(has(p, 2, "window.top: expected a number from 0 to 1"));
+        }
+        for (const std::string_view value : {"True", "TRUE", "yes", "on", "1", "", "null"}) {
+            const parsed p = parse(std::string{"mouse:\n  middle_click_paste: "} + std::string{value} + "\n");
+            INFO(value);
+            CHECK(has(p, 2, "mouse.middle_click_paste: expected true or false"));
         }
     }
     SECTION("quoted values are strings") {

@@ -5,6 +5,8 @@
 
 #include <QColor>
 
+#include <cmath>
+
 namespace {
 
 // window texts
@@ -45,21 +47,41 @@ void MenuModel::clear() {
 }
 
 void MenuModel::move(bool down) {
-    const u32 count = static_cast<u32>(this->entries.size());
     const u32 old = this->highlight;
-    if (down && old + 1 < count) {
-        this->highlight = old + 1;
-    } else if (!down && old > 0) {
-        this->highlight = old - 1;
-    } else {
+    if (down) {
+        this->set_highlight(old + 1);
+    } else if (old > 0) {
+        this->set_highlight(old - 1);
+    }
+}
+
+void MenuModel::set_highlight(u32 row) {
+    const u32 old = this->highlight;
+    if (row == old || row >= this->entries.size()) {
         return;
     }
+    this->highlight = row;
     this->row_changed(old);
-    this->row_changed(this->highlight);
+    this->row_changed(row);
 }
 
 u32 MenuModel::highlighted() const {
     return this->highlight;
+}
+
+bool MenuModel::row_at(qreal x, qreal y, qreal frame_width, u32 *out) const {
+    const Theme &t = *this->theme;
+    const qreal left = t.border_width + t.menu_row_margin;
+    const qreal into = y - t.border_width - t.menu_padding_v;
+    if (x < left || x >= frame_width - left || into < 0 || t.menu_row_height <= 0) {
+        return false;
+    }
+    const qreal row = std::floor(into / t.menu_row_height);
+    if (row >= static_cast<qreal>(this->entries.size())) {
+        return false;
+    }
+    *out = static_cast<u32>(row);
+    return true;
 }
 
 int MenuModel::frame_height() const {

@@ -17,6 +17,7 @@ enum class key_name {
     enter,
     tab,
     escape,
+    menu,
     u,
 };
 
@@ -67,5 +68,5 @@ key_action keys_press(key_state *s, const key_press &press, bool menu_open);
 // toggle_menu for the release of an Alt tap, otherwise pass
 key_command keys_release(key_state *s, key_name key);
 
-// a mouse press or a focus change between Alt press and release
+// a pointer press or a focus change between Alt press and release
 void keys_interrupt(key_state *s);

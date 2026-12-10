@@ -1,6 +1,7 @@
 #include "ui/result_rows.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -81,6 +82,37 @@ void rows_visible_items(
             }
         }
         y = end;
+    }
+}
+
+bool rows_item_at(const result_row &row, const rows_hit_layout &layout, f64 x, f64 y, u32 *item) {
+    if (y < 0 || y >= layout.height || x < 0 || x >= layout.width) {
+        return false;
+    }
+    switch (row.kind) {
+        case row_kind::list_item:
+            if (x < layout.list_margin || x >= layout.width - layout.list_margin) {
+                return false;
+            }
+            *item = row.index;
+            return true;
+        case row_kind::grid_row: {
+            const f64 step = layout.cell_width + layout.grid_gap;
+            const f64 into = x - layout.grid_margin;
+            if (into < 0 || step <= 0 || y >= layout.cell_height) {
+                return false;
+            }
+            const f64 column = std::floor(into / step);
+            if (column >= static_cast<f64>(row.count) || into - column * step >= layout.cell_width) {
+                return false;
+            }
+            *item = row.index + static_cast<u32>(column);
+            return true;
+        }
+        case row_kind::header:
+        case row_kind::diagnostic:
+        default:
+            return false;
     }
 }
 

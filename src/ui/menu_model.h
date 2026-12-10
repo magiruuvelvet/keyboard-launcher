@@ -47,7 +47,12 @@ public:
 
     // moves the highlight by one row, stopping at either end
     void move(bool down);
+    void set_highlight(u32 row);
     u32 highlighted() const;
+
+    // the row under the point (x, y) of a frame this wide. false over the border, the padding
+    // and the row margins
+    bool row_at(qreal x, qreal y, qreal frame_width, u32 *out) const;
 
     // the frame, without the shadow margin
     int frame_height() const;

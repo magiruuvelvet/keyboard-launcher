@@ -47,5 +47,19 @@ void rows_visible_items(
     std::span<const result_row> rows, std::span<const int> heights, f64 top, f64 bottom, u32 instance,
     std::vector<u32> *out);
 
+// a row's layout as the delegates draw it, in the row's own coordinates
+struct rows_hit_layout final {
+    f64 width = 0;       // of the row
+    f64 height = 0;      // of the row
+    f64 list_margin = 0; // left and right of a list item
+    f64 grid_margin = 0; // left of the first cell
+    f64 cell_width = 0;
+    f64 cell_height = 0; // the rest of a grid row's height is the gap below its cells
+    f64 grid_gap = 0;    // between cells
+};
+
+// the item under the point (x, y) of a row. false over a header, a diagnostic and empty space
+bool rows_item_at(const result_row &row, const rows_hit_layout &layout, f64 x, f64 y, u32 *item);
+
 // grid columns that fit inner_width with cells of at least min_cell_width, at least 1
 u32 rows_grid_columns(u32 inner_width, u32 min_cell_width, u32 gap);

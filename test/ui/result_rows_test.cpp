@@ -107,3 +107,42 @@ TEST_CASE("result rows: visible items are the instance's items of every row over
     CHECK(visible(-50, 300, 1) == std::vector<u32>{0, 1, 2, 3, 4});
     CHECK(visible(115, 300, 1) == std::vector<u32>{3, 4});
 }
+
+TEST_CASE("result rows: a click hits an item, never a header, a diagnostic or empty space", "[result_rows]") {
+    rows_hit_layout layout;
+    layout.width = 400;
+    layout.height = 50;
+    layout.list_margin = 6;
+    layout.grid_margin = 10;
+    layout.cell_width = 100;
+    layout.cell_height = 44;
+    layout.grid_gap = 4;
+
+    const auto hit = [&](const result_row &row, f64 x, f64 y) -> s64 {
+        u32 item = 0;
+        return rows_item_at(row, layout, x, y, &item) ? static_cast<s64>(item) : -1;
+    };
+
+    const result_row header{row_kind::header, 0, 0, 1};
+    const result_row diagnostic{row_kind::diagnostic, 0, 0, 1};
+    const result_row list{row_kind::list_item, 0, 7, 1};
+    const result_row grid{row_kind::grid_row, 1, 3, 2};
+
+    CHECK(hit(header, 200, 20) == -1);
+    CHECK(hit(diagnostic, 200, 20) == -1);
+
+    CHECK(hit(list, 6, 0) == 7);
+    CHECK(hit(list, 393, 49) == 7);
+    CHECK(hit(list, 5, 20) == -1);
+    CHECK(hit(list, 394, 20) == -1);
+    CHECK(hit(list, 200, 50) == -1);
+
+    // cells at x 10-110 and 114-214, a shorter row leaves the rest empty
+    CHECK(hit(grid, 10, 0) == 3);
+    CHECK(hit(grid, 109, 43) == 3);
+    CHECK(hit(grid, 112, 20) == -1);
+    CHECK(hit(grid, 114, 20) == 4);
+    CHECK(hit(grid, 9, 20) == -1);
+    CHECK(hit(grid, 250, 20) == -1);
+    CHECK(hit(grid, 50, 44) == -1);
+}

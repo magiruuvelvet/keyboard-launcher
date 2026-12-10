@@ -3,7 +3,9 @@
 #include <QCoreApplication>
 #include <QEvent>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QPoint>
+#include <QPointF>
 #include <QWheelEvent>
 #include <QWindow>
 
@@ -43,6 +45,8 @@ key_name key_name_of(int key) {
             return key_name::tab;
         case Qt::Key_Escape:
             return key_name::escape;
+        case Qt::Key_Menu:
+            return key_name::menu;
         case Qt::Key_U:
             return key_name::u;
         default:
@@ -57,6 +61,20 @@ u32 modifiers_of(Qt::KeyboardModifiers held) {
     out |= held.testFlag(Qt::AltModifier) ? KEY_MOD_ALT : 0u;
     out |= held.testFlag(Qt::MetaModifier) ? KEY_MOD_META : 0u;
     return out;
+}
+
+// index into KeyFilter::press_at, -1 for buttons without an effect
+int press_slot(Qt::MouseButton button) {
+    switch (button) {
+        case Qt::LeftButton:
+            return 0;
+        case Qt::MiddleButton:
+            return 1;
+        case Qt::RightButton:
+            return 2;
+        default:
+            return -1;
+    }
 }
 
 } // namespace
@@ -87,6 +105,20 @@ bool KeyFilter::eventFilter(QObject *watched, QEvent *event) {
             return true;
         }
         case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonDblClick:
+        case QEvent::MouseButtonRelease:
+        case QEvent::MouseMove: {
+            const QMouseEvent *mouse = static_cast<const QMouseEvent *>(event);
+            return watched == this->window ? this->handle_window_pointer(mouse) : this->handle_menu_pointer(mouse);
+        }
+        case QEvent::Hide:
+            // a release that comes after hiding belongs to no click
+            if (watched == this->window) {
+                this->input_drag = false;
+                this->pressed = Qt::NoButton;
+                this->swallowed = Qt::NoButton;
+            }
+            return false;
         case QEvent::FocusIn:
         case QEvent::FocusOut:
         case QEvent::WindowActivate:
@@ -120,6 +152,93 @@ bool KeyFilter::handle_press(QObject *watched, QEvent *event) {
     QCoreApplication::sendEvent(this->window, event);
     this->forwarding = false;
     return true;
+}
+
+// while the menu is shown, Qt sends the window's pointer events to the menu window first, which
+// consumes them. a press that still arrives here closes the menu as well
+bool KeyFilter::handle_window_pointer(const QMouseEvent *event) {
+    const Qt::MouseButton button = event->button();
+    const QPointF at = event->position();
+    const int slot = press_slot(button);
+
+    switch (event->type()) {
+        case QEvent::MouseButtonPress:
+            keys_interrupt(&this->state);
+            if (this->target->menu_shown()) {
+                this->dismiss_menu(button);
+                return true;
+            }
+            if (button == Qt::LeftButton && this->target->over_input(at)) {
+                this->input_drag = true;
+                return false;
+            }
+            if (slot >= 0) {
+                this->pressed |= button;
+                this->press_at[slot] = at;
+            }
+            return true;
+        case QEvent::MouseButtonDblClick:
+            return !(this->input_drag && button == Qt::LeftButton);
+        case QEvent::MouseMove:
+            if (this->input_drag) {
+                return false;
+            }
+            if (event->buttons() == Qt::NoButton) {
+                this->target->hover(at);
+            }
+            return true;
+        case QEvent::MouseButtonRelease:
+            if (this->swallowed.testFlag(button)) {
+                this->swallowed &= ~button;
+                return true;
+            }
+            if (button == Qt::LeftButton && this->input_drag) {
+                this->input_drag = false;
+                return false;
+            }
+            if (slot >= 0 && this->pressed.testFlag(button)) {
+                this->pressed &= ~button;
+                this->target->click(button, this->press_at[slot], at);
+            }
+            return true;
+        default:
+            return true;
+    }
+}
+
+bool KeyFilter::handle_menu_pointer(const QMouseEvent *event) {
+    const Qt::MouseButton button = event->button();
+    const QPointF at = event->position();
+
+    switch (event->type()) {
+        case QEvent::MouseButtonPress:
+            keys_interrupt(&this->state);
+            if (!this->target->menu_contains(at)) {
+                this->dismiss_menu(button);
+            }
+            return true;
+        case QEvent::MouseMove:
+            this->target->menu_hover(at);
+            return true;
+        case QEvent::MouseButtonRelease:
+            if (this->swallowed.testFlag(button)) {
+                this->swallowed &= ~button;
+            } else if (button == Qt::LeftButton) {
+                this->target->menu_click(at);
+            }
+            return true;
+        case QEvent::MouseButtonDblClick:
+        default:
+            return true;
+    }
+}
+
+void KeyFilter::dismiss_menu(Qt::MouseButton button) {
+    this->swallowed |= button;
+    // a press that began a click on the window doesn't finish it any more
+    this->pressed = Qt::NoButton;
+    this->input_drag = false;
+    this->target->run_key(key_action{true, key_command::none});
 }
 
 bool KeyFilter::handle_release(QObject *watched, QEvent *event) {

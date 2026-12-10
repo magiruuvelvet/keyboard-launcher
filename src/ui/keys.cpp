@@ -24,6 +24,8 @@ key_command menu_closed_command(const key_press &press) {
             return key_command::activate;
         case key_name::tab:
             return key_command::complete;
+        case key_name::menu:
+            return key_command::toggle_menu;
         case key_name::u: {
             const u32 held = press.modifiers & (KEY_MOD_CTRL | KEY_MOD_ALT | KEY_MOD_META);
             return held == KEY_MOD_CTRL ? key_command::clear_query : key_command::pass;
@@ -62,6 +64,8 @@ key_action keys_press(key_state *s, const key_press &press, bool menu_open) {
             return key_action{false, key_command::menu_run};
         case key_name::escape:
             return key_action{true, key_command::none};
+        case key_name::menu:
+            return key_action{false, key_command::toggle_menu};
         default:
             return key_action{true, menu_closed_command(press)};
     }
