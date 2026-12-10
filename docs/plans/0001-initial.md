@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 23, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 24, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -39,6 +39,8 @@ The host does nothing domain-specific by itself. Every result shown is produced 
 | `keyboard-launcher quit` | client | Terminate host cleanly. |
 
 Client exit codes are `0` for success, `1` when no host is running, `2` for usage errors and `3` when the host reported an error or the exchange failed after connecting; the diagnostics go to stderr, one per line. No socket file, or one without a listener, means no host is running.
+
+`SIGINT` and `SIGTERM` terminate a running host cleanly, like `quit`, with exit code `0`. Once teardown has started, a further signal takes the action the host was started with, which ends a teardown stuck in a plugin's `destroy`. A signal ignored at host start stays ignored.
 
 ### 3.2 Singleton lock
 

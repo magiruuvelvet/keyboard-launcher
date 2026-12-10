@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the image cache with the fallback glyph, and visibility hints. Next: pointer clicks and the Menu key. Plan 0001 is at spec revision 23 and impl revision 20; 0002 is a rough revision 4, and 0003 and 0004 are drafts at revision 1. The suite has 98 test cases. Image rendering, the clipboard, the window and the menu popup have no automated test and need checking on the host.
+Last landed: the image cache with the fallback glyph, and visibility hints. Next: pointer clicks and the Menu key. Plan 0001 is at spec revision 24 and impl revision 20; 0002 is a rough revision 4, and 0003 and 0004 are drafts at revision 1. The suite has 98 test cases. Image rendering, the clipboard, the window and the menu popup have no automated test and need checking on the host.
 
 ## References
 

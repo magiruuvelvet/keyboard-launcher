@@ -26,7 +26,110 @@
 #include <utility>
 #include <vector>
 
+#ifdef KBD_LAUNCHER_PLATFORM_POSIX
+#include "core/wake.h"
+
+#include <QCoreApplication>
+#include <QSocketNotifier>
+
+#include <atomic>
+#include <cerrno>
+#include <cstddef>
+#include <memory>
+
+#include <signal.h>
+#endif // KBD_LAUNCHER_PLATFORM_POSIX
+
 namespace {
+
+#ifdef KBD_LAUNCHER_PLATFORM_POSIX
+constexpr int SHUTDOWN_SIGNALS[] = {SIGINT, SIGTERM};
+constexpr std::size_t SHUTDOWN_SIGNAL_COUNT = sizeof(SHUTDOWN_SIGNALS) / sizeof(SHUTDOWN_SIGNALS[0]);
+
+// read by the handler, which may run on any thread
+std::atomic<wake *> shutdown_wake{nullptr};
+static_assert(std::atomic<wake *>::is_always_lock_free);
+
+void on_shutdown_signal(int) {
+    const int saved = errno;
+    if (wake *w = shutdown_wake.load(); w != nullptr) {
+        wake_signal(w);
+    }
+    errno = saved;
+}
+
+// SIGINT and SIGTERM end the event loop like the quit command, which lets the host tear down its
+// instances, the IPC server and the lock. signals the host was started with ignored stay ignored
+class ShutdownSignals final {
+    wake_ptr w;
+    std::unique_ptr<QSocketNotifier> notifier;
+    struct sigaction previous[SHUTDOWN_SIGNAL_COUNT] = {};
+    bool caught[SHUTDOWN_SIGNAL_COUNT] = {};
+
+public:
+    explicit ShutdownSignals() = default;
+
+    // the application must exist. false with error
+    bool install(std::string *error) {
+        this->w = wake_open(error);
+        if (this->w == nullptr) {
+            return false;
+        }
+
+        this->notifier.reset(new (std::nothrow) QSocketNotifier{wake_fd(this->w.get()), QSocketNotifier::Read});
+        if (this->notifier == nullptr) {
+            *error = "cannot watch the signal descriptor: out of memory";
+            return false;
+        }
+
+        wake *raised = this->w.get();
+        QObject::connect(this->notifier.get(), &QSocketNotifier::activated, [raised] {
+            wake_clear(raised);
+            QCoreApplication::quit();
+        });
+
+        shutdown_wake.store(raised);
+
+        struct sigaction action = {};
+        action.sa_handler = on_shutdown_signal;
+        sigemptyset(&action.sa_mask);
+        action.sa_flags = SA_RESTART;
+
+        for (std::size_t i = 0; i < SHUTDOWN_SIGNAL_COUNT; ++i) {
+            if (::sigaction(SHUTDOWN_SIGNALS[i], nullptr, &this->previous[i]) != 0 ||
+                this->previous[i].sa_handler == SIG_IGN) {
+                continue;
+            }
+
+            this->caught[i] = ::sigaction(SHUTDOWN_SIGNALS[i], &action, nullptr) == 0;
+        }
+
+        return true;
+    }
+
+    // a signal during teardown takes its previous action, which keeps a plugin stuck in destroy
+    // from holding the process
+    void restore() {
+        for (std::size_t i = 0; i < SHUTDOWN_SIGNAL_COUNT; ++i) {
+            if (this->caught[i]) {
+                ::sigaction(SHUTDOWN_SIGNALS[i], &this->previous[i], nullptr);
+                this->caught[i] = false;
+            }
+        }
+    }
+
+    // the descriptor stays open: a handler already running on another thread may still write
+    // to it, and a closed descriptor number may be reused by then
+    ~ShutdownSignals() {
+        this->restore();
+        shutdown_wake.store(nullptr);
+        static_cast<void>(this->w.release());
+    }
+
+    ShutdownSignals(const ShutdownSignals &) = delete;
+    ShutdownSignals &operator=(const ShutdownSignals &) = delete;
+};
+#endif // KBD_LAUNCHER_PLATFORM_POSIX
 
 constexpr int EXIT_OK = 0;
 constexpr int EXIT_NO_HOST = 1; // also the host's failure to start
@@ -126,26 +229,33 @@ int run_host(int argc, char **argv) {
     config_load(paths.config_file, paths.home, &params.cfg, &params.config_errors);
 
     QGuiApplication application{argc, argv};
+
     // a resident host: only quit ends it
     QGuiApplication::setQuitOnLastWindowClosed(false);
+
     // the shadow around the frame needs a translucent window
     QQuickWindow::setDefaultAlphaBuffer(true);
     QQmlApplicationEngine engine;
     const Theme *theme = engine.singletonInstance<Theme *>("kbd_launcher", "Theme");
+
     // parented to the engine, which deletes the windows and the image provider that use them first
     ImageCache *images = theme == nullptr ? nullptr : new (std::nothrow) ImageCache{theme, &engine};
     ResultModel *model = images == nullptr ? nullptr : new (std::nothrow) ResultModel{theme, images, &engine};
     MenuModel *menu = theme == nullptr ? nullptr : new (std::nothrow) MenuModel{theme, &engine};
+
     if (model == nullptr || menu == nullptr || !image_provider_install(&engine, images)) {
         log_write("", "cannot create the result models");
         return EXIT_NO_HOST;
     }
+
     engine.setInitialProperties(
         {
             {QStringLiteral("results"), QVariant::fromValue(model)},
             {QStringLiteral("menu"), QVariant::fromValue(menu)},
         });
+
     engine.loadFromModule("kbd_launcher", "Main");
+
     QWindow *window = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QWindow *>(engine.rootObjects().first());
     if (window == nullptr) {
         log_write("", "cannot load the window");
@@ -158,7 +268,21 @@ int run_host(int argc, char **argv) {
         log_write("", error);
         return EXIT_NO_HOST;
     }
+
+#ifdef KBD_LAUNCHER_PLATFORM_POSIX
+    ShutdownSignals shutdown_signals;
+    if (!shutdown_signals.install(&error)) {
+        log_write("", error);
+        return EXIT_NO_HOST;
+    }
+    const int code = QGuiApplication::exec();
+
+    // the app tears the host down after this
+    shutdown_signals.restore();
+    return code;
+#else
     return QGuiApplication::exec();
+#endif
 }
 
 } // namespace
@@ -167,9 +291,11 @@ int main(int argc, char **argv) {
     if (argc == 1) {
         return run_host(argc, argv);
     }
+
     if (argc == 2) {
         return run_client(argv[1]);
     }
+
     log_write("", USAGE);
     return EXIT_USAGE;
 }
