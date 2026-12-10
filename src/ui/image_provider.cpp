@@ -5,6 +5,8 @@
 #include "ui/theme.h"
 
 #include <QEvent>
+#include <QFont>
+#include <QFontMetricsF>
 #include <QIcon>
 #include <QImageIOHandler>
 #include <QImageReader>
@@ -15,6 +17,7 @@
 #include <QPointF>
 #include <QQmlEngine>
 #include <QQuickImageProvider>
+#include <QRectF>
 #include <QSize>
 #include <QSizeF>
 #include <QWindow>
@@ -91,6 +94,33 @@ QImage paint_fallback(const Theme &theme, int side, qreal ratio) {
         {center - radius, center},
     };
     painter.drawPolygon(diamond, 4);
+    return image;
+}
+
+// one line of text, its line height and advance fitted into the square and centered. Qt's font
+// merging draws characters the title font lacks from another font
+QImage paint_text(const Theme &theme, const QString &text, int side, qreal ratio) {
+    QImage image{physical(side, ratio), physical(side, ratio), QImage::Format_ARGB32_Premultiplied};
+    if (image.isNull()) {
+        return image;
+    }
+    image.fill(Qt::transparent);
+    image.setDevicePixelRatio(ratio);
+
+    QFont font = theme.font_title;
+    font.setPixelSize(side);
+    const QFontMetricsF metrics{font};
+    const qreal height = std::max(metrics.height(), 1.0);
+    const qreal width = std::max(metrics.horizontalAdvance(text), 1.0);
+    const qreal scale = std::min({side / height, side / width, 1.0});
+    font.setPixelSize(std::max(1, static_cast<int>(side * scale)));
+
+    QPainter painter{&image};
+    painter.setRenderHint(QPainter::TextAntialiasing);
+    painter.setFont(font);
+    painter.setPen(theme.fg);
+    painter.drawText(
+        QRectF{0, 0, static_cast<qreal>(side), static_cast<qreal>(side)}, Qt::AlignCenter | Qt::TextSingleLine, text);
     return image;
 }
 
@@ -306,9 +336,10 @@ void ImageCache::set_device_pixel_ratio(qreal ratio) {
     this->clear();
 }
 
-image_view ImageCache::lookup(std::string_view ref, image_place place) {
+image_view ImageCache::lookup(const item_image &item, image_place place) {
+    const std::string &ref = item.ref;
     const bool grid = place == image_place::grid;
-    const bool file = !ref.empty() && ref.front() == '/';
+    const bool file = item.kind == image_kind::file;
     const int side = grid ? this->theme->grid_icon_size : this->theme->icon_size;
     // a file image in a grid cell may take the whole thumbnail area
     const int width = grid && file ? this->thumb_width : side;
@@ -316,11 +347,11 @@ image_view ImageCache::lookup(std::string_view ref, image_place place) {
 
     const std::lock_guard<std::mutex> lock{this->mutex};
     const image_view fallback{source_of(grid ? this->fallback_grid : this->fallback_list), side, side};
-    if (ref.empty() || width <= 0 || height <= 0) {
+    if (item.kind == image_kind::none || ref.empty() || width <= 0 || height <= 0) {
         return fallback;
     }
 
-    std::string key = fmt::format("{}x{} {}", width, height, ref);
+    std::string key = fmt::format("{}x{} {} {}", width, height, static_cast<int>(item.kind), ref);
     if (const auto found = this->ids.find(key); found != this->ids.end()) {
         const auto entry = this->entries.find(found->second);
         if (entry == this->entries.end() || entry->second.state != image_state::ready) {
@@ -334,6 +365,17 @@ image_view ImageCache::lookup(std::string_view ref, image_place place) {
     if (file) {
         this->decode(id, ref, width, height);
         return fallback;
+    }
+
+    if (item.kind == image_kind::text) {
+        QImage image = paint_text(*this->theme, ui_qstring(ref), side, this->ratio);
+        if (image.isNull()) {
+            this->entries[id].state = image_state::failed;
+            return fallback;
+        }
+        const image_view view = view_of(id, image);
+        this->store(id, std::move(image));
+        return view;
     }
 
     const QIcon icon = QIcon::fromTheme(ui_qstring(ref));

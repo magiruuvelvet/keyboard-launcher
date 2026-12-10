@@ -39,6 +39,16 @@ enum {
     KBL_MAX_ACTIONS = 32,
     KBL_MAX_ARGS = 4096,
     KBL_MAX_DIAGNOSTICS = 4, /* per instance and generation */
+    KBL_MAX_TEXT_IMAGE_LEN = 64,
+};
+
+/* image kinds start at 1, which makes a zero-initialized kind invalid for a non-empty image. file
+ * is an absolute path, icon a freedesktop icon theme name, text a short text the host draws as a
+ * glyph in the image slot */
+enum {
+    KBL_IMAGE_FILE = 1,
+    KBL_IMAGE_ICON = 2,
+    KBL_IMAGE_TEXT = 3,
 };
 
 /* kinds start at 1, which makes a zero-initialized action invalid */
@@ -66,12 +76,14 @@ typedef struct kbl_action {
     kbl_str cwd;
 } kbl_action;
 
-/* image is an absolute file path or an icon theme name. actions[0] is the default action */
+/* image_kind is one of KBL_IMAGE_* and ignored when image is empty. actions[0] is the default
+ * action */
 typedef struct kbl_item {
     kbl_str key;
     kbl_str title;
     kbl_str subtitle;
     kbl_str image;
+    uint32_t image_kind;
     kbl_str completion;
     const kbl_action *actions;
     uint32_t action_count;
@@ -180,7 +192,8 @@ typedef struct kbl_host {
     void (*set_layout)(kbl_instance *instance, uint64_t generation, uint32_t layout);
     /* discarded once query has returned for the generation */
     void (*push_items)(kbl_instance *instance, uint64_t generation, const kbl_item *items, uint32_t count);
-    void (*set_image)(kbl_instance *instance, uint64_t generation, kbl_str key, kbl_str image);
+    /* an image that would make the item invalid is discarded and logged */
+    void (*set_image)(kbl_instance *instance, uint64_t generation, kbl_str key, uint32_t image_kind, kbl_str image);
     /* a non-selectable row at the top of the generation's section. an empty or invalid UTF-8
      * message, or one beyond KBL_MAX_DIAGNOSTICS, is discarded */
     void (*diagnostic)(kbl_instance *instance, uint64_t generation, kbl_str message);

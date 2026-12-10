@@ -277,8 +277,9 @@ TEST_CASE("instance: a query stages layout, items, images and diagnostics", "[in
         host->push_items(self->instance, generation, first, 2);
         const kbl_item second[] = {make_item("c")};
         host->push_items(self->instance, generation, second, 1);
-        host->set_image(self->instance, generation, str_from("b"), str_from("/b.png"));
-        host->set_image(self->instance, generation, str_from("unknown"), str_from("/u.png"));
+        host->set_image(self->instance, generation, str_from("b"), KBL_IMAGE_FILE, str_from("/b.png"));
+        host->set_image(self->instance, generation, str_from("unknown"), KBL_IMAGE_FILE, str_from("/u.png"));
+        host->set_image(self->instance, generation, str_from("a"), KBL_IMAGE_FILE, str_from("a.png"));
         host->diagnostic(self->instance, generation, str_from("slow disk"));
     };
     instance_ptr instance = start(&p, make_params(&p));
@@ -300,7 +301,7 @@ TEST_CASE("instance: a query stages layout, items, images and diagnostics", "[in
     CHECK(keys_of(updates) == std::vector<std::string>{"a", "b", "c"});
     REQUIRE(updates.section.images.size() == 1);
     CHECK(updates.section.images[0].key == "b");
-    CHECK(updates.section.images[0].image == "/b.png");
+    CHECK(updates.section.images[0].image == item_image{image_kind::file, "/b.png"});
     CHECK(updates.section.diagnostics == std::vector<std::string>{"slow disk"});
 
     // one notification for create, one for everything the query staged before the drain
@@ -358,7 +359,7 @@ TEST_CASE("instance: after query returns only pushes are discarded", "[instance]
     // a plugin-owned thread delivering late
     const kbl_item late = make_item("late");
     p.host->push_items(p.instance, 1, &late, 1);
-    p.host->set_image(p.instance, 1, str_from("a"), str_from("/a.png"));
+    p.host->set_image(p.instance, 1, str_from("a"), KBL_IMAGE_FILE, str_from("/a.png"));
     p.host->set_layout(p.instance, 1, KBL_LAYOUT_GRID);
     p.host->diagnostic(p.instance, 1, str_from("late"));
 
@@ -389,7 +390,7 @@ TEST_CASE("instance: a superseded generation is canceled and its updates discard
     CHECK(p.host->is_canceled(p.instance, 0));
     CHECK_FALSE(p.host->wait(p.instance, 1, 60000));
 
-    p.host->set_image(p.instance, 1, str_from("a"), str_from("/a.png"));
+    p.host->set_image(p.instance, 1, str_from("a"), KBL_IMAGE_FILE, str_from("/a.png"));
     p.host->diagnostic(p.instance, 1, str_from("stale"));
     const instance_updates updates = drain(instance.get());
     CHECK(updates.section.generation == 2);

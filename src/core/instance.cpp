@@ -440,10 +440,13 @@ void host_push_items(kbl_instance *instance, u64 generation, const kbl_item *ite
     }
 }
 
-void host_set_image(kbl_instance *instance, u64 generation, kbl_str key, kbl_str image) {
+void host_set_image(kbl_instance *instance, u64 generation, kbl_str key, u32 image_kind, kbl_str image) {
     image_update update;
-    if (!service_string(instance, "set_image", key, &update.key) ||
-        !service_string(instance, "set_image", image, &update.image)) {
+    if (!service_string(instance, "set_image", key, &update.key)) {
+        return;
+    }
+    if (std::string error; !results_copy_image(image_kind, image, &update.image, &error)) {
+        log_print(instance->name, "set_image discarded: {}", error);
         return;
     }
 

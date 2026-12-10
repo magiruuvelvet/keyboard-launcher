@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the translate service. Next: host diagnostics as message templates. Plan 0001 is at spec revision 29 and impl revision 26; 0002 is at revision 6 with only `mpv` and `unicode` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 113 test cases. Other 0002 plugins still need their revision.
+Last landed: image kinds with `text` images. Next: host diagnostics as message templates. Plan 0001 is at spec revision 30 and impl revision 27; 0002 is at revision 6 with only `mpv` and `unicode` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 114 test cases. Other 0002 plugins still need their revision.
 
 ## References
 
@@ -52,7 +52,7 @@ The order is the intended implementation order and may be resorted.
 24. [x] ABI: translate service, stub lookup, named placeholders, one/other plurals, window texts except host diagnostic bodies through it
 25. [ ] i18n: host diagnostics as message templates, rendered when shown
 26. [ ] 0002 revision: desktop entries, plugin helper home
-27. [ ] ABI: image kinds, `text` images drawn in the icon slot
+27. [x] ABI: image kinds, `text` images drawn in the icon slot
 28. [ ] Plugins: unicode, ICU
 29. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
 30. [ ] 0002 plugins: freerdp

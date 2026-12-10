@@ -6,10 +6,6 @@ namespace {
 
 constexpr std::string_view APP_DIR = "keyboard-launcher";
 
-bool is_absolute(std::string_view path) {
-    return !path.empty() && path.front() == '/';
-}
-
 std::string strip_trailing_slashes(std::string_view path) {
     while (path.size() > 1 && path.back() == '/') {
         path.remove_suffix(1);
@@ -19,13 +15,13 @@ std::string strip_trailing_slashes(std::string_view path) {
 
 // an unset or relative value takes the fallback
 std::string base_dir(std::string_view value, std::string_view fallback) {
-    return strip_trailing_slashes(is_absolute(value) ? value : fallback);
+    return strip_trailing_slashes(paths_is_absolute(value) ? value : fallback);
 }
 
 } // namespace
 
 bool paths_resolve(const path_inputs &in, host_paths *out, std::string *error) {
-    if (!is_absolute(in.home)) {
+    if (!paths_is_absolute(in.home)) {
         *error = "HOME is not an absolute path";
         return false;
     }
@@ -33,8 +29,9 @@ bool paths_resolve(const path_inputs &in, host_paths *out, std::string *error) {
     const std::string uid_dir = fmt::format("{}-{}", APP_DIR, in.uid);
 
     out->home = home;
-    out->runtime_dir = is_absolute(in.xdg_runtime_dir) ? paths_join(strip_trailing_slashes(in.xdg_runtime_dir), APP_DIR)
-                                                       : paths_join("/tmp", uid_dir);
+    out->runtime_dir = paths_is_absolute(in.xdg_runtime_dir)
+                           ? paths_join(strip_trailing_slashes(in.xdg_runtime_dir), APP_DIR)
+                           : paths_join("/tmp", uid_dir);
     out->lock_file = paths_join(out->runtime_dir, "lock");
     out->socket_file = paths_join(out->runtime_dir, "socket");
     out->config_dir = paths_join(base_dir(in.xdg_config_home, paths_join(home, ".config")), APP_DIR);
@@ -43,6 +40,10 @@ bool paths_resolve(const path_inputs &in, host_paths *out, std::string *error) {
     out->instances_dir = paths_join(out->temporary_root, "instances");
     out->cache_root = paths_join(base_dir(in.xdg_cache_home, paths_join(home, ".cache")), APP_DIR);
     return true;
+}
+
+bool paths_is_absolute(std::string_view path) {
+    return !path.empty() && path.front() == '/';
 }
 
 std::string paths_join(std::string_view dir, std::string_view name) {

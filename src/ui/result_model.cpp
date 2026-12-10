@@ -284,7 +284,7 @@ void ResultModel::images_ready() {
         }
         for (u32 i = row.index; i - row.index < row.count; ++i) {
             const result_item *item = item_at(this->h, row.instance, i);
-            if (item != nullptr && ready.contains(item->image)) {
+            if (item != nullptr && item->image.kind == image_kind::file && ready.contains(item->image.ref)) {
                 this->row_changed(at);
                 break;
             }

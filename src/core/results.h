@@ -30,18 +30,33 @@ struct result_action final {
     std::string cwd; // spawn only
 };
 
+enum class image_kind {
+    none, // the fallback
+    file,
+    icon,
+    text,
+};
+
+// ref is empty exactly when kind is none
+struct item_image final {
+    image_kind kind = image_kind::none;
+    std::string ref;
+
+    bool operator==(const item_image &) const = default;
+};
+
 struct result_item final {
     std::string key;
     std::string title;
     std::string subtitle;
-    std::string image;
+    item_image image;
     std::string completion;
     std::vector<result_action> actions;
 };
 
 struct image_update final {
     std::string key;
-    std::string image;
+    item_image image;
 };
 
 // one generation's updates drained from an instance. images only refer to keys pushed in that
@@ -76,6 +91,8 @@ struct section_change final {
 // unspecified
 bool results_copy_action(const kbl_action &action, result_action *out, std::string *error);
 bool results_copy_item(const kbl_item &item, result_item *out, std::string *error);
+// kind is one of KBL_IMAGE_*, ignored for an empty ref
+bool results_copy_image(u32 kind, kbl_str ref, item_image *out, std::string *error);
 
 // false for a value outside the KBL_LAYOUT_* constants
 bool results_layout(u32 value, section_layout *out);

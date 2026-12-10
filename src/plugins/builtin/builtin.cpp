@@ -27,7 +27,7 @@ struct single_item final {
     std::string_view key;
     std::string_view title;
     std::string_view subtitle; // also the descriptor description
-    std::string_view image;
+    std::string_view image;    // an icon theme name
     std::string_view label;
     host_request request;
 };
@@ -92,6 +92,7 @@ void single_query(void *state, u64 generation, const kbl_match *) {
     item.title = str_from(title);
     item.subtitle = str_from(subtitle);
     item.image = str_from(spec.image);
+    item.image_kind = KBL_IMAGE_ICON;
     item.actions = &action;
     item.action_count = 1;
     s->host->push_items(s->instance, generation, &item, 1);

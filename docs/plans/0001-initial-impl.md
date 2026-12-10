@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 26, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 27, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -102,8 +102,8 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 - The model rebuilds the flat row list on every host change and replaces only the rows between the unchanged prefix and suffix, which keeps the view's scroll position. Rows reference host data by instance and index, and the selected position is taken over before rows change.
 - QML reaches the model as the window's required `results` property, and `App` finds the binder through the window's `query_binder` property.
 - The window and the action menu shadows use `MultiEffect`. The window is translucent and extends past the frame by the shadow margin, which placement and height subtract.
-- `ImageCache` decodes absolute paths on a `QThreadPool` and icon theme names on the main thread, since `QIcon` is GUI thread only. A synchronous `QQuickImageProvider` serves finished images. The model's image source points at the fallback until the cache holds the decoded image, then emits `dataChanged` for the rows showing that reference. QML never binds on `Image.status`.
-- The cache decodes at the fitted size and device pixel ratio, keyed by slot size and reference, and reports each image's own logical size, at which the delegates show it. `svg` and `svgz` count as vector images. The ratio comes from the window's `Expose` and `DevicePixelRatioChange` events while it is exposed, since a hidden Wayland window only guesses it. Decoded images beyond a 64 MiB budget are evicted least recently looked up first. A thumbnail size or pixel ratio change and every reload drop all images.
+- `ImageCache` decodes file images on a `QThreadPool` and icon theme names on the main thread, since `QIcon` is GUI thread only. Text images are painted on the main thread with `Theme.font_title` at a pixel size that fits `QFontMetricsF::height` and the advance into the square slot. A synchronous `QQuickImageProvider` serves finished images. The model's image source points at the fallback until the cache holds the decoded image, then emits `dataChanged` for the rows showing that reference. QML never binds on `Image.status`.
+- The cache decodes at the fitted size and device pixel ratio, keyed by slot size, image kind and reference, and reports each image's own logical size, at which the delegates show it. `svg` and `svgz` count as vector images. The ratio comes from the window's `Expose` and `DevicePixelRatioChange` events while it is exposed, since a hidden Wayland window only guesses it. Decoded images beyond a 64 MiB budget are evicted least recently looked up first. A thumbnail size or pixel ratio change and every reload drop all images.
 - The fallback glyph is a diamond outline painted with `QPainter`, with no asset and no Qt Svg dependency. Its color, size fraction and stroke are constants in `theme.cpp`.
 - Grid file images fit the thumbnail area, every other grid image `Theme.grid_icon_size`, and list images `Theme.icon_size`.
 - An unresolvable or undecodable reference is logged once and cached as failed until the next drop.

@@ -57,6 +57,7 @@ TEST_CASE("results: an item is copied with its actions", "[results]") {
     kbl_item item = make_item(actions, 2);
     item.subtitle = str_from("Sub");
     item.image = str_from("video-x-generic");
+    item.image_kind = KBL_IMAGE_ICON;
     item.completion = str_from("a.mkv");
 
     result_item out;
@@ -65,7 +66,7 @@ TEST_CASE("results: an item is copied with its actions", "[results]") {
     CHECK(out.key == "k");
     CHECK(out.title == "Title");
     CHECK(out.subtitle == "Sub");
-    CHECK(out.image == "video-x-generic");
+    CHECK(out.image == item_image{image_kind::icon, "video-x-generic"});
     CHECK(out.completion == "a.mkv");
     REQUIRE(out.actions.size() == 2);
 
@@ -79,6 +80,20 @@ TEST_CASE("results: an item is copied with its actions", "[results]") {
     CHECK(out.actions[1].args == std::vector<std::string>{"secret"});
     CHECK(out.actions[1].cwd.empty());
     CHECK(out.actions[1].sensitive);
+}
+
+TEST_CASE("results: image kinds", "[results]") {
+    item_image out;
+    std::string error;
+
+    REQUIRE(results_copy_image(KBL_IMAGE_TEXT, str_from("\xE2\x82\xAC"), &out, &error));
+    CHECK(out == item_image{image_kind::text, "\xE2\x82\xAC"});
+    REQUIRE(results_copy_image(KBL_IMAGE_FILE, str_from("/t/a.png"), &out, &error));
+    CHECK(out == item_image{image_kind::file, "/t/a.png"});
+
+    // an empty image leaves the fallback whatever its kind
+    REQUIRE(results_copy_image(9, str_from(""), &out, &error));
+    CHECK(out == item_image{});
 }
 
 TEST_CASE("results: action rejections", "[results]") {
@@ -161,6 +176,26 @@ TEST_CASE("results: item rejections", "[results]") {
         item.image = kbl_str{nullptr, 2};
         CHECK(item_rejection(item) == "image is null with length 2");
     }
+    SECTION("unknown image kind") {
+        kbl_item item = make_item(nullptr, 0);
+        item.image = str_from("x");
+        CHECK(item_rejection(item) == "image kind 0 is unknown");
+        item.image_kind = KBL_IMAGE_TEXT + 1;
+        CHECK(item_rejection(item) == "image kind 4 is unknown");
+    }
+    SECTION("relative file image") {
+        kbl_item item = make_item(nullptr, 0);
+        item.image = str_from("thumbs/a.png");
+        item.image_kind = KBL_IMAGE_FILE;
+        CHECK(item_rejection(item) == "image is a relative path, a file image needs an absolute one");
+    }
+    SECTION("text image above its limit") {
+        const std::string text(KBL_MAX_TEXT_IMAGE_LEN + 1, 'a');
+        kbl_item item = make_item(nullptr, 0);
+        item.image = str_from(text);
+        item.image_kind = KBL_IMAGE_TEXT;
+        CHECK(item_rejection(item) == "image is 65 bytes long, the limit for a text image is 64");
+    }
     SECTION("too many actions") {
         const std::vector<kbl_action> actions(KBL_MAX_ACTIONS + 1, make_action(KBL_ACTION_OPEN, one, 1));
         CHECK(
@@ -178,7 +213,11 @@ TEST_CASE("results: item rejections", "[results]") {
 
 namespace {
 
-result_item section_item(std::string key, std::string image) {
+item_image icon(std::string name) {
+    return item_image{image_kind::icon, std::move(name)};
+}
+
+result_item section_item(std::string key, item_image image) {
     result_item item;
     item.title = key;
     item.key = std::move(key);
@@ -193,7 +232,7 @@ TEST_CASE("results: sections apply updates of their generation", "[results]") {
     section_change change;
     section_updates updates;
     updates.generation = 3;
-    updates.items.push_back(section_item("a", "a.png"));
+    updates.items.push_back(section_item("a", icon("a")));
 
     SECTION("no generation takes nothing") {
         CHECK_FALSE(results_apply(&s, &updates, &change));
@@ -215,23 +254,23 @@ TEST_CASE("results: sections apply updates of their generation", "[results]") {
         next.generation = 3;
         next.layout = section_layout::grid;
         next.diagnostics = {"slow"};
-        next.items = {section_item("b", ""), section_item("c", "")};
-        next.images = {{"a", "a2.png"}, {"c", "c.png"}, {"a", "a3.png"}, {"gone", "x.png"}};
+        next.items = {section_item("b", {}), section_item("c", {})};
+        next.images = {{"a", icon("a2")}, {"c", icon("c")}, {"a", icon("a3")}, {"gone", icon("x")}};
         REQUIRE(results_apply(&s, &next, &change));
         CHECK(change.layout);
         CHECK(change.first_new_diagnostic == 0);
         CHECK(change.first_new_item == 1);
         // c is new, which makes its image part of the insertion
         CHECK(change.images == std::vector<u32>{0});
-        CHECK(s.items[0].image == "a3.png");
-        CHECK(s.items[2].image == "c.png");
+        CHECK(s.items[0].image == icon("a3"));
+        CHECK(s.items[2].image == icon("c"));
         CHECK(s.diagnostics == std::vector<std::string>{"slow"});
         CHECK_FALSE(results_section_empty(s));
 
         section_updates same;
         same.generation = 3;
         same.layout = section_layout::grid;
-        same.images = {{"a", "a3.png"}};
+        same.images = {{"a", icon("a3")}};
         CHECK_FALSE(results_apply(&s, &same, &change));
 
         results_reset(&s, 4);

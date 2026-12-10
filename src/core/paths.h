@@ -31,6 +31,8 @@ struct host_paths final {
 // relative XDG_* and TMPDIR values count as unset. fails only when home is not absolute
 bool paths_resolve(const path_inputs &in, host_paths *out, std::string *error);
 
+bool paths_is_absolute(std::string_view path);
+
 std::string paths_join(std::string_view dir, std::string_view name);
 
 // expands "~" and a leading "~/". "~user" stays as it is

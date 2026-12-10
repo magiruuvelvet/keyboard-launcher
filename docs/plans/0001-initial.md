@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 29, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 30, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -103,11 +103,11 @@ An image reference carries an explicit kind and a string. The kinds are:
 
 - `file`, an absolute file path to an image file the host can decode,
 - `icon`, a freedesktop icon theme name,
-- `text`, a short UTF-8 text of at most 64 bytes, typically one grapheme cluster, which the host draws as a glyph.
+- `text`, a short UTF-8 text (limit in section 10.8), typically one grapheme cluster, which the host draws as a glyph.
 
 The host decodes, scales and caches images; plugins never pass pixels.
 
-- A `text` image is drawn in the theme's text color with the window font and the platform's font fallback, centered in its slot and sized to the slot's height. The host does not check whether any installed font covers the text.
+- A `text` image is drawn as one line in the theme's text color with the window font and the platform's font fallback, centered in its slot, its line height fitted to the slot's height and shrunk further if its width would not fit. The host does not check whether any installed font covers the text.
 
 - An item without an image, with an image that cannot be resolved or decoded, or with an image still being decoded shows the host's fallback image. The fallback is the same generic outlined glyph in a dim theme color for every plugin, drawn on the row or cell background without a filled area.
 - The host does not distinguish a pending image from an absent one. A plugin that delivers images late pushes its own pending image first, typically an icon theme name, and replaces it with `set image`. A plugin without per-item images may push one plugin-wide image, such as a logo, on every item.
@@ -382,7 +382,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 
 - Every generation-scoped service takes the instance token and a generation number.
 - Calls for superseded generations are accepted and discarded; plugins never need to synchronize with the host to avoid stale updates.
-- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, a non-empty image with an unknown kind or a `text` image above 64 bytes, an action without a label, an unknown action kind, `spawn` without argv or with an empty program, any other kind without exactly one non-empty payload, invalid UTF-8, or a limit from section 10.8 exceeded.
+- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, a non-empty image with an unknown kind, a `file` image that is not an absolute path, a `text` image above its length limit, an action without a label, an unknown action kind, `spawn` without argv or with an empty program, any other kind without exactly one non-empty payload, invalid UTF-8, or a limit from section 10.8 exceeded.
 - The `sensitive` flag is ignored on kinds other than `copy`, and `cwd` on kinds other than `spawn`.
 - `set image` for a key not in the generation's section, such as one beyond the item cap, is discarded. So is one with an image that would make the item a violation, which also gets logged.
 - The image kind is ignored when the image string is empty, which leaves the fallback image.
@@ -429,6 +429,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | Actions per item | 32 |
 | Arguments per action | 4096 |
 | Diagnostics per (instance, generation) | 4 |
+| `text` image length | 64 bytes |
 | YAML source size | 16 MiB |
 
 - The host never blocks its UI thread on a plugin call, with one exception: `destroy` during reload and quit.

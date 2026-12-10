@@ -21,6 +21,7 @@ struct recorded_action final {
 
 struct recorded_item final {
     std::string key, title, subtitle, image, completion;
+    u32 image_kind = 0;
     std::vector<recorded_action> actions;
 };
 
@@ -65,6 +66,7 @@ kbl_host make_host() {
             out.title = str_view(item.title);
             out.subtitle = str_view(item.subtitle);
             out.image = str_view(item.image);
+            out.image_kind = item.image_kind;
             out.completion = str_view(item.completion);
             for (u32 a = 0; a < item.action_count; ++a) {
                 out.actions.push_back(record_action(item.actions[a]));
@@ -114,6 +116,7 @@ TEST_CASE("plugin abi: calls cross between C and C++", "[plugin_abi]") {
     CHECK(item.title == "title");
     CHECK(item.subtitle == "subtitle");
     CHECK(item.image == "video");
+    CHECK(item.image_kind == KBL_IMAGE_ICON);
     CHECK(item.completion == "completion");
     REQUIRE(item.actions.size() == 1);
     CHECK(item.actions[0].label == "Play");

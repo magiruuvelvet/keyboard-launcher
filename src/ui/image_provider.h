@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/results.h"
 #include "core/types.h"
 
 #include <QImage>
@@ -46,9 +47,9 @@ struct image_entry final {
     u64 used = 0;        // last lookup, for eviction
 };
 
-// decoded item images and the fallback glyph, served to QML through the image provider. absolute
-// paths decode on a thread pool, icon theme names on the main thread, since QIcon is GUI thread
-// only. every function except image is main thread only
+// decoded item images and the fallback glyph, served to QML through the image provider. files
+// decode on a thread pool, icon theme names on the main thread, since QIcon is GUI thread only,
+// and text images paint on the main thread. every function except image is main thread only
 class ImageCache final : public QObject {
     Q_OBJECT
 
@@ -56,7 +57,7 @@ class ImageCache final : public QObject {
     // guards entries and ids, which the image provider reads from QML's loader threads
     mutable std::mutex mutex;
     std::unordered_map<u32, image_entry> entries;
-    std::unordered_map<std::string, u32> ids; // by slot size and reference
+    std::unordered_map<std::string, u32> ids; // by slot size, kind and reference
     u32 next_id = 1;
     u32 fallback_list = 0;
     u32 fallback_grid = 0;
@@ -66,7 +67,7 @@ class ImageCache final : public QObject {
     int thumb_width = 0;
     int thumb_height = 0;
     qreal ratio = 1;
-    std::vector<std::string> ready; // references decoded since take_ready
+    std::vector<std::string> ready; // file paths decoded since take_ready
     bool notify_queued = false;
     QThreadPool pool;
 
@@ -94,11 +95,11 @@ public:
     // drops every image, which picks up changed files
     void clear();
 
-    // the image for an item's reference, or the fallback while it decodes, when it fails or for an
-    // empty reference. a reference not seen before starts decoding
-    image_view lookup(std::string_view ref, image_place place);
+    // an item's image, or the fallback while it decodes, when it fails or for no image. an image
+    // not seen before starts decoding
+    image_view lookup(const item_image &image, image_place place);
 
-    // the references whose images got ready since the last call
+    // the file paths whose images got ready since the last call
     std::vector<std::string> take_ready();
 
     // any thread. a null image for an unknown or evicted id

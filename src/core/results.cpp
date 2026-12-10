@@ -1,5 +1,6 @@
 #include "core/results.h"
 
+#include "core/paths.h"
 #include "core/str.h"
 
 #include <fmt/format.h>
@@ -133,7 +134,48 @@ bool copy_action(const kbl_action &action, std::string_view prefix, result_actio
     return true;
 }
 
+bool image_kind_from(u32 value, image_kind *out) {
+    switch (value) {
+        case KBL_IMAGE_FILE:
+            *out = image_kind::file;
+            return true;
+        case KBL_IMAGE_ICON:
+            *out = image_kind::icon;
+            return true;
+        case KBL_IMAGE_TEXT:
+            *out = image_kind::text;
+            return true;
+        default:
+            return false;
+    }
+}
+
 } // namespace
+
+bool results_copy_image(u32 kind, kbl_str ref, item_image *out, std::string *error) {
+    if (!copy_optional(ref, "", "image", &out->ref, error)) {
+        return false;
+    }
+    if (out->ref.empty()) {
+        out->kind = image_kind::none;
+        return true;
+    }
+
+    if (!image_kind_from(kind, &out->kind)) {
+        *error = fmt::format("image kind {} is unknown", kind);
+        return false;
+    }
+    if (out->kind == image_kind::file && !paths_is_absolute(out->ref)) {
+        *error = "image is a relative path, a file image needs an absolute one";
+        return false;
+    }
+    if (out->kind == image_kind::text && out->ref.size() > KBL_MAX_TEXT_IMAGE_LEN) {
+        *error = fmt::format(
+            "image is {} bytes long, the limit for a text image is {}", out->ref.size(), +KBL_MAX_TEXT_IMAGE_LEN);
+        return false;
+    }
+    return true;
+}
 
 bool results_copy_action(const kbl_action &action, result_action *out, std::string *error) {
     return copy_action(action, "", out, error);
@@ -143,7 +185,7 @@ bool results_copy_item(const kbl_item &item, result_item *out, std::string *erro
     if (!copy_required(item.key, "", "key", &out->key, error) ||
         !copy_required(item.title, "", "title", &out->title, error) ||
         !copy_optional(item.subtitle, "", "subtitle", &out->subtitle, error) ||
-        !copy_optional(item.image, "", "image", &out->image, error) ||
+        !results_copy_image(item.image_kind, item.image, &out->image, error) ||
         !copy_optional(item.completion, "", "completion", &out->completion, error)) {
         return false;
     }
