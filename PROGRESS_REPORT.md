@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the translate service. Next: host diagnostics as message templates. Plan 0001 is at spec revision 27 and impl revision 26; 0002 is a rough revision 4, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 113 test cases. 0002 needs its revision before any plugin lands.
+Last landed: the translate service. Next: host diagnostics as message templates. Plan 0001 is at spec revision 28 and impl revision 26; 0002 is at revision 5 with only `mpv` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 113 test cases. Other 0002 plugins still need their revision.
 
 ## References
 
@@ -51,13 +51,15 @@ The order is the intended implementation order and may be resorted.
 23. [x] ABI: YAML parse, read and free services, shared rule pass with config
 24. [x] ABI: translate service, stub lookup, named placeholders, one/other plurals, window texts except host diagnostic bodies through it
 25. [ ] i18n: host diagnostics as message templates, rendered when shown
-26. [ ] 0002 revision: video files, desktop entries, plugin helper home
-27. [ ] Plugins: video files, desktop entries
-28. [ ] 0002 plugins: freerdp, video-random, mpv
+26. [ ] 0002 revision: desktop entries, plugin helper home
+27. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
+28. [ ] 0002 plugins: freerdp
 29. [ ] 0002 plugins: dns, virsh, pass, calc
 30. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-10: The `mpv` plugin absorbs `video-random` and the video files example. It searches one root on an `any` trigger, draws a grid of random picks behind a configurable prefix and keeps only a pause toggle. Three plugins would have duplicated scan, filter and thumbnails. Thumbnails use libffmpegthumbnailer behind a build option, since a helper process from the multithreaded host is out.
 
 - 2026-12-10: Host diagnostic bodies stay formatted source-language strings for now and get their own item. Translating them means storing about 60 messages across config, loader and host as templates with arguments, which would have buried the translate service in one large change. The problems header already goes through the lookup.
 

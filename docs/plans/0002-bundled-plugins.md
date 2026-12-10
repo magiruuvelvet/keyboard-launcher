@@ -1,8 +1,8 @@
 # keyboard-launcher: bundled plugins
 
-Revision 4, 2026-12-06. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 5, 2026-12-10. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
-> **Draft, not ready for implementation.** This document collects rough ideas. It will be revised once most of the application exists. Do not implement any plugin from it before that revision.
+> **Partly a draft.** Section 3 (`mpv`) is ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
 ## 1. Scope
 
@@ -10,8 +10,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 
 | Plugin | Purpose |
 |---|---|
-| `mpv` | Playback control of a running mpv through its IPC socket. |
-| `video-random` | Random pick from a video library, without playback. |
+| `mpv` | Search, random picks and playback of a video library in mpv. |
 | `freerdp` | Launch preconfigured FreeRDP connections. |
 | `dns` | DNS lookup by record type. |
 | `virsh` | List, start and stop libvirt domains and open their console. |
@@ -43,37 +42,72 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 
 ## 3. mpv
 
-Controls one running mpv through its JSON IPC socket (`--input-ipc-server`). The functionality may later merge into the video files plugin (0001 section 11.1).
+Searches a video library, draws random picks from it and plays videos in mpv, which it reaches through mpv's JSON IPC socket (`--input-ipc-server`).
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `root` | required | Library directory, scanned recursively. |
+| `extensions` | none | File extensions considered, without the dot, ASCII case-insensitive. |
 | `socket` | required | Path of mpv's IPC socket. |
+| `player` | `mpv` | Player argv prefix. |
+| `random_prefix` | `mpv random` | Leading words that select random mode. |
+| `random_count` | 12 | Number of distinct picks per random query. |
+| `status_query` | `mpv` | Words that select the status item. |
 | `timeout_ms` | 200 | Deadline for one IPC exchange. |
-| `seek_seconds` | 10 | Seek step. |
-| `volume_step` | 5 | Volume step in percent. |
 
-- The plugin connects per query and per invoke and keeps no connection open in between.
-- A query reads `media-title`, `pause`, `time-pos`, `duration`, `volume` and `mute`. The first item shows the media title, with pause state, position, duration and volume in the subtitle. Its default action toggles pause.
-- Control items follow in this fixed order: toggle pause, seek back, seek forward, previous, next, volume down, volume up, toggle mute, stop. Capture 1, if present, filters them by title.
-- Every control is an `invoke` action that returns "keep shown". The re-run query then shows the new state.
+### 3.1 Library
 
-## 4. video-random
+- The library holds every regular file below `root` whose extension is listed. Symbolic links to files are followed, symbolic links to directories are not. Unreadable directories are skipped and logged.
+- Without `extensions`, or with an empty list, search and random queries yield no items and report a plugin diagnostic that says so. `create` does not fail.
+- The library is scanned on the first search or random query and kept for the instance's lifetime. A reload therefore rescans. A missing or unreadable `root` reports a plugin diagnostic, and the next query scans again.
+- A file's relative path is its path relative to `root`. Its name is the last path component without extension.
 
-Picks videos at random without playing them. The functionality may later merge into the video files plugin (0001 section 11.1).
+### 3.2 Queries
 
-| Setting | Default | Meaning |
+The instance triggers on `any`. The plugin splits the query on ASCII whitespace into words and selects one of three modes. Mode selection compares whole query words with the words of `status_query` and `random_prefix`, ASCII case-insensitively.
+
+- Status mode applies when the words equal the words of `status_query`. A status item comes first, followed by the search results for the same words. When mpv is unreachable, the status item is replaced by a plugin diagnostic (section 2.4).
+- Random mode applies when the leading words equal the words of `random_prefix`. The remaining words filter the candidates. Each generation draws `random_count` distinct items uniformly among the matching files, or all of them when fewer match, and pushes them in draw order.
+- Search mode applies otherwise. Every word filters the library, and results are ordered bytewise by relative path.
+- The filter (section 2.1) runs over the relative path without extension. A word only has to occur somewhere in it, across punctuation and word boundaries. `encore`, `remaster live` and `2019 par` match `Concerts/[Live 2019]-Encore (Remastered) part 2`, while `remastered3` doesn't.
+- The layout is `grid` in every mode.
+- Only status mode contacts mpv. The plugin connects per query and per invoke and keeps no connection open in between.
+
+A random item's completion is the current query with its trailing whitespace toggled: a query ending in a space loses one, any other query gains one. Tab therefore changes the query and starts a new draw, just like typing and removing a space. Search items carry no completion.
+
+### 3.3 Video items
+
+- The key is the relative path, the title is the name and the subtitle is the relative path.
+- Actions in order are listed below. The first three return "hide".
+
+| Label | Kind | Effect |
 |---|---|---|
-| `roots` | required | Directories scanned recursively. |
-| `extensions` | `mkv mp4 webm avi mov m4v` | File extensions considered, case-insensitive. |
-| `count` | 1 | Number of distinct picks per query. |
-| `player` | `mpv` | Player argv prefix for the default action. |
+| Play | `invoke` | Sends `quit` to a reachable mpv, then hands over a follow-up `spawn` of `player` plus `--input-ipc-server=<socket>` plus the absolute path. |
+| Add to playlist | `invoke` | Sends `loadfile <absolute path> append-play`. When mpv is unreachable, behaves as Play. |
+| Play in a loop | `invoke` | As Play, with `--loop-file=inf` before the path. |
+| Open directory | `open` | Absolute path of the containing directory. |
 
-- The file list is scanned on first query and kept for the instance's lifetime. A reload therefore rescans.
-- Each generation draws anew, uniformly among the candidates. Capture 1, if present, restricts the candidates by filter over the full path.
-- Items carry the same actions as 0001 section 11.1 (`spawn` of player plus path, `open` of the containing directory, `copy` of the path). A final `invoke` action "Pick another" returns "keep shown".
-- Nothing is started without explicit activation.
+- Replacing waits after `quit` until the socket refuses connections or no longer exists, bounded by `timeout_ms`. Otherwise the exiting mpv could remove the socket of its successor. After the deadline the plugin logs and spawns anyway.
+- An error reply or timeout of `loadfile` is logged and nothing is started.
 
-## 5. freerdp
+### 3.4 Status item
+
+- The status item reads `media-title` and `pause`. Its title is the media title, its subtitle states whether playback is paused, and its image is the icon theme name `media-playback-pause` while playing or `media-playback-start` while paused.
+- Its only action, "Toggle pause", is an `invoke` that cycles `pause` and returns "keep shown". The re-run query then shows the new state.
+
+### 3.5 Thumbnails
+
+Thumbnails are a build option. Without it, every video item keeps the icon theme name `video-x-generic`.
+
+- Items are pushed at once with `video-x-generic` and receive their thumbnail through `set image`. Thumbnails are generated on plugin-owned threads, the latest visibility set first, and only for keys that became visible.
+- A thumbnail is a PNG of the frame at 10 % of the video's duration, fitted within 512 by 512 pixels.
+- Thumbnails live in the private directory under a name that depends only on the source file: the 16 lowercase hex digits of the 64-bit FNV-1a hash of the absolute path, plus `.png`. A persistent private directory (0001 section 6.2) keeps them across reloads and restarts.
+- A thumbnail is valid while its modification time equals that of the source file. The plugin writes a new one under a temporary name in the same directory, sets its modification time and renames it into place.
+- A failed generation is logged and not retried during the instance's lifetime. The item keeps its icon.
+
+A typical instance has a single `any` trigger and `private_dir: "persistent"`.
+
+## 4. freerdp
 
 Launches connections from a static list.
 
@@ -105,7 +139,7 @@ connections:
 
 Example trigger: regex `rdp(?:\s+(.*))?`.
 
-## 6. dns
+## 5. dns
 
 Looks up records with the syntax `dns <type> <domain>`.
 
@@ -124,7 +158,7 @@ Looks up records with the syntax `dns <type> <domain>`.
 
 Example triggers: regex `dns\s+(\S+)\s+(\S+)` (lookup), regex `dns(?:\s+(\S*))?` (suggestion).
 
-## 7. virsh
+## 6. virsh
 
 Manages libvirt domains through the libvirt API.
 
@@ -141,7 +175,7 @@ Manages libvirt domains through the libvirt API.
 
 Example trigger: regex `vm(?:\s+(.*))?`.
 
-## 8. pass
+## 7. pass
 
 Reads credentials from exactly one Secret Service collection on the session bus (`org.freedesktop.secrets`).
 
@@ -159,7 +193,7 @@ Reads credentials from exactly one Secret Service collection on the session bus 
 
 Example trigger: regex `pass(?:\s+(.*))?`.
 
-## 9. calc
+## 8. calc
 
 Evaluates the whole query as an arithmetic expression, without a prefix. The plugin has no settings.
 
@@ -175,8 +209,15 @@ Evaluates the whole query as an arithmetic expression, without a prefix. The plu
 
 Example trigger: regex `(?=.*\d)[\d\s.+\-*/^()a-z]+`.
 
-## 10. Rejected alternatives
+## 9. Rejected alternatives
 
+- A separate `video-random` plugin was rejected because it duplicated the library scan, filter and actions of `mpv`.
+- A single random pick per activation was rejected because a grid of picks offers a choice, and Tab draws again.
+- Seek and volume controls were rejected because mpv's own key bindings cover them once its window is up.
+- Several library roots were rejected because relative paths would stop being unique keys and unambiguous subtitles.
+- A built-in extension list was rejected because which containers count as videos is the user's call.
+- Running the `ffmpegthumbnailer` CLI was rejected for the same reason as the `virsh` CLI: helper processes started from a multithreaded host.
+- Content-derived thumbnail names were rejected because computing them requires reading the video, which a stable path-derived name avoids.
 - Encoding connections as `name = command line` strings in settings was rejected because it needs a quoting mini-syntax.
 - Nested mappings in instance settings were rejected because a separate file keeps the host schema flat.
 - Driving libvirt through the `virsh` CLI was rejected because it means parsing output and starting helper processes from a multithreaded host.

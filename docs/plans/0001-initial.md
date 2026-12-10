@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 27, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 28, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -281,16 +281,15 @@ instances:
 
   - name: "videos"
     title: "Videos"
-    plugin: "video-files"
+    plugin: "mpv"
     max_items: 500
     private_dir: "persistent"
     triggers:
       - match: "any"
     settings:
-      roots:
-        - "~/Videos"
-        - "/mnt/media/films"
-      player: "mpv"
+      root: "~/Videos"
+      extensions: ["mkv", "mp4", "webm"]
+      socket: "~/.cache/mpv-socket"
 
   - name: "quit"
     title: "keyboard-launcher"
@@ -445,10 +444,12 @@ The host parses YAML for plugins, which lets plugin-owned files follow the same 
 
 ### 11.1 Video files
 
-- The instance triggers on `any` and matches the query against filenames under its configured roots.
+The bundled `mpv` plugin ([`0002-bundled-plugins.md`](0002-bundled-plugins.md) section 3) follows this pattern.
+
+- The instance triggers on `any` and matches the query against relative paths under its configured root.
 - It sets layout `grid` and pushes items immediately with a generic video icon.
 - The instance is configured with a persistent private directory. Thumbnails are generated there on a plugin-owned thread pool, reused across restarts when still valid for the source file, and delivered via `set image`. The pool works on the latest visibility set first and generates nothing for keys that never became visible.
-- The default action is `spawn` of `mpv <path>`. Further actions are `open` for the containing directory and `copy` for the path.
+- The default action plays the video. Further actions include `open` for the containing directory.
 
 ### 11.2 Desktop entries from a fixed directory
 
