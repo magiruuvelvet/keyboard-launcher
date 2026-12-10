@@ -39,6 +39,7 @@ add_executable(kbd_launcher_tests
     core/spawn_test.cpp
     core/trigger_test.cpp
     core/utf8_test.cpp
+    core/yaml_doc_test.cpp
 
     ui/keys_test.cpp
     ui/menu_place_test.cpp

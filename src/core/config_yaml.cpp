@@ -2,6 +2,7 @@
 
 #include "core/paths.h"
 #include "core/utf8.h"
+#include "core/yaml_doc.h"
 
 #include <c4/yml/event_handler_tree.hpp>
 #include <c4/yml/parse.hpp>
@@ -10,6 +11,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <concepts>
 #include <csetjmp>
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +23,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -163,40 +166,39 @@ yml::Tree *guarded_parse(parse_guard *guard, char *buffer, std::size_t size) {
 
 // everything below runs outside the guarded region and therefore uses only accessors that
 // cannot fail on the ids they get
-struct converter final {
+struct yaml_source final {
     const yml::Tree *tree;
     const char *buffer_begin;
     const char *buffer_end;
     std::vector<std::size_t> newlines; // offsets into the unfiltered source
-    std::string_view home;
-    std::vector<config_diagnostic> *diagnostics;
 };
 
 std::string_view view_of(c4::csubstr text) {
     return std::string_view{text.str, text.len};
 }
 
-bool in_buffer(const converter &c, const char *ptr) {
+bool in_buffer(const yaml_source &src, const char *ptr) {
     return ptr != nullptr &&
-           std::less_equal<const char *>{}(c.buffer_begin, ptr) &&
-           std::less<const char *>{}(ptr, c.buffer_end);
+           std::less_equal<const char *>{}(src.buffer_begin, ptr) &&
+           std::less<const char *>{}(ptr, src.buffer_end);
 }
 
 // in-place filtering keeps every scalar's start offset, so offsets into the filtered buffer
 // map onto the original source
-u32 node_line(const converter &c, id_type node) {
-    const yml::Tree &tree = *c.tree;
+u32 node_line(const yaml_source &src, id_type node) {
+    const yml::Tree &tree = *src.tree;
     for (id_type up = node; up != NO_NODE; up = tree.parent(up)) {
         for (id_type n = up; n != NO_NODE; n = tree.first_child(n)) {
             const char *ptr = nullptr;
-            if (tree.has_key(n) && in_buffer(c, tree.key(n).str)) {
+            if (tree.has_key(n) && in_buffer(src, tree.key(n).str)) {
                 ptr = tree.key(n).str;
-            } else if (tree.has_val(n) && in_buffer(c, tree.val(n).str)) {
+            } else if (tree.has_val(n) && in_buffer(src, tree.val(n).str)) {
                 ptr = tree.val(n).str;
             }
             if (ptr != nullptr) {
-                const std::size_t offset = static_cast<std::size_t>(ptr - c.buffer_begin);
-                const auto before = std::lower_bound(c.newlines.begin(), c.newlines.end(), offset) - c.newlines.begin();
+                const std::size_t offset = static_cast<std::size_t>(ptr - src.buffer_begin);
+                const auto before =
+                    std::lower_bound(src.newlines.begin(), src.newlines.end(), offset) - src.newlines.begin();
                 return static_cast<u32>(std::min<std::size_t>(static_cast<std::size_t>(before), UINT32_MAX - 1) + 1);
             }
         }
@@ -204,17 +206,136 @@ u32 node_line(const converter &c, id_type node) {
     return 0;
 }
 
-void report(converter *c, id_type node, std::string_view where, std::string_view what) {
+void report_at(
+    const yaml_source &src, id_type node, std::string_view where, std::string_view what,
+    std::vector<config_diagnostic> *diagnostics) {
     std::string message = where.empty() ? std::string{what} : fmt::format("{}: {}", where, what);
-    c->diagnostics->push_back(config_diagnostic{node_line(*c, node), std::move(message)});
-}
-
-void report_expected(converter *c, id_type node, std::string_view where, std::string_view expected) {
-    report(c, node, where, fmt::format("expected {}", expected));
+    diagnostics->push_back(config_diagnostic{node_line(src, node), std::move(message)});
 }
 
 std::string field(std::string_view where, std::string_view key) {
     return where.empty() ? std::string{key} : fmt::format("{}.{}", where, key);
+}
+
+void check_text(
+    const yaml_source &src, id_type node, std::string_view where, std::string_view text,
+    std::vector<config_diagnostic> *diagnostics) {
+    if (!utf8_valid(text)) {
+        report_at(src, node, where, "invalid UTF-8", diagnostics);
+    } else if (text.find('\0') != std::string_view::npos) {
+        report_at(src, node, where, "contains a NUL byte", diagnostics);
+    }
+}
+
+struct pending_node final {
+    id_type node;
+    std::string where;
+};
+
+// the rules every YAML source follows: no duplicate keys within a mapping, and every key and
+// scalar valid UTF-8 without NUL bytes. iterative, since nesting depth is up to the source.
+// reports in document order
+void check_rules(const yaml_source &src, id_type root, std::vector<config_diagnostic> *diagnostics) {
+    const yml::Tree &tree = *src.tree;
+    std::vector<pending_node> stack;
+    std::vector<pending_node> children;
+    std::unordered_set<std::string_view> keys;
+    stack.push_back(pending_node{root, {}});
+
+    while (!stack.empty()) {
+        const pending_node current = std::move(stack.back());
+        stack.pop_back();
+        const id_type node = current.node;
+        if (tree.has_val(node) && !tree.val_is_null(node)) {
+            check_text(src, node, current.where, view_of(tree.val(node)), diagnostics);
+        }
+
+        const bool map = tree.is_map(node);
+        if (!map && !tree.is_seq(node)) {
+            continue;
+        }
+        children.clear();
+        keys.clear();
+        std::size_t index = 0;
+        for (id_type child = tree.first_child(node); child != NO_NODE; child = tree.next_sibling(child), ++index) {
+            if (!map) {
+                children.push_back(pending_node{child, fmt::format("{}[{}]", current.where, index)});
+                continue;
+            }
+            const std::string_view key = view_of(tree.key(child));
+            std::string where = field(current.where, key);
+            check_text(src, child, where, key, diagnostics);
+            if (!keys.insert(key).second) {
+                report_at(src, child, current.where, fmt::format("duplicate key '{}'", key), diagnostics);
+            }
+            children.push_back(pending_node{child, std::move(where)});
+        }
+        // reversed, which pops them in document order
+        for (auto it = children.rbegin(); it != children.rend(); ++it) {
+            stack.push_back(std::move(*it));
+        }
+    }
+}
+
+// the root of the single document, or NO_NODE for an empty source. false after reporting more
+// than one document
+bool document_root(const yaml_source &src, id_type *root, std::vector<config_diagnostic> *diagnostics) {
+    const yml::Tree &tree = *src.tree;
+    *root = tree.root_id_maybe();
+    if (*root == NO_NODE || !tree.is_stream(*root)) {
+        return true;
+    }
+    const id_type documents = tree.num_children(*root);
+    if (documents > 1) {
+        report_at(src, tree.child(*root, 1), "", "expected a single YAML document", diagnostics);
+        return false;
+    }
+    *root = documents == 0 ? NO_NODE : tree.first_child(*root);
+    return true;
+}
+
+// parses source and runs fn(src, root) on its single document after the rule pass. a syntax
+// error is the only diagnostic
+template<std::invocable<const yaml_source &, id_type> F>
+void with_document(std::string_view source, std::vector<config_diagnostic> *diagnostics, F fn) {
+    // parse_in_place filters scalars inside this copy
+    std::string buffer{source};
+    parse_guard guard{};
+    const yml::Tree *tree = guarded_parse(&guard, buffer.data(), buffer.size());
+    if (tree == nullptr) {
+        diagnostics->push_back(
+            config_diagnostic{
+                guard.line, fmt::format("invalid YAML: {}", std::string_view{guard.message, guard.message_size})});
+    } else {
+        yaml_source src{tree, buffer.data(), buffer.data() + buffer.size(), {}};
+        for (std::size_t i = 0; i < source.size(); ++i) {
+            if (source[i] == '\n') {
+                src.newlines.push_back(i);
+            }
+        }
+        id_type root = NO_NODE;
+        if (document_root(src, &root, diagnostics)) {
+            if (root != NO_NODE) {
+                check_rules(src, root, diagnostics);
+            }
+            fn(src, root);
+        }
+    }
+    arena_release(&guard.arena);
+}
+
+struct converter final {
+    const yaml_source *src;
+    std::string_view home;
+    std::vector<config_diagnostic> *diagnostics;
+};
+
+void report(converter *c, id_type node, std::string_view where, std::string_view what) {
+    report_at(*c->src, node, where, what, c->diagnostics);
+}
+
+void report_expected(converter *c, id_type node, std::string_view where, std::string_view expected) {
+    report(c, node, where, fmt::format("expected {}", expected));
 }
 
 bool is_null(const yml::Tree &tree, id_type node) {
@@ -222,33 +343,17 @@ bool is_null(const yml::Tree &tree, id_type node) {
 }
 
 id_type find(const converter &c, id_type map, std::string_view key) {
-    return c.tree->find_child(map, c4::csubstr{key.data(), key.size()});
+    return c.src->tree->find_child(map, c4::csubstr{key.data(), key.size()});
 }
 
-bool check_text(converter *c, id_type node, std::string_view where, std::string_view text) {
-    if (!utf8_valid(text)) {
-        report(c, node, where, "invalid UTF-8");
-        return false;
-    }
-    if (text.find('\0') != std::string_view::npos) {
-        report(c, node, where, "contains a NUL byte");
-        return false;
-    }
-    return true;
-}
-
-// a non-null scalar
+// a non-null scalar. its text was checked by the rule pass
 bool read_scalar(converter *c, id_type node, std::string_view where, std::string_view expected, std::string *out) {
-    const yml::Tree &tree = *c->tree;
+    const yml::Tree &tree = *c->src->tree;
     if (!tree.has_val(node) || tree.val_is_null(node)) {
         report_expected(c, node, where, expected);
         return false;
     }
-    const std::string_view text = view_of(tree.val(node));
-    if (!check_text(c, node, where, text)) {
-        return false;
-    }
-    out->assign(text);
+    out->assign(view_of(tree.val(node)));
     return true;
 }
 
@@ -426,19 +531,13 @@ bool read_choice_key(
     return true;
 }
 
-// reports duplicate keys, and keys outside known unless known is empty
+// reports keys outside known
 void check_keys(converter *c, id_type map, std::string_view where, std::span<const std::string_view> known) {
-    const yml::Tree &tree = *c->tree;
+    const yml::Tree &tree = *c->src->tree;
     for (id_type child = tree.first_child(map); child != NO_NODE; child = tree.next_sibling(child)) {
         const std::string_view key = view_of(tree.key(child));
-        if (!known.empty() && std::find(known.begin(), known.end(), key) == known.end()) {
+        if (std::find(known.begin(), known.end(), key) == known.end()) {
             report(c, child, where, fmt::format("unknown key '{}'", key));
-        }
-        for (id_type prev = tree.first_child(map); prev != child; prev = tree.next_sibling(prev)) {
-            if (view_of(tree.key(prev)) == key) {
-                report(c, child, where, fmt::format("duplicate key '{}'", key));
-                break;
-            }
         }
     }
 }
@@ -452,7 +551,7 @@ enum container_kind {
 bool find_container(
     converter *c, id_type map, std::string_view where, std::string_view key, container_kind kind, id_type *out) {
     *out = NO_NODE;
-    const yml::Tree &tree = *c->tree;
+    const yml::Tree &tree = *c->src->tree;
     const id_type node = find(*c, map, key);
     if (node == NO_NODE || is_null(tree, node)) {
         return true;
@@ -490,7 +589,7 @@ constexpr std::string_view MATCH_NAMES[] = {"any", "prefix", "regex"};
 constexpr std::string_view PRIVATE_DIR_NAMES[] = {"temporary", "persistent"};
 
 void convert_plugin_paths(converter *c, id_type root, config *out) {
-    const yml::Tree &tree = *c->tree;
+    const yml::Tree &tree = *c->src->tree;
     id_type list = NO_NODE;
     find_container(c, root, "", "plugin_paths", CONTAINER_SEQ, &list);
     if (list == NO_NODE) {
@@ -514,8 +613,8 @@ void convert_plugin_paths(converter *c, id_type root, config *out) {
 
 void convert_trigger(converter *c, id_type node, std::string_view where, config_instance *instance) {
     config_trigger trigger;
-    trigger.line = node_line(*c, node);
-    if (!c->tree->is_map(node)) {
+    trigger.line = node_line(*c->src, node);
+    if (!c->src->tree->is_map(node)) {
         report_expected(c, node, where, "a mapping");
         return;
     }
@@ -535,7 +634,7 @@ void convert_trigger(converter *c, id_type node, std::string_view where, config_
         } else if (pattern == NO_NODE) {
             report_missing(c, node, where, "pattern");
         } else {
-            trigger.pattern_line = node_line(*c, pattern);
+            trigger.pattern_line = node_line(*c->src, pattern);
             read_text(c, pattern, field(where, "pattern"), &trigger.pattern);
         }
     }
@@ -543,15 +642,11 @@ void convert_trigger(converter *c, id_type node, std::string_view where, config_
 }
 
 void convert_settings(converter *c, id_type map, std::string_view where, config_instance *instance) {
-    const yml::Tree &tree = *c->tree;
-    check_keys(c, map, where, {});
+    const yml::Tree &tree = *c->src->tree;
     for (id_type entry = tree.first_child(map); entry != NO_NODE; entry = tree.next_sibling(entry)) {
         config_setting setting;
         const std::string_view key = view_of(tree.key(entry));
         const std::string path = field(where, key);
-        if (!check_text(c, entry, path, key)) {
-            continue;
-        }
         setting.key.assign(key);
 
         if (tree.is_seq(entry)) {
@@ -576,7 +671,7 @@ void convert_settings(converter *c, id_type map, std::string_view where, config_
 }
 
 void convert_instance(converter *c, id_type node, std::string_view where, config *out) {
-    const yml::Tree &tree = *c->tree;
+    const yml::Tree &tree = *c->src->tree;
     if (!tree.is_map(node)) {
         report_expected(c, node, where, "a mapping");
         return;
@@ -585,7 +680,7 @@ void convert_instance(converter *c, id_type node, std::string_view where, config
 
     // kept even when incomplete, which lets validation check the rest
     config_instance instance;
-    instance.line = node_line(*c, node);
+    instance.line = node_line(*c->src, node);
     if (!read_text_key(c, node, where, "name", &instance.name)) {
         report_missing(c, node, where, "name");
     }
@@ -626,7 +721,7 @@ void convert_instance(converter *c, id_type node, std::string_view where, config
 }
 
 void convert_root(converter *c, id_type root, config *out) {
-    const yml::Tree &tree = *c->tree;
+    const yml::Tree &tree = *c->src->tree;
     check_keys(c, root, "", ROOT_KEYS);
 
     const id_type window = open_section(c, root, "window", WINDOW_KEYS);
@@ -660,22 +755,10 @@ void convert_root(converter *c, id_type root, config *out) {
     }
 }
 
-void convert(converter *c, config *out) {
-    const yml::Tree &tree = *c->tree;
-    id_type root = tree.root_id_maybe();
+void convert(converter *c, id_type root, config *out) {
+    const yml::Tree &tree = *c->src->tree;
     if (root == NO_NODE) {
         return;
-    }
-    if (tree.is_stream(root)) {
-        const id_type documents = tree.num_children(root);
-        if (documents == 0) {
-            return;
-        }
-        if (documents > 1) {
-            report(c, tree.child(root, 1), "", "expected a single YAML document");
-            return;
-        }
-        root = tree.first_child(root);
     }
     if (tree.is_map(root)) {
         convert_root(c, root, out);
@@ -692,24 +775,147 @@ void convert(converter *c, config *out) {
 bool config_parse(
     std::string_view source, std::string_view home, config *out, std::vector<config_diagnostic> *diagnostics) {
     const std::size_t before = diagnostics->size();
-
-    // parse_in_place filters scalars inside this copy
-    std::string buffer{source};
-    parse_guard guard{};
-    const yml::Tree *tree = guarded_parse(&guard, buffer.data(), buffer.size());
-    if (tree == nullptr) {
-        diagnostics->push_back(
-            config_diagnostic{
-                guard.line, fmt::format("invalid YAML: {}", std::string_view{guard.message, guard.message_size})});
-    } else {
-        converter c{tree, buffer.data(), buffer.data() + buffer.size(), {}, home, diagnostics};
-        for (std::size_t i = 0; i < source.size(); ++i) {
-            if (source[i] == '\n') {
-                c.newlines.push_back(i);
-            }
-        }
-        convert(&c, out);
-    }
-    arena_release(&guard.arena);
+    with_document(source, diagnostics, [home, out, diagnostics](const yaml_source &src, id_type root) {
+        converter c{&src, home, diagnostics};
+        convert(&c, root, out);
+    });
     return diagnostics->size() == before;
+}
+
+// a copy of the resolved tree, since strings handed to plugins need a NUL terminator, which
+// the in-place parse buffer lacks. children are contiguous, which makes child i first_child + i
+struct kbl_yaml_doc final {
+    struct node final {
+        u32 kind = KBL_YAML_NULL;
+        u32 line = 0;
+        u32 first_child = 0;
+        u32 count = 0;
+        // into pool, whose offset 0 holds the terminator of every empty string
+        std::size_t key = 0;
+        std::size_t key_len = 0;
+        std::size_t scalar = 0;
+        std::size_t scalar_len = 0;
+    };
+
+    std::vector<node> nodes;
+    std::string pool;
+};
+
+namespace {
+
+std::size_t pool_add(std::string *pool, std::string_view text) {
+    if (text.empty()) {
+        return 0;
+    }
+    const std::size_t offset = pool->size();
+    pool->append(text);
+    pool->push_back('\0');
+    return offset;
+}
+
+kbl_yaml_doc::node copy_node(const yaml_source &src, id_type id, bool entry, std::string *pool) {
+    const yml::Tree &tree = *src.tree;
+    kbl_yaml_doc::node out;
+    out.line = node_line(src, id);
+    if (tree.is_map(id)) {
+        out.kind = KBL_YAML_MAPPING;
+    } else if (tree.is_seq(id)) {
+        out.kind = KBL_YAML_SEQUENCE;
+    } else if (tree.has_val(id) && !tree.val_is_null(id)) {
+        out.kind = KBL_YAML_SCALAR;
+        const std::string_view text = view_of(tree.val(id));
+        out.scalar = pool_add(pool, text);
+        out.scalar_len = text.size();
+    }
+    if (entry) {
+        const std::string_view key = view_of(tree.key(id));
+        out.key = pool_add(pool, key);
+        out.key_len = key.size();
+    }
+    return out;
+}
+
+// breadth first, which places the children of every node next to each other
+void copy_tree(const yaml_source &src, id_type root, kbl_yaml_doc *doc) {
+    const yml::Tree &tree = *src.tree;
+    doc->pool.assign(1, '\0');
+    doc->nodes.push_back(root == NO_NODE ? kbl_yaml_doc::node{} : copy_node(src, root, false, &doc->pool));
+    if (root == NO_NODE) {
+        return;
+    }
+
+    std::vector<id_type> sources{root};
+    for (std::size_t i = 0; i < sources.size(); ++i) {
+        const id_type id = sources[i];
+        const bool map = tree.is_map(id);
+        if (!map && !tree.is_seq(id)) {
+            continue;
+        }
+        // a source of at most KBL_MAX_YAML_SOURCE bytes keeps node counts far below UINT32_MAX
+        const u32 first = static_cast<u32>(doc->nodes.size());
+        for (id_type child = tree.first_child(id); child != NO_NODE; child = tree.next_sibling(child)) {
+            sources.push_back(child);
+            doc->nodes.push_back(copy_node(src, child, map, &doc->pool));
+        }
+        doc->nodes[i].first_child = first;
+        doc->nodes[i].count = static_cast<u32>(doc->nodes.size()) - first;
+    }
+}
+
+constexpr std::size_t YAML_MAX_SOURCE = KBL_MAX_YAML_SOURCE;
+
+} // namespace
+
+kbl_yaml_doc *yaml_doc_parse(std::string_view source, config_diagnostic *error) {
+    if (source.size() > YAML_MAX_SOURCE) {
+        *error = config_diagnostic{0, fmt::format("larger than {} bytes", YAML_MAX_SOURCE)};
+        return nullptr;
+    }
+
+    kbl_yaml_doc *doc = new (std::nothrow) kbl_yaml_doc{};
+    if (doc == nullptr) {
+        *error = config_diagnostic{0, "out of memory"};
+        return nullptr;
+    }
+    std::vector<config_diagnostic> diagnostics;
+    with_document(source, &diagnostics, [doc, &diagnostics](const yaml_source &src, id_type root) {
+        if (diagnostics.empty()) {
+            copy_tree(src, root, doc);
+        }
+    });
+    if (!diagnostics.empty()) {
+        delete doc;
+        *error = std::move(diagnostics.front());
+        return nullptr;
+    }
+    return doc;
+}
+
+kbl_yaml_doc *yaml_doc_load(const std::string &path, config_diagnostic *error) {
+    std::string source;
+    std::string message;
+    if (!config_read_file(path, YAML_MAX_SOURCE, &source, &message)) {
+        *error = config_diagnostic{0, std::move(message)};
+        return nullptr;
+    }
+    return yaml_doc_parse(source, error);
+}
+
+void yaml_doc_free(kbl_yaml_doc *doc) {
+    delete doc;
+}
+
+bool yaml_doc_node(const kbl_yaml_doc *doc, u32 id, kbl_yaml_node *out) {
+    if (doc == nullptr || out == nullptr || id >= doc->nodes.size()) {
+        return false;
+    }
+    const kbl_yaml_doc::node &node = doc->nodes[id];
+    const char *pool = doc->pool.c_str();
+    out->kind = node.kind;
+    out->line = node.line;
+    out->key = kbl_str{pool + node.key, node.key_len};
+    out->scalar = kbl_str{pool + node.scalar, node.scalar_len};
+    out->first_child = node.first_child;
+    out->count = node.count;
+    return true;
 }

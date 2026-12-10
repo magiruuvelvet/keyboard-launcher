@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 24, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 25, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -18,6 +18,7 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 | Path | Contents |
 |---|---|
 | `src/core/host.{h,cpp}` | Reload, activation. |
+| `src/core/yaml_doc.h` | Plugin YAML documents, implemented in `config_yaml.cpp` next to the guarded parse and the rule pass the configuration shares. |
 | `src/core/catalog.{h,cpp}` | Instance list that `help` reads, shared with builtin workers. |
 | `src/core/spawn.h`, `spawn_posix.cpp` | Detached child start. |
 | `src/core/spawn_open_xdg.cpp` | `open` handler argv on Linux and the BSDs. |
@@ -58,7 +59,6 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 
 - Builtin sources implement the same descriptor and run on the same worker machinery. They reach the host through two core functions outside the ABI, both taking the instance token: `instance_request`, called during `invoke`, returns a quit or reload request with the invoke result, and `instance_catalog` returns the `Catalog` the host fills on every load and updates on create failures.
 - The help filter helpers live in `builtin.cpp` until a bundled plugin needs the same filter rule.
-- The YAML services wrap the guarded parse in `config_yaml.cpp`: a `kbl_yaml_doc` owns the arena and the resolved tree, which makes freeing it one arena release. The duplicate key, UTF-8 and NUL checks move out of the config converter into a pass both callers share. Nodes are `uint32_t` tree ids with kind, count, child, key, scalar and line accessors. The instance tracks its live documents and frees the rest after `destroy`.
 
 ## Translation
 

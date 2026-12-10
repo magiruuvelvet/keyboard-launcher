@@ -6,8 +6,11 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <utility>
 
 namespace {
@@ -26,7 +29,9 @@ void add(std::vector<config_diagnostic> *diagnostics, u32 line, std::string mess
     diagnostics->push_back(config_diagnostic{line, std::move(message)});
 }
 
-bool read_file(const std::string &path, std::string *out, std::string *error) {
+} // namespace
+
+bool config_read_file(const std::string &path, std::size_t max_size, std::string *out, std::string *error) {
     std::FILE *file = std::fopen(path.c_str(), "rb");
     if (file == nullptr) {
         const int err = errno;
@@ -37,6 +42,11 @@ bool read_file(const std::string &path, std::string *out, std::string *error) {
     bool ok = true;
     for (;;) {
         const std::size_t got = std::fread(chunk, 1, sizeof(chunk), file);
+        if (got > max_size - std::min(out->size(), max_size)) {
+            *error = fmt::format("larger than {} bytes", max_size);
+            ok = false;
+            break;
+        }
         out->append(chunk, got);
         if (got < sizeof(chunk)) {
             if (std::ferror(file) != 0) {
@@ -49,8 +59,6 @@ bool read_file(const std::string &path, std::string *out, std::string *error) {
     std::fclose(file);
     return ok;
 }
-
-} // namespace
 
 std::string config_format_diagnostic(std::string_view path, const config_diagnostic &diagnostic) {
     if (diagnostic.line == 0) {
@@ -119,7 +127,7 @@ bool config_validate(const config &cfg, std::vector<config_diagnostic> *diagnost
 bool config_load(const std::string &path, std::string_view home, config *out, std::vector<std::string> *diagnostics) {
     std::string source;
     std::string error;
-    if (!read_file(path, &source, &error)) {
+    if (!config_read_file(path, SIZE_MAX, &source, &error)) {
         diagnostics->push_back(config_format_diagnostic(path, config_diagnostic{0, error}));
         return false;
     }

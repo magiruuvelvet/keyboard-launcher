@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 26, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 27, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -437,7 +437,7 @@ The host parses YAML for plugins, which lets plugin-owned files follow the same 
 - The source is either a buffer or a file path. A relative path resolves against the config directory. A missing or unreadable file, or a source above the size limit, is an error without a line.
 - Parsing applies the rules of section 8.1 except unknown keys, whose meaning only the plugin knows: duplicate keys within one mapping are errors, anchors, aliases and merge keys are resolved, every scalar must be valid UTF-8 without NUL bytes, and a null value stays distinct from a quoted `""`.
 - A failed parse returns no document and one error, with a 1-based line where one applies and a message. A syntax error ends parsing, as in section 8.3. The plugin formats its own diagnostic from both, such as `<file>:<line>: <message>`.
-- A document is a read-only tree. Each node is a mapping, a sequence, a scalar or a null, and carries its 1-based source line. Mapping entries keep document order and expose their key; sequence entries keep document order.
+- A document is a read-only tree. Each node is a mapping, a sequence, a scalar or a null, and carries its 1-based source line. A mapping entry's line is that of its key, and a value without any source text, such as an empty list entry, takes its parent's line. Mapping entries keep document order and expose their key; sequence entries keep document order.
 - Strings read from a document stay valid until the document is freed. A document is independent of generations and may be read from any thread.
 - The plugin frees every document it parsed. Documents still held when `destroy` returns are freed by the host.
 

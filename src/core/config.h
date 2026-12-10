@@ -2,6 +2,7 @@
 
 #include "core/types.h"
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -62,6 +63,10 @@ constexpr std::string_view CONFIG_BUILTIN_PREFIX = "builtin.";
 
 // takes prefix triggers only
 constexpr std::string_view CONFIG_HELP_PLUGIN = "builtin.help";
+
+// appends the file's bytes to out. false with error when it is missing, unreadable or larger than
+// max_size, in which case out holds a partial read
+bool config_read_file(const std::string &path, std::size_t max_size, std::string *out, std::string *error);
 
 // "<path>:<line>: <message>", or "<path>: <message>" without a line
 std::string config_format_diagnostic(std::string_view path, const config_diagnostic &diagnostic);

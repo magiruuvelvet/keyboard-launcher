@@ -1,8 +1,12 @@
 #include "core/instance.h"
 
 #include "core/log.h"
+#include "core/paths.h"
 #include "core/str.h"
 #include "core/trigger.h"
+#include "core/yaml_doc.h"
+
+#include <fmt/format.h>
 
 #include <algorithm>
 #include <atomic>
@@ -10,6 +14,7 @@
 #include <concepts>
 #include <condition_variable>
 #include <cstddef>
+#include <cstring>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -80,6 +85,9 @@ struct kbl_instance final {
     std::mutex state_mutex;
     std::condition_variable generation_changed;
     instance_staging staging;
+
+    std::mutex yaml_mutex;
+    std::unordered_set<kbl_yaml_doc *> yaml_docs; // parsed and not yet freed
 
     std::thread worker;
 };
@@ -472,6 +480,78 @@ void host_diagnostic(kbl_instance *instance, u64 generation, kbl_str message) {
     }
 }
 
+void set_yaml_error(kbl_yaml_error *out, const config_diagnostic &error) {
+    if (out == nullptr) {
+        return;
+    }
+    out->line = error.line;
+    std::size_t len = std::min<std::size_t>(error.message.size(), KBL_YAML_ERROR_SIZE - 1);
+    // a cut never ends inside a UTF-8 sequence
+    if (len < error.message.size()) {
+        while (len > 0 && (static_cast<u8>(error.message[len]) & 0xc0) == 0x80) {
+            --len;
+        }
+    }
+    std::memcpy(out->message, error.message.data(), len);
+    out->message[len] = '\0';
+}
+
+kbl_yaml_doc *track_yaml(
+    kbl_instance *instance, kbl_yaml_doc *doc, const config_diagnostic &error, kbl_yaml_error *out) {
+    if (doc == nullptr) {
+        set_yaml_error(out, error);
+        return nullptr;
+    }
+    const std::lock_guard<std::mutex> lock{instance->yaml_mutex};
+    instance->yaml_docs.insert(doc);
+    return doc;
+}
+
+kbl_yaml_doc *host_yaml_parse(kbl_instance *instance, kbl_str source, kbl_yaml_error *error) {
+    config_diagnostic failure;
+    if (source.ptr == nullptr && source.len != 0) {
+        failure.message = fmt::format("source is null with length {}", source.len);
+        return track_yaml(instance, nullptr, failure, error);
+    }
+    return track_yaml(instance, yaml_doc_parse(str_view(source), &failure), failure, error);
+}
+
+kbl_yaml_doc *host_yaml_load(kbl_instance *instance, kbl_str path, kbl_yaml_error *error) {
+    config_diagnostic failure;
+    std::string text;
+    const str_status status = str_copy(path, &text);
+    if (status != str_status::ok) {
+        failure.message = str_status_message("path", path, status);
+    } else if (text.empty()) {
+        failure.message = "path is empty";
+    } else if (text.find('\0') != std::string::npos) {
+        failure.message = "path contains a NUL byte";
+    }
+    if (!failure.message.empty()) {
+        return track_yaml(instance, nullptr, failure, error);
+    }
+
+    const std::string resolved = text.front() == '/' ? text : paths_join(instance->config_dir, text);
+    return track_yaml(instance, yaml_doc_load(resolved, &failure), failure, error);
+}
+
+void host_yaml_free(kbl_instance *instance, kbl_yaml_doc *doc) {
+    if (doc == nullptr) {
+        return;
+    }
+    {
+        const std::lock_guard<std::mutex> lock{instance->yaml_mutex};
+        if (instance->yaml_docs.erase(doc) == 0) {
+            doc = nullptr;
+        }
+    }
+    if (doc == nullptr) {
+        log_print(instance->name, "yaml_free discarded: not a live document of this instance");
+        return;
+    }
+    yaml_doc_free(doc);
+}
+
 const kbl_host HOST_SERVICES = {
     host_setting,
     host_item_cap,
@@ -485,6 +565,10 @@ const kbl_host HOST_SERVICES = {
     host_push_items,
     host_set_image,
     host_diagnostic,
+    host_yaml_parse,
+    host_yaml_load,
+    yaml_doc_node,
+    host_yaml_free,
 };
 
 const kbl_host *host_services() {
@@ -513,6 +597,13 @@ void instance_destroy::operator()(kbl_instance *instance) const {
 
     if (instance->worker.joinable()) {
         instance->worker.join();
+    }
+    // no plugin code runs any longer, which leaves the set without contention
+    if (!instance->yaml_docs.empty()) {
+        log_print(instance->name, "freed YAML documents still held after destroy: {}", instance->yaml_docs.size());
+        for (kbl_yaml_doc *doc : instance->yaml_docs) {
+            yaml_doc_free(doc);
+        }
     }
     delete instance;
 }

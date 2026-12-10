@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the capture set flags. Next: the YAML services for plugins. Plan 0001 is at spec revision 26 and impl revision 24; 0002 is a rough revision 4, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 102 test cases. 0002 needs its revision before any plugin lands.
+Last landed: the YAML services for plugins. Next: the translate service. Plan 0001 is at spec revision 27 and impl revision 25; 0002 is a rough revision 4, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 108 test cases. 0002 needs its revision before any plugin lands.
 
 ## References
 
@@ -48,7 +48,7 @@ The order is the intended implementation order and may be resorted.
 20. [x] QML source rules test
 21. [x] Core: platform `open` handler, Linux and BSD `xdg-open`
 22. [x] ABI: capture set flags
-23. [ ] ABI: YAML parse, read and free services, shared rule pass with config
+23. [x] ABI: YAML parse, read and free services, shared rule pass with config
 24. [ ] ABI: translate service, stub lookup, named placeholders, one/other plurals, window texts through it
 25. [ ] 0002 revision: video files, desktop entries, plugin helper home
 26. [ ] Plugins: video files, desktop entries
@@ -57,6 +57,8 @@ The order is the intended implementation order and may be resorted.
 29. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-10: A plugin YAML document is a copy of the parsed tree with its own string pool, not the parser's arena kept alive. Host strings need a NUL terminator, which rapidyaml's in-place scalars lack. Children sit next to each other, so a single node read gives kind, line, key, scalar and child range.
 
 - 2026-12-10: The translate service lands before the catalog format is chosen, with a lookup that always falls back to the source text. Plugins then use their final interface from the start instead of being retrofitted. Placeholders are named, and source texts carry only one and other plural forms.
 

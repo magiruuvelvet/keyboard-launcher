@@ -1,9 +1,11 @@
 #include "core/instance.h"
+#include "core/paths.h"
 #include "core/plugin_abi.h"
 #include "core/results.h"
 #include "core/str.h"
 #include "core/trigger.h"
 #include "core/types.h"
+#include "test_scratch.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <fmt/format.h>
@@ -550,6 +552,33 @@ TEST_CASE("instance: destroy drops queued query and visible tasks and runs last"
     release(&p);
     destroyer.join();
     CHECK(calls(&p) == std::vector<std::string>{"create", "query 1 q", "invoke act key", "destroy"});
+}
+
+TEST_CASE("instance: YAML files resolve against the config directory", "[instance]") {
+    const test_scratch_dir scratch;
+    test_write_file(paths_join(scratch.path, "doc.yaml"), "a: b\n");
+
+    probe p;
+    std::string seen;
+    p.on_create = [&seen](probe *self) {
+        const kbl_host *host = self->host;
+        kbl_yaml_error error{};
+        const kbl_yaml_doc *missing = host->yaml_load(self->instance, str_from("missing.yaml"), &error);
+        seen = fmt::format("{} {} {}", missing == nullptr, error.line, error.message);
+
+        kbl_yaml_doc *doc = host->yaml_load(self->instance, str_from("doc.yaml"), &error);
+        kbl_yaml_node entry{};
+        if (doc != nullptr && host->yaml_node(doc, 1, &entry)) {
+            seen += fmt::format(" {}={}", str_view(entry.key), str_view(entry.scalar));
+        }
+        // left for the host to free after destroy
+        return true;
+    };
+    instance_params params = make_params(&p);
+    params.config_dir = scratch.path;
+    instance_ptr instance = start(&p, std::move(params));
+    instance.reset();
+    CHECK(seen == "true 0 not found a=b");
 }
 
 TEST_CASE("instance: destroy cancels a running query", "[instance]") {

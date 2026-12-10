@@ -102,6 +102,41 @@ typedef struct kbl_match {
 /* opaque instance token, valid until destroy returns */
 typedef struct kbl_instance kbl_instance;
 
+enum {
+    KBL_MAX_YAML_SOURCE = 16777216, /* bytes, a larger source is a parse error */
+    KBL_YAML_ERROR_SIZE = 512,
+};
+
+/* kbl_yaml_node.kind */
+enum {
+    KBL_YAML_NULL = 0,
+    KBL_YAML_SCALAR = 1,
+    KBL_YAML_SEQUENCE = 2,
+    KBL_YAML_MAPPING = 3,
+};
+
+/* line is 1-based, 0 where none applies. message is NUL-terminated and cut to fit */
+typedef struct kbl_yaml_error {
+    uint32_t line;
+    char message[KBL_YAML_ERROR_SIZE];
+} kbl_yaml_error;
+
+/* opaque read-only tree, readable from any thread until freed */
+typedef struct kbl_yaml_doc kbl_yaml_doc;
+
+/* node 0 is the root. the children of a node are the ids first_child to first_child + count - 1
+ * in document order. key is the entry's key when the parent is a mapping, scalar the text of a
+ * scalar, both empty otherwise. a quoted "" is an empty scalar, not null. line is 1-based: a
+ * mapping entry's is its key's, a value without any text takes its parent's, 0 where none applies */
+typedef struct kbl_yaml_node {
+    uint32_t kind;
+    uint32_t line;
+    kbl_str key;
+    kbl_str scalar;
+    uint32_t first_child;
+    uint32_t count;
+} kbl_yaml_node;
+
 /* host services. every entry is callable from any thread unless stated otherwise. calls for a
  * superseded generation are accepted and discarded */
 typedef struct kbl_host {
@@ -126,6 +161,16 @@ typedef struct kbl_host {
     /* a non-selectable row at the top of the generation's section. an empty or invalid UTF-8
      * message, or one beyond KBL_MAX_DIAGNOSTICS, is discarded */
     void (*diagnostic)(kbl_instance *instance, uint64_t generation, kbl_str message);
+    /* both return null on failure and fill error unless it is null. duplicate keys, invalid
+     * UTF-8 and NUL bytes are errors, anchors, aliases and merge keys are resolved. the plugin
+     * frees the document with yaml_free, the host frees any it still holds after destroy */
+    kbl_yaml_doc *(*yaml_parse)(kbl_instance *instance, kbl_str source, kbl_yaml_error *error);
+    /* path is absolute or relative to config_dir */
+    kbl_yaml_doc *(*yaml_load)(kbl_instance *instance, kbl_str path, kbl_yaml_error *error);
+    /* false for an id outside the document. the strings stay valid until the document is freed */
+    bool (*yaml_node)(const kbl_yaml_doc *doc, uint32_t id, kbl_yaml_node *out);
+    /* null is ignored */
+    void (*yaml_free)(kbl_instance *instance, kbl_yaml_doc *doc);
 } kbl_host;
 
 /* all calls run serially on the instance's worker thread. host and instance stay valid until
