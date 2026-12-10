@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 19, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 20, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -80,6 +80,11 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 - An Alt tap is an `Alt` press followed by its release with no other key press, mouse press or focus change in between. Auto-repeat events are ignored, and `AltGr` never counts.
 - The action menu is a `Qt::Popup` window with the main window as transient parent. On xcb that is an override-redirect window without a grab, so X focus and activation stay with the launcher; `QGuiApplication` forwards key events to it first, closes it on a press outside and on application deactivation. On Wayland it is a grabbing `xdg_popup`.
 - The `ListView` is not interactive, since Qt Quick's wheel and drag handling animates. The event filter turns wheel events on the window into `contentY` changes clamped to the view's margins, using `QStyleHints::wheelScrollLines` and `Theme.list_row_height` or the event's pixel delta.
+- The event filter also owns every mouse button event on the window and the menu window, since QML may not declare handlers. It hit-tests the row with `ListView.indexAt` and the grid cell from the column metrics, and passes only left presses, moves and releases over the query input through, which also drops `TextInput`'s own middle-click paste. On the menu window, moves set the highlight and a left release runs the entry under the pointer.
+- `Qt::Key_Menu` maps to `toggle_menu` like an Alt tap.
+- A right click anchors the menu at the event's window position, mapped to global coordinates, and stores its offset to the item for following it. On Wayland, Qt places the `xdg_popup` relative to the parent surface, which keeps the anchor exact without any global cursor query.
+- Middle-click paste inserts `QClipboard::Selection` at the `TextInput` cursor, which Qt serves from the primary selection on xcb and from the primary selection protocol on Wayland.
+- A press outside the menu window is consumed, and the menu closes, on both platforms.
 - Navigation scrolls the selected row into view with `ListView.positionViewAtIndex(Contain)`, first for its section's header when it is the section's first item.
 - The menu anchor comes from the selected delegate's scene geometry (`ListView.itemAtIndex`), mapped to global coordinates. `main.qml` binds `ListView.contentY` to the model's `content_y` with a `Binding`, whose change repositions the menu.
 - C++ behavior types declared in QML (for example `QueryBinder { target: input }`) connect to item signals through the meta-object system, replacing signal handlers.

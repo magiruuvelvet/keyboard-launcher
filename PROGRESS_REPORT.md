@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the image cache with the fallback glyph, and visibility hints. Next: pointer clicks. Plan 0001 is at spec revision 22 and impl revision 19; 0002 is a rough revision 4, and 0003 and 0004 are drafts at revision 1. The suite has 98 test cases. Image rendering, the clipboard, the window and the menu popup have no automated test and need checking on the host.
+Last landed: the image cache with the fallback glyph, and visibility hints. Next: pointer clicks and the Menu key. Plan 0001 is at spec revision 23 and impl revision 20; 0002 is a rough revision 4, and 0003 and 0004 are drafts at revision 1. The suite has 98 test cases. Image rendering, the clipboard, the window and the menu popup have no automated test and need checking on the host.
 
 ## References
 
@@ -44,7 +44,7 @@ The order is the intended implementation order and may be resorted.
 16. [x] UI: theme, result model, diagnostic rows, QML delegates, footer hints, query binder, window shadow, height follows content
 17. [x] UI: key filter navigation and Enter, Tab, Alt tap, Ctrl+U, action menu popup window, key and placement tests
 18. [x] UI: image cache and provider, fallback glyph, aspect-preserving fit, visibility hints
-19. [ ] UI: pointer click selects and runs the default action, clicks on diagnostic rows ignored
+19. [ ] UI: left click runs the default action, right click and Menu key open the action menu, menu hover and click, outside press consumed, `mouse.middle_click_paste` config bool, clicks on diagnostic rows ignored
 20. [ ] QML source rules test
 21. [ ] Plugins: video files, desktop entries
 22. [ ] 0002 plugins: freerdp, video-random, mpv
@@ -52,6 +52,8 @@ The order is the intended implementation order and may be resorted.
 24. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-10: Mouse support goes beyond a single click. A right click opens the action menu at the pointer, matching the context menu habit, the Menu key toggles it like an Alt tap, and the menu takes hover and clicks. Middle-click paste of the primary selection is opt-in through `mouse.middle_click_paste`.
 
 - 2026-12-10: Grid images are fitted whole instead of cropped to 16:9, and raster images are never scaled above their own size. A 332x38 logo kept only an upscaled sliver of its middle.
 

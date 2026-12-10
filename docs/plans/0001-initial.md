@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 22, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 23, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -181,18 +181,22 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 | Page Up / Page Down | any | First item of previous / next section. |
 | Enter | item selected | Run the item's default action. |
 | Tab | item selected | If the item has a `completion`, apply it as `set_query`; otherwise nothing. |
-| Alt (tap) | item selected | Toggle the action menu. |
+| Alt (tap), Menu | item selected | Toggle the action menu. |
 | Ctrl+U | any | Clear the entire query regardless of cursor position; starts a new generation and closes the action menu. |
 | Esc | action menu open | Close the action menu. |
 | Esc | otherwise | Hide window. |
 
 - Navigation past the first or last item overall leaves the selection where it is, and navigation scrolls the selected item into view.
 - An Alt tap is a press and release of Alt with no other key press in between. Alt used as a modifier for another key is not a tap.
-- The action menu opens for a selected item with at least one action. It lists all actions of the item in order, each with its label and kind, and highlights the first one. Up and Down move within the menu, Enter runs the highlighted action, and Esc or an Alt tap closes it. Any other key, text input included, closes the menu and then takes its usual effect.
-- The action menu also closes when the selection moves to another item, when its item scrolls out of view, when the window hides and on a pointer press outside the menu.
-- The action menu is a popup window, anchored to the selected item. It overlays the launcher window without moving any item and may extend past the window's frame. In a list section, its top edge sits on the item's bottom edge and its left edge on the item's text. In a grid section, it sits beside the cell with top edges aligned, on the right side if it fits inside the window, otherwise on the left side. A menu that would extend past the bottom of the screen moves up until it fits. It follows its item when the result area scrolls or changes.
+- The action menu opens for a selected item with at least one action. It lists all actions of the item in order, each with its label and kind, and highlights the first one. Up and Down move within the menu, Enter runs the highlighted action, and Esc, an Alt tap or the Menu key closes it. Any other key, text input included, closes the menu and then takes its usual effect.
+- The action menu also closes when the selection moves to another item, when its item scrolls out of view, when the window hides and on a pointer press outside the menu. A press outside the menu has no other effect.
+- The action menu is a popup window, anchored to the selected item. It overlays the launcher window without moving any item and may extend past the window's frame. Opened by key, it sits in a list section with its top edge on the item's bottom edge and its left edge on the item's text, and in a grid section beside the cell with top edges aligned, on the right side if it fits inside the window, otherwise on the left side. Opened by a right click, its top left corner sits at the pointer, and a menu that would extend past the right edge of the screen moves left until it fits. A menu that would extend past the bottom of the screen moves up until it fits. It follows its item when the result area scrolls or changes, keeping its offset to the item.
 - While the action menu is open, every other item is dimmed and the footer lists Enter to run the action and Alt or Esc to close the menu.
-- Mouse support is minimal: a click selects an item and runs its default action, and the wheel scrolls. A wheel notch moves the result area at once by the desktop's configured lines per notch, a line being one list row; devices that report a scroll distance move it by that distance. Pointer dragging does not scroll.
+- A left click on an item selects it and runs its default action. A right click on an item selects it and opens its action menu at the pointer if it has at least one action.
+- In the action menu, the pointer highlights the entry it hovers, and a left click on an entry runs that action.
+- A middle click anywhere in the window inserts the primary selection at the query's text cursor if `mouse.middle_click_paste` is enabled (section 8.2), and does nothing otherwise, also inside the query input.
+- Left presses and drags in the query input place the text cursor and select text, as usual. Other buttons, and any click on a section header or on empty space, do nothing.
+- The wheel scrolls the result area. A wheel notch moves the result area at once by the desktop's configured lines per notch, a line being one list row; devices that report a scroll distance move it by that distance. Pointer dragging does not scroll.
 - Diagnostic rows (section 7.6) are never selected. Navigation skips them, and a click on one does nothing.
 - While any row is shown and the action menu is closed, a footer lists the keys that apply, in this order: Enter if the selected item has actions, Tab if it has a completion, Alt if it has more than one action, and Esc always. Without rows there is no footer.
 - A selected list item with a completion shows it next to the Tab key on its row.
@@ -229,6 +233,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | `window.width` | int px | 810 | Fixed window width. |
 | `window.max_height` | int px | 560 | Height cap before scrolling. |
 | `window.top` | number in [0, 1] | 1/3 | Top edge position as a fraction of the screen's available height. |
+| `mouse.middle_click_paste` | bool | false | A middle click pastes the primary selection into the query (section 7.4). |
 | `limits.items_per_section` | int | 100 | Default item cap per section. |
 | `clipboard.sensitive_clear_seconds` | int | 45 | Delay before a `sensitive` copy is cleared (section 6.3). |
 | `plugin_paths` | list of paths | empty | Directories searched for plugin libraries, in order. A leading `~` is expanded. |
@@ -241,7 +246,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | `instances[].triggers` | list | required | Each entry has `match` (`any`, `prefix`, `regex`) and `pattern` (required unless `any`). |
 | `instances[].settings` | mapping | empty | Opaque to the host. Values are strings or lists of strings; nested mappings are errors. |
 
-- Every `int` is a decimal integer from 1 to 2147483647. A `number` is written as decimal digits with an optional fraction, such as `0.25`, without sign or exponent.
+- Every `int` is a decimal integer from 1 to 2147483647. A `number` is written as decimal digits with an optional fraction, such as `0.25`, without sign or exponent. A `bool` is the plain scalar `true` or `false`.
 - A `plugin_paths` entry must be absolute after `~` expansion.
 - `instances` and each instance's `triggers` must be lists of mappings. `triggers` needs at least one entry.
 - `name`, `title` and `plugin` are non-empty. Names are unique across instances.
@@ -449,3 +454,4 @@ The host passes a service table to `create`, plus an opaque instance token valid
 - A debounce delay declared in the plugin descriptor was rejected because it delays every trigger of an instance, including ones that should answer instantly.
 - An action menu drawn inside the result area was rejected because a window with one or two rows can't hold the menu below its item.
 - Growing the window while the action menu is open was rejected because the frame would jump on every Alt tap.
+- Letting the click that closes the action menu also act on what it hits was rejected because Wayland compositors may swallow the click that dismisses a grabbing popup, and the behavior would differ between platforms.
