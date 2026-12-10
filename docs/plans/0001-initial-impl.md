@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 21, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 22, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -57,6 +57,15 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 
 - Builtin sources implement the same descriptor and run on the same worker machinery. They reach the host through two core functions outside the ABI, both taking the instance token: `instance_request`, called during `invoke`, returns a quit or reload request with the invoke result, and `instance_catalog` returns the `Catalog` the host fills on every load and updates on create failures.
 - The help filter helpers live in `builtin.cpp` until a bundled plugin needs the same filter rule.
+- `kbl_match` gains a `const bool *capture_set` array parallel to `captures`. `trigger.cpp` fills it from PCRE2's unset ovector pairs.
+- The YAML services wrap the guarded parse in `config_yaml.cpp`: a `kbl_yaml_doc` owns the arena and the resolved tree, which makes freeing it one arena release. The duplicate key, UTF-8 and NUL checks move out of the config converter into a pass both callers share. Nodes are `uint32_t` tree ids with kind, count, child, key, scalar and line accessors. The instance tracks its live documents and frees the rest after `destroy`.
+
+## Translation
+
+- `kbl_host` gains `translate(kbl_instance *, const kbl_message *, char *out, size_t capacity)` returning `size_t`. `kbl_message` holds `context`, `singular`, `plural`, `uint64_t count`, `const kbl_arg *args` and `uint32_t arg_count`; `kbl_arg` is a `name` and `value` pair. `KBL_MAX_MESSAGE_ARGS` is 32.
+- `src/core/i18n.{h,cpp}` holds the Qt-free lookup and substitution: `i18n_translate` takes the namespace, the message and an output `std::string`. Its lookup is a stub that finds nothing; the pattern parser validates and substitutes either way.
+- The host and built-in namespace is a core constant; plugin instances use their descriptor id. The ABI service resolves the namespace from the instance token.
+- Every window text goes through `i18n_translate`: the problems header in `diagnostics.cpp`, the footer and menu labels in `result_model.cpp`, the built-in item titles and action labels, `help` subtitles, and host diagnostics, which are logged before translation. `src/ui` converts the result with `ui_qstring`.
 
 ## Routing and results
 
@@ -69,7 +78,7 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 
 - `main()` keeps the `env_snapshot` from its xcb override; spawn takes it from there through `host_params`.
 - The parent builds the `char *` arrays for argv and `env_child_environment` and resolves the executable against `PATH` before `fork`. After `fork`, only async-signal-safe calls are made: `setsid`, a second `fork`, `chdir`, `open("/dev/null")`, `dup2`, closing all descriptors above 2, then `execve`. The intermediate child `_exit`s and the parent reaps it right away.
-- `open` resolves to `xdg-open <target>` and is started the same way.
+- `open` resolves to the platform's handler argv and is started the same way. The handler lives in a platform source selected through `kbd_launcher_platform_sources`, one file shared by `LINUX` and `BSD` returning `xdg-open <target>`; `host.cpp` holds no platform code.
 
 ## UI
 

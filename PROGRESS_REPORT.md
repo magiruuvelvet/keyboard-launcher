@@ -12,14 +12,14 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the QML source rules test. Next: the video files and desktop entries plugins. Plan 0001 is at spec revision 25 and impl revision 21; 0002 is a rough revision 4, and 0003 and 0004 are drafts at revision 1. The suite has 102 test cases. Pointer input, image rendering, the clipboard, the window and the menu popup need checking on the host.
+Last landed: the QML source rules test. Next: the platform `open` handler. Plan 0001 is at spec revision 26 and impl revision 22; 0002 is a rough revision 4, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 102 test cases. 0002 needs its revision before any plugin lands.
 
 ## References
 
 - [`docs/plans/0001-initial.md`](docs/plans/0001-initial.md) is the initial plan's specification, referred to as 0001 below.
 - [`docs/plans/0001-initial-impl.md`](docs/plans/0001-initial-impl.md) is its implementation part.
 - [`docs/plans/0002-bundled-plugins.md`](docs/plans/0002-bundled-plugins.md) specifies the bundled plugins, referred to as 0002 below; [`0002-bundled-plugins-impl.md`](docs/plans/0002-bundled-plugins-impl.md) is its implementation part.
-- [`docs/plans/0003-i18n.md`](docs/plans/0003-i18n.md) specifies internationalization, referred to as 0003 below. It is a draft until the catalog format is chosen.
+- [`docs/plans/0003-i18n.md`](docs/plans/0003-i18n.md) specifies internationalization, referred to as 0003 below. Its catalogs and language selection are drafts until the catalog format is chosen.
 - [`docs/plans/0004-resize-flash.md`](docs/plans/0004-resize-flash.md) covers the window flashing while typing, referred to as 0004 below; [`0004-resize-flash-impl.md`](docs/plans/0004-resize-flash-impl.md) is its implementation part. It is a low-priority draft until investigated.
 
 ## TODO
@@ -46,12 +46,23 @@ The order is the intended implementation order and may be resorted.
 18. [x] UI: image cache and provider, fallback glyph, aspect-preserving fit, visibility hints
 19. [x] UI: hover selects, left click runs the default action, right click and Menu key open the action menu, menu hover and click, outside press consumed, `mouse.middle_click_paste` config bool, clicks on diagnostic rows ignored
 20. [x] QML source rules test
-21. [ ] Plugins: video files, desktop entries
-22. [ ] 0002 plugins: freerdp, video-random, mpv
-23. [ ] 0002 plugins: dns, virsh, pass
-24. [ ] 0004: resize flash while typing (low priority)
+21. [ ] Core: platform `open` handler, Linux and BSD `xdg-open`
+22. [ ] ABI: capture set flags
+23. [ ] ABI: YAML parse, read and free services, shared rule pass with config
+24. [ ] ABI: translate service, stub lookup, named placeholders, one/other plurals, window texts through it
+25. [ ] 0002 revision: video files, desktop entries, plugin helper home
+26. [ ] Plugins: video files, desktop entries
+27. [ ] 0002 plugins: freerdp, video-random, mpv
+28. [ ] 0002 plugins: dns, virsh, pass, calc
+29. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-10: The translate service lands before the catalog format is chosen, with a lookup that always falls back to the source text. Plugins then use their final interface from the start instead of being retrofitted. Placeholders are named, and source texts carry only one and other plural forms.
+
+- 2026-12-10: The host parses YAML for plugins as a read-only tree under the configuration's rules. freerdp and later plugins read their own files, and one guarded parser in core avoids a parser per plugin and repeated duplicate key and UTF-8 checks.
+
+- 2026-12-10: Captures carry a set flag. An unset regex group arrived as an empty string, which plugins couldn't tell apart from a group that matched nothing.
 
 - 2026-12-10: Mouse support goes beyond a single click. A right click opens the action menu at the pointer, matching the context menu habit, the Menu key toggles it like an Alt tap, and hovering selects items and menu entries. Middle-click paste of the primary selection is opt-in through `mouse.middle_click_paste`.
 

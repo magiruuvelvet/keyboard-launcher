@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 25, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 26, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
 
@@ -136,6 +136,7 @@ Every action has a `label` and a `kind`. Kinds:
 | `set_query` | text | Replace query with text, cursor at end. | shown |
 | `invoke` | opaque action id | Call back into the owning instance (section 10.6). | per plugin's return value |
 
+- The default handler is platform-specific. On Linux and the BSDs it is `xdg-open` with the path or URL as its only argument.
 - When the window hides after an action, the query is cleared.
 - The host remains the clipboard owner after a `copy`, as X11 clipboard semantics require. Content is lost when the host exits, unless a clipboard manager has taken it over.
 - A `sensitive` copy also offers the target `x-kde-passwordManagerHint` with content `secret`, which tells clipboard managers not to record it. After `clipboard.sensitive_clear_seconds` the host gives up the selection, provided it still owns it with that content. The host overwrites its copy of the text in memory once it no longer owns the selection.
@@ -155,6 +156,7 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 - An empty query selects no instance and shows no results.
 - A regex whose matching fails, for example on a PCRE2 resource limit, does not match.
 - The match context passed to the plugin consists of the query, the matching trigger's index and its captures.
+- Each capture is either set or unset. A regex group that did not take part in the match is unset, which keeps it apart from a group that matched the empty string. Capture 0 and the prefix remainder are always set.
 - A selected instance may return nothing; zero items are a normal outcome and render no section.
 
 ### 7.2 Order
@@ -338,7 +340,7 @@ Built-in sources are host-internal instances addressed as `builtin.<id>` and pla
 ### 10.1 General rules
 
 - The interface is plain C. No C++ types, Qt types, exceptions or RTTI cross the boundary.
-- Strings cross as UTF-8 pointer plus byte length. An empty string means the field is absent.
+- Strings cross as UTF-8 pointer plus byte length. An empty string means the field is absent, except for captures, which carry their own set state (section 7.1).
 - Every string the host passes to a plugin has a non-null pointer and a NUL byte at position length, which the length does not count. Plugins can therefore hand paths, settings and captures directly to C interfaces. Strings a plugin passes to the host are read by length only and need no terminator.
 - Memory is never freed by the side that did not allocate it. Data passed host to plugin is valid for the duration of the call. Data passed plugin to host is copied before the call returns.
 - Versioning is strict: the library exports a single ABI version number and the host loads only libraries whose version equals its own. Any ABI change increments the version.
@@ -371,6 +373,10 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | push items | any thread | Append a batch of items to a generation's section. |
 | set image | any thread | Replace the image of an item identified by (generation, key). |
 | diagnostic | any thread | Report a plugin diagnostic for a generation (section 7.6). Empty or invalid UTF-8 messages and calls beyond the limit are discarded. |
+| parse YAML | any thread | Parse a YAML source buffer or file into a read-only document (section 10.9). |
+| read YAML | any thread | Walk a document's nodes (section 10.9). |
+| free YAML | any thread | Release a document (section 10.9). |
+| translate | any thread | Translate a message with plural selection and placeholders into a plugin buffer ([`0003-i18n.md`](0003-i18n.md) sections 3 and 4). |
 
 - Every generation-scoped service takes the instance token and a generation number.
 - Calls for superseded generations are accepted and discarded; plugins never need to synchronize with the host to avoid stale updates.
@@ -420,8 +426,20 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | Actions per item | 32 |
 | Arguments per action | 4096 |
 | Diagnostics per (instance, generation) | 4 |
+| YAML source size | 16 MiB |
 
 - The host never blocks its UI thread on a plugin call, with one exception: `destroy` during reload and quit.
+
+### 10.9 YAML documents
+
+The host parses YAML for plugins, which lets plugin-owned files follow the same rules as the configuration without each plugin bundling a parser.
+
+- The source is either a buffer or a file path. A relative path resolves against the config directory. A missing or unreadable file, or a source above the size limit, is an error without a line.
+- Parsing applies the rules of section 8.1 except unknown keys, whose meaning only the plugin knows: duplicate keys within one mapping are errors, anchors, aliases and merge keys are resolved, every scalar must be valid UTF-8 without NUL bytes, and a null value stays distinct from a quoted `""`.
+- A failed parse returns no document and one error, with a 1-based line where one applies and a message. A syntax error ends parsing, as in section 8.3. The plugin formats its own diagnostic from both, such as `<file>:<line>: <message>`.
+- A document is a read-only tree. Each node is a mapping, a sequence, a scalar or a null, and carries its 1-based source line. Mapping entries keep document order and expose their key; sequence entries keep document order.
+- Strings read from a document stay valid until the document is freed. A document is independent of generations and may be read from any thread.
+- The plugin frees every document it parsed. Documents still held when `destroy` returns are freed by the host.
 
 ## 11. Illustrative plugin behaviors (non-normative)
 
@@ -453,6 +471,8 @@ The host passes a service table to `create`, plus an opaque instance token valid
 - An item flag marking its image as pending was rejected because the host can't verify that an image will arrive, and a plugin's own pending image conveys the same.
 - Host-scheduled debouncing, where the host holds back `query` calls, was rejected because it needs main-thread timers and rules for what a held-back section shows.
 - Diagnostics as items without actions were rejected because they would be selectable, count against the item cap and get elided like subtitles.
+- A YAML event stream for plugins was rejected because every plugin would rebuild the nesting state that a tree already holds.
+- Syntax-only YAML checking for plugins was rejected because every plugin would repeat the duplicate key, UTF-8 and NUL checks of the configuration.
 - A fatal exit on an invalid startup configuration was rejected because the error would only reach stderr, which a compositor-started host rarely shows.
 - A debounce delay declared in the plugin descriptor was rejected because it delays every trigger of an instance, including ones that should answer instantly.
 - An action menu drawn inside the result area was rejected because a window with one or two rows can't hold the menu below its item.
