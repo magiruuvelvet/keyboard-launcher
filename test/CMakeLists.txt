@@ -42,6 +42,7 @@ add_executable(kbd_launcher_tests
 
     ui/keys_test.cpp
     ui/menu_place_test.cpp
+    ui/qml_rules_test.cpp
     ui/result_rows_test.cpp
     "${PROJECT_SOURCE_DIR}/src/ui/keys.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/menu_place.cpp"
@@ -54,6 +55,7 @@ target_include_directories(kbd_launcher_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DI
 # the directory of one variant is the directory of all. multi-config generators add a subdirectory
 target_compile_definitions(kbd_launcher_tests PRIVATE
     KBD_LAUNCHER_TEST_PLUGIN_DIR="$<TARGET_FILE_DIR:kbd_launcher_test_plugin_valid>"
+    KBD_LAUNCHER_TEST_QML_DIR="${PROJECT_SOURCE_DIR}/src/ui/qml"
 )
 
 add_dependencies(kbd_launcher_tests

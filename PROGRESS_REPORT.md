@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: pointer clicks and hover, the action menu by right click and Menu key, and middle-click paste. Next: the QML source rules test. Plan 0001 is at spec revision 25 and impl revision 21; 0002 is a rough revision 4, and 0003 and 0004 are drafts at revision 1. The suite has 100 test cases. Pointer input, image rendering, the clipboard, the window and the menu popup need checking on the host.
+Last landed: the QML source rules test. Next: the video files and desktop entries plugins. Plan 0001 is at spec revision 25 and impl revision 21; 0002 is a rough revision 4, and 0003 and 0004 are drafts at revision 1. The suite has 102 test cases. Pointer input, image rendering, the clipboard, the window and the menu popup need checking on the host.
 
 ## References
 
@@ -45,7 +45,7 @@ The order is the intended implementation order and may be resorted.
 17. [x] UI: key filter navigation and Enter, Tab, Alt tap, Ctrl+U, action menu popup window, key and placement tests
 18. [x] UI: image cache and provider, fallback glyph, aspect-preserving fit, visibility hints
 19. [x] UI: hover selects, left click runs the default action, right click and Menu key open the action menu, menu hover and click, outside press consumed, `mouse.middle_click_paste` config bool, clicks on diagnostic rows ignored
-20. [ ] QML source rules test
+20. [x] QML source rules test
 21. [ ] Plugins: video files, desktop entries
 22. [ ] 0002 plugins: freerdp, video-random, mpv
 23. [ ] 0002 plugins: dns, virsh, pass

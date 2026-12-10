@@ -29,7 +29,6 @@
 #include <utility>
 #include <vector>
 
-#include <dirent.h>
 #include <poll.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -149,19 +148,8 @@ std::mutex private_dirs_mutex;
 std::vector<private_dir_view> private_dirs_seen;
 
 bool dir_is_empty(const std::string &path) {
-    DIR *dir = ::opendir(path.c_str());
-    if (dir == nullptr) {
-        return false;
-    }
-    bool empty = true;
-    while (const dirent *entry = ::readdir(dir)) {
-        const std::string_view name = entry->d_name;
-        if (name != "." && name != "..") {
-            empty = false;
-        }
-    }
-    ::closedir(dir);
-    return empty;
+    std::vector<std::string> names;
+    return test_list_dir(path, &names) && names.empty();
 }
 
 bool is_dir(const std::string &path) {

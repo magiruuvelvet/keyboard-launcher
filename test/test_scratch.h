@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
@@ -12,7 +13,9 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
+#include <dirent.h>
 #include <unistd.h>
 
 // a fresh directory under TMPDIR, removed with its contents on scope exit
@@ -53,6 +56,24 @@ inline bool test_wait_for_file(const std::string &path, int timeout_ms) {
         }
         std::this_thread::sleep_for(std::chrono::milliseconds{10});
     }
+    return true;
+}
+
+// the entry names of a directory without "." and "..", sorted. false when it can't be read
+inline bool test_list_dir(const std::string &path, std::vector<std::string> *names) {
+    names->clear();
+    DIR *dir = ::opendir(path.c_str());
+    if (dir == nullptr) {
+        return false;
+    }
+    while (const dirent *entry = ::readdir(dir)) {
+        const std::string_view name = entry->d_name;
+        if (name != "." && name != "..") {
+            names->emplace_back(name);
+        }
+    }
+    ::closedir(dir);
+    std::sort(names->begin(), names->end());
     return true;
 }
 
