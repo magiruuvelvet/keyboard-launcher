@@ -87,13 +87,15 @@ bool selection_navigate(selection *s, selection_sections sections, selection_mov
 
     const section &current = *sections[s->instance];
     const bool grid = current.layout == section_layout::grid;
-    if (!grid && (move == selection_move::left || move == selection_move::right)) {
+    const u32 count = static_cast<u32>(current.items.size());
+    // a single cell has nowhere to move sideways, the keys stay with the text cursor instead
+    const bool sideways = grid && count > 1;
+    if (!sideways && (move == selection_move::left || move == selection_move::right)) {
         return false;
     }
 
     // a list section moves like a grid of one column
     const u32 width = grid ? std::max(columns, 1u) : 1u;
-    const u32 count = static_cast<u32>(current.items.size());
     const u32 row = s->item / width;
     const u32 last_row = (count - 1) / width;
     u32 adjacent = 0;

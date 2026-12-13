@@ -40,7 +40,7 @@ enum class key_command {
     hide,
     navigate_up,
     navigate_down,
-    navigate_left, // falls back to pass when the selection isn't in a grid
+    navigate_left, // falls back to pass unless the selection is in a grid of more than one item
     navigate_right,
     page_up,
     page_down,

@@ -41,8 +41,8 @@ void selection_reset(selection *s);
 void selection_update(selection *s, selection_sections sections);
 
 // moves within sections, with columns cells per grid row, and switches to tracking mode. false
-// when the move doesn't apply: nothing is selected, or left and right outside a grid section,
-// which belong to the text cursor
+// when the move doesn't apply: nothing is selected, or left and right outside a grid section with
+// more than one item, which belong to the text cursor
 bool selection_navigate(selection *s, selection_sections sections, selection_move move, u32 columns);
 
 // selects an item explicitly and switches to tracking mode. false for an item that doesn't exist

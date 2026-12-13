@@ -184,7 +184,7 @@ An instance has one or more triggers, evaluated in declared order. The first mat
 | text input | any | Edit query. Starts a new generation. |
 | Up / Down | list section | Previous / next row. Crossing a section boundary enters the adjacent section at its nearest item: its last item going up, its first going down. |
 | Up / Down | grid section | Same column in previous / next grid row, or the last cell of a shorter last row. Past the first / last grid row, behave as in list sections. |
-| Left / Right | selection in grid section | Previous / next cell, wrapping across grid rows within the section and stopping at its first and last cell. |
+| Left / Right | selection in grid section with more than one item | Previous / next cell, wrapping across grid rows within the section and stopping at its first and last cell. |
 | Left / Right | otherwise | Move text cursor. |
 | Page Up / Page Down | any | First item of previous / next section. |
 | Enter | item selected | Run the item's default action. |

@@ -154,6 +154,17 @@ TEST_CASE("selection: grid navigation", "[selection]") {
     }
 }
 
+TEST_CASE("selection: a grid section of one item leaves left and right to the text cursor", "[selection]") {
+    fixture f{1};
+    test_fill_section(&f.sections[0], "g", 1);
+    f.sections[0].layout = section_layout::grid;
+    f.update();
+
+    CHECK_FALSE(f.navigate(selection_move::left));
+    CHECK_FALSE(f.navigate(selection_move::right));
+    CHECK(f.at() == "0:g0");
+}
+
 TEST_CASE("selection: page keys go to the first item of adjacent sections", "[selection]") {
     fixture f{4};
     test_fill_section(&f.sections[0], "a", 3);
