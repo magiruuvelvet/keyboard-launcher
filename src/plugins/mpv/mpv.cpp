@@ -405,15 +405,7 @@ void query_random(mpv_state *s, u64 generation, std::string_view filter, std::st
 
     matched.resize(count);
 
-    // toggling the trailing space lets Tab start a new draw
-    std::string completion{query};
-    if (!completion.empty() && completion.back() == ' ') {
-        completion.pop_back();
-    } else {
-        completion.push_back(' ');
-    }
-
-    push_videos(*s, generation, matched, completion);
+    push_videos(*s, generation, matched, str_toggle_trailing_space(query));
 }
 
 // replaces a running mpv with a new one through the follow-up spawn

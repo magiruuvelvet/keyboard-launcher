@@ -69,6 +69,7 @@ add_subdirectory(src/plugins/builtin)
 add_subdirectory(src/plugins/freerdp)
 add_subdirectory(src/plugins/http-status)
 add_subdirectory(src/plugins/mpv)
+add_subdirectory(src/plugins/uuid)
 
 if(KBD_LAUNCHER_BUILD_PLUGIN_UNICODE)
     add_subdirectory(src/plugins/unicode)

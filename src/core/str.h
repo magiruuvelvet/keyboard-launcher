@@ -72,6 +72,18 @@ constexpr std::string_view str_trim(std::string_view text) {
     return text;
 }
 
+// the query with one trailing space removed, or one appended where it doesn't end in a space. as a
+// completion, it changes the query and lets Tab start a new generation of the same request
+inline std::string str_toggle_trailing_space(std::string_view query) {
+    std::string out{query};
+    if (!out.empty() && out.back() == ' ') {
+        out.pop_back();
+    } else {
+        out.push_back(' ');
+    }
+    return out;
+}
+
 // a plugin's single-form message through the host's translate service. empty where the host
 // refuses the message
 inline std::string str_translate(
