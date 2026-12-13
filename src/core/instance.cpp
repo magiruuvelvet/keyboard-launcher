@@ -52,6 +52,9 @@ struct instance_task final {
 struct instance_staging final {
     u64 generation = 0;
     u64 query_generation = 0; // the generation whose query call is running, 0 between calls
+    // the generation an invoke canceled, until another one starts. keys and counts stay its own,
+    // which lets instance_resume reopen it
+    u64 suspended = 0;
     u32 accepted = 0;
     u32 diagnostic_count = 0;
     std::unordered_set<std::string> keys;
@@ -133,19 +136,32 @@ void stage(kbl_instance *instance, F fn) {
     }
 }
 
-void set_generation(kbl_instance *instance, u64 generation) {
+// makes generation current, 0 for none. a suspend keeps the previous generation's bookkeeping
+void switch_generation(kbl_instance *instance, u64 generation, bool suspend) {
     {
         const std::lock_guard<std::mutex> lock{instance->state_mutex};
         instance_staging &staging = instance->staging;
+        // a second invoke before a resume keeps the generation the first one suspended
+        if (!suspend) {
+            staging.suspended = 0;
+        } else if (staging.generation != 0) {
+            staging.suspended = staging.generation;
+        }
         staging.generation = generation;
-        staging.accepted = 0;
-        staging.diagnostic_count = 0;
-        staging.keys.clear();
+        if (!suspend) {
+            staging.accepted = 0;
+            staging.diagnostic_count = 0;
+            staging.keys.clear();
+        }
         staging.updates.section = section_updates{};
         staging.pending = staging.updates.created.has_value() || !staging.updates.invokes.empty();
         instance->generation.store(generation, std::memory_order_release);
     }
     instance->generation_changed.notify_all();
+}
+
+void set_generation(kbl_instance *instance, u64 generation) {
+    switch_generation(instance, generation, false);
 }
 
 void enqueue(kbl_instance *instance, instance_task task) {
@@ -242,9 +258,19 @@ void run_task(kbl_instance *instance, instance_task *task) {
                 plugin->invoke(instance->plugin_state, str_from(task->action_id), str_from(task->item_key));
             invoking = nullptr;
 
-            // any value other than keep shown hides, the inert choice for an unknown disposition
             invoke_result result;
-            result.keep_shown = disposition == KBL_INVOKE_KEEP_SHOWN;
+            switch (disposition) {
+                case KBL_INVOKE_KEEP_SHOWN:
+                    result.disposition = invoke_disposition::keep_shown;
+                    break;
+                case KBL_INVOKE_KEEP_RESULTS:
+                    result.disposition = invoke_disposition::keep_results;
+                    break;
+                // the inert choice for an unknown disposition
+                default:
+                    result.disposition = invoke_disposition::hide;
+                    break;
+            }
             result.follow_up = std::move(instance->follow_up);
             result.request = instance->request;
             instance->follow_up.reset();
@@ -752,13 +778,28 @@ void instance_visible(kbl_instance *instance, u64 generation, std::vector<std::s
 }
 
 void instance_invoke(kbl_instance *instance, std::string action_id, std::string item_key) {
-    set_generation(instance, 0);
+    switch_generation(instance, 0, true);
 
     instance_task task;
     task.kind = instance_task::TASK_INVOKE;
     task.action_id = std::move(action_id);
     task.item_key = std::move(item_key);
     enqueue(instance, std::move(task));
+}
+
+bool instance_resume(kbl_instance *instance, u64 generation) {
+    {
+        const std::lock_guard<std::mutex> lock{instance->state_mutex};
+        instance_staging &staging = instance->staging;
+        if (generation == 0 || staging.generation != 0 || staging.suspended != generation) {
+            return false;
+        }
+        staging.generation = generation;
+        staging.suspended = 0;
+        instance->generation.store(generation, std::memory_order_release);
+    }
+    instance->generation_changed.notify_all();
+    return true;
 }
 
 u64 instance_generation(const kbl_instance *instance) {

@@ -496,7 +496,10 @@ TEST_CASE("instance: invoke cancels the generation and hands over a follow-up", 
             self->host->follow_up(self->instance, nullptr);
             return KBL_INVOKE_KEEP_SHOWN;
         }
-        return str_view(action_id) == "keep" ? KBL_INVOKE_KEEP_SHOWN : 7;
+        if (str_view(action_id) == "keep") {
+            return KBL_INVOKE_KEEP_SHOWN;
+        }
+        return str_view(action_id) == "keep results" ? KBL_INVOKE_KEEP_RESULTS : 7;
     };
     instance_ptr instance = start(&p, make_params(&p));
     drain(instance.get());
@@ -507,8 +510,9 @@ TEST_CASE("instance: invoke cancels the generation and hands over a follow-up", 
     CHECK(instance_generation(instance.get()) == 0);
     CHECK(p.host->is_canceled(p.instance, 1));
     instance_invoke(instance.get(), "keep", "k");
+    instance_invoke(instance.get(), "keep results", "k");
     instance_invoke(instance.get(), "unknown", "k");
-    REQUIRE(wait_calls(&p, 5));
+    REQUIRE(wait_calls(&p, 6));
 
     // outside invoke, from the test thread
     const kbl_action stray = [&text] {
@@ -522,17 +526,59 @@ TEST_CASE("instance: invoke cancels the generation and hands over a follow-up", 
     p.host->follow_up(p.instance, &stray);
 
     const instance_updates updates = drain(instance.get());
-    REQUIRE(updates.invokes.size() == 3);
-    CHECK(updates.invokes[0].keep_shown);
+    REQUIRE(updates.invokes.size() == 4);
+    CHECK(updates.invokes[0].disposition == invoke_disposition::keep_shown);
     REQUIRE(updates.invokes[0].follow_up.has_value());
     CHECK(updates.invokes[0].follow_up->label == "Copy");
     CHECK(updates.invokes[0].follow_up->kind == action_kind::copy);
     CHECK(updates.invokes[0].follow_up->sensitive);
     CHECK(updates.invokes[0].follow_up->args == std::vector<std::string>{"secret"});
-    CHECK(updates.invokes[1].keep_shown);
+    CHECK(updates.invokes[1].disposition == invoke_disposition::keep_shown);
     CHECK_FALSE(updates.invokes[1].follow_up.has_value());
-    CHECK_FALSE(updates.invokes[2].keep_shown);
+    CHECK(updates.invokes[2].disposition == invoke_disposition::keep_results);
     CHECK_FALSE(updates.invokes[2].follow_up.has_value());
+    CHECK(updates.invokes[3].disposition == invoke_disposition::hide);
+    CHECK_FALSE(updates.invokes[3].follow_up.has_value());
+}
+
+TEST_CASE("instance: resume reopens the generation an invoke canceled", "[instance]") {
+    probe p;
+    p.on_query = [](probe *self, u64 generation, const kbl_match *) {
+        const kbl_item item = make_item("a");
+        self->host->push_items(self->instance, generation, &item, 1);
+    };
+    instance_ptr instance = start(&p, make_params(&p));
+    drain(instance.get());
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_calls(&p, 2));
+    drain(instance.get());
+    instance_invoke(instance.get(), "x", "a");
+    REQUIRE(wait_calls(&p, 3));
+    drain(instance.get());
+
+    CHECK_FALSE(instance_resume(instance.get(), 2));
+    CHECK(instance_resume(instance.get(), 1));
+    CHECK_FALSE(instance_resume(instance.get(), 1));
+    CHECK(instance_generation(instance.get()) == 1);
+    CHECK_FALSE(p.host->is_canceled(p.instance, 1));
+
+    // keys pushed before the invoke still take images, pushes stay closed
+    const kbl_item late = make_item("b");
+    p.host->push_items(p.instance, 1, &late, 1);
+    p.host->set_image(p.instance, 1, str_from("a"), KBL_IMAGE_ICON, str_from("icon"));
+    const instance_updates updates = drain(instance.get());
+    CHECK(updates.section.generation == 1);
+    CHECK(updates.section.items.empty());
+    REQUIRE(updates.section.images.size() == 1);
+    CHECK(updates.section.images[0].key == "a");
+
+    SECTION("not after a newer generation started") {
+        instance_invoke(instance.get(), "x", "a");
+        run_query(instance.get(), 2, {"r"});
+        CHECK_FALSE(instance_resume(instance.get(), 1));
+        CHECK(instance_generation(instance.get()) == 2);
+    }
 }
 
 TEST_CASE("instance: destroy drops queued query and visible tasks and runs last", "[instance]") {

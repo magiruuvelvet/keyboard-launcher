@@ -91,7 +91,8 @@ int host_wake_fd(const host *h);
 // runs a waiting IPC command, drains every instance into its section and reports the changes to
 // the sink, then completes finished invokes: a builtin's quit or reload request runs like the IPC
 // command, a follow-up action runs as if activated, otherwise keep shown re-runs the current query
-// as a new generation and anything else hides the window.
+// as a new generation, keep results resumes the generation the invoke canceled, leaving the
+// section and the selection as they are, and anything else hides the window.
 //
 // reload loads the configuration file again. an invalid one only replaces the host diagnostics.
 // a valid one destroys every instance, unloads the libraries, starts the new set and re-runs a

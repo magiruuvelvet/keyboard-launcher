@@ -185,6 +185,16 @@ kbl_action make_action(u32 kind, std::span<const kbl_str> args) {
     return action;
 }
 
+// reports a visible call as a diagnostic "<generation>: <keys>"
+void report_visible(void *state, u64 generation, const kbl_str *keys, u32 count) {
+    const echo_state *echo = static_cast<const echo_state *>(state);
+    std::string report = fmt::format("{}:", generation);
+    for (u32 i = 0; i < count; ++i) {
+        report += fmt::format(" {}", str_view(keys[i]));
+    }
+    echo->host->diagnostic(echo->instance, generation, str_from(report));
+}
+
 // "<action id> <item key>" per invoke call, written by the worker
 std::mutex act_invokes_mutex;
 std::vector<std::string> act_invokes;
@@ -193,6 +203,7 @@ enum {
     ACT_COPY,
     ACT_SET_QUERY,
     ACT_KEEP,
+    ACT_KEEP_RESULTS,
     ACT_HIDE,
     ACT_FOLLOW,
     ACT_SPAWN,
@@ -205,6 +216,7 @@ void act_query(void *state, u64 generation, const kbl_match *) {
     const kbl_str copy_args[] = {str_from("secret")};
     const kbl_str query_args[] = {str_from("a next")};
     const kbl_str keep_args[] = {str_from("keep")};
+    const kbl_str keep_results_args[] = {str_from("keep_results")};
     const kbl_str hide_args[] = {str_from("hide")};
     const kbl_str follow_args[] = {str_from("follow")};
     // runs in the host's home, the scratch root
@@ -215,6 +227,7 @@ void act_query(void *state, u64 generation, const kbl_match *) {
     actions[ACT_COPY].flags = KBL_ACTION_SENSITIVE;
     actions[ACT_SET_QUERY] = make_action(KBL_ACTION_SET_QUERY, query_args);
     actions[ACT_KEEP] = make_action(KBL_ACTION_INVOKE, keep_args);
+    actions[ACT_KEEP_RESULTS] = make_action(KBL_ACTION_INVOKE, keep_results_args);
     actions[ACT_HIDE] = make_action(KBL_ACTION_INVOKE, hide_args);
     actions[ACT_FOLLOW] = make_action(KBL_ACTION_INVOKE, follow_args);
     actions[ACT_SPAWN] = make_action(KBL_ACTION_SPAWN, spawn_args);
@@ -242,29 +255,25 @@ u32 act_invoke(void *state, kbl_str action_id, kbl_str item_key) {
         // ignored in favor of the follow-up
         return KBL_INVOKE_KEEP_SHOWN;
     }
-    return id == "keep" ? KBL_INVOKE_KEEP_SHOWN : KBL_INVOKE_HIDE;
+    if (id == "keep") {
+        return KBL_INVOKE_KEEP_SHOWN;
+    }
+    return id == "keep_results" ? KBL_INVOKE_KEEP_RESULTS : KBL_INVOKE_HIDE;
 }
 
 kbl_plugin make_act_plugin() {
     kbl_plugin plugin = make_plugin(echo_create);
     plugin.query = act_query;
     plugin.invoke = act_invoke;
+    plugin.visible = report_visible;
     return plugin;
 }
 
 const kbl_plugin ACT_PLUGIN = make_act_plugin();
 
-// echo that reports each visible call as a diagnostic "<generation>: <keys>"
 kbl_plugin make_visible_plugin() {
     kbl_plugin plugin = make_plugin(echo_create);
-    plugin.visible = +[](void *state, u64 generation, const kbl_str *keys, u32 count) {
-        const echo_state *echo = static_cast<const echo_state *>(state);
-        std::string report = fmt::format("{}:", generation);
-        for (u32 i = 0; i < count; ++i) {
-            report += fmt::format(" {}", str_view(keys[i]));
-        }
-        echo->host->diagnostic(echo->instance, generation, str_from(report));
-    };
+    plugin.visible = report_visible;
     return plugin;
 }
 
@@ -719,6 +728,29 @@ TEST_CASE("host: activation runs every action kind", "[host]") {
         CHECK(host_shown(h.get()));
         CHECK_FALSE(has_event(sink, "query 'q'"));
         CHECK(take_act_invokes() == std::vector<std::string>{"keep k"});
+    }
+
+    SECTION("invoke with keep results resumes the generation and repeats the visible items") {
+        const u32 shown_items[] = {0};
+        host_visible(h.get(), 0, shown_items);
+        REQUIRE(pump(h.get(), [&h] {
+            return host_section(h.get(), 0).diagnostics.size() == 1;
+        }));
+        const selection before = host_selection(h.get());
+        sink.events.clear();
+
+        CHECK(host_activate(h.get(), ACT_KEEP_RESULTS));
+        // the repeated hint is reported into the section only once the generation is open again
+        REQUIRE(pump(h.get(), [&h] {
+            return host_section(h.get(), 0).diagnostics.size() == 2;
+        }));
+        CHECK(host_shown(h.get()));
+        CHECK(host_section(h.get(), 0).generation == 1);
+        CHECK(host_section(h.get(), 0).diagnostics == std::vector<std::string>{"1: k", "1: k"});
+        CHECK(host_section(h.get(), 0).items.size() == 1);
+        CHECK(selection_same_position(before, host_selection(h.get())));
+        CHECK_FALSE(has_event(sink, "reset 0"));
+        CHECK(take_act_invokes() == std::vector<std::string>{"keep_results k"});
     }
 
     SECTION("invoke with hide") {

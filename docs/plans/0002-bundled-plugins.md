@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 18, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 19, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -59,7 +59,7 @@ Searches a video library, draws random picks from it and plays videos in mpv, wh
 | `random_count` | 12 | Number of distinct picks per random query. |
 | `status_query` | `mpv` | Words that select the status item. |
 | `timeout_ms` | 200 | Deadline for one IPC exchange. |
-| `append_keeps_shown` | `true` | "Add to playlist" returns "keep shown" instead of "hide". |
+| `append_keeps_shown` | `true` | "Add to playlist" returns "keep results" instead of "hide". |
 
 ### 3.1 Library
 
@@ -85,7 +85,7 @@ A random item's completion is the current query unchanged. Tab therefore re-runs
 ### 3.3 Video items
 
 - The key is the relative path, the title is the name and the subtitle is the relative path.
-- Actions in order are listed below. Play and Play in a loop return "hide". Add to playlist returns "keep shown" with `append_keeps_shown` and "hide" without it. A follow-up overrides either disposition (0001 section 10.6).
+- Actions in order are listed below. Play and Play in a loop return "hide". Add to playlist returns "keep results" with `append_keeps_shown` and "hide" without it, which leaves a random draw and the view's position in place. A follow-up overrides either disposition (0001 section 10.6).
 
 | Label | Kind | Effect |
 |---|---|---|

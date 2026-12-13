@@ -37,9 +37,15 @@ enum class host_request {
     reload,
 };
 
+enum class invoke_disposition {
+    hide,
+    keep_shown,   // re-runs the current query
+    keep_results, // leaves the current generation alone
+};
+
 // a request replaces follow_up and the disposition, follow_up replaces the disposition
 struct invoke_result final {
-    bool keep_shown = false;
+    invoke_disposition disposition = invoke_disposition::hide;
     std::optional<result_action> follow_up;
     host_request request = host_request::none;
 };
@@ -87,6 +93,11 @@ void instance_visible(kbl_instance *instance, u64 generation, std::vector<std::s
 
 // cancels the current generation and enqueues invoke
 void instance_invoke(kbl_instance *instance, std::string action_id, std::string item_key);
+
+// makes the generation an invoke canceled current again, as long as no other generation started
+// since. pushes stay closed, images and diagnostics are accepted again, and those staged while it
+// was canceled are lost. false when generation isn't the canceled one
+bool instance_resume(kbl_instance *instance, u64 generation);
 
 // 0 when none is current
 u64 instance_generation(const kbl_instance *instance);

@@ -94,10 +94,13 @@ enum {
     KBL_LAYOUT_GRID = 1,
 };
 
-/* kbl_plugin.invoke return value. any other value hides */
+/* kbl_plugin.invoke return value. keep shown re-runs the current query as a new generation, keep
+ * results keeps the current generation, its selection and its view as they are. any other value
+ * hides */
 enum {
     KBL_INVOKE_HIDE = 0,
     KBL_INVOKE_KEEP_SHOWN = 1,
+    KBL_INVOKE_KEEP_RESULTS = 2,
 };
 
 /* captures[0] is the full query. regex triggers use PCRE2 syntax. capture_set runs parallel to

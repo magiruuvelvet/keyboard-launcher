@@ -547,7 +547,7 @@ TEST_CASE("mpv: add to playlist", "[plugins][mpv]") {
     SECTION("appends to a running mpv and keeps the window shown") {
         fake_mpv mpv{f.socket};
         fake_start(&mpv);
-        CHECK(add() == KBL_INVOKE_KEEP_SHOWN);
+        CHECK(add() == KBL_INVOKE_KEEP_RESULTS);
         CHECK(f.rec.follow_ups.empty());
         const std::vector<std::string> received = received_by(&mpv);
         REQUIRE(received.size() == 1);

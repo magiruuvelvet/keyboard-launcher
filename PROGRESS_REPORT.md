@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `uuid`. Next: host diagnostics as message templates. Plan 0001 is at spec revision 36 and impl revision 29; 0002 is at revision 18 with only `mpv`, `freerdp`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 177 test cases. `mpv` and `freerdp` are untested against a real player or client.
+Last landed: `uuid`. Next: host diagnostics as message templates. Plan 0001 is at spec revision 37 and impl revision 30; 0002 is at revision 19 with only `mpv`, `freerdp`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 178 test cases. `mpv` and `freerdp` are untested against a real player or client.
 
 ## References
 
@@ -67,6 +67,8 @@ The order is the intended implementation order and may be resorted.
 39. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-13: `invoke` gains a "keep results" disposition next to "keep shown", and `mpv`'s Add to playlist returns it. The re-run replaced the random picks and scrolled the view back to the top. Activation still cancels the generation so a running query stops, and keeping results reopens it for images and diagnostics, repeating the last visibility hint. Toggle pause keeps re-running, since its status title has to change.
 
 - 2026-12-13: Tab on a completion equal to the query re-runs it as a new generation. `mpv` random picks and `uuid` complete to the unchanged query instead of toggling a trailing space, which flickered the query text and relied on the host ignoring an unchanged `set_query`. Only Tab re-runs, typing and `set_query` actions stay as they were.
 

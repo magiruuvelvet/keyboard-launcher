@@ -402,6 +402,19 @@ void reply_when_loaded(host *h) {
     }
 }
 
+// reopens the section's generation the invoke canceled. images delivered meanwhile were dropped,
+// and repeating the visibility hint lets the plugin deliver them again
+void resume_generation(host *h, u32 index) {
+    host_instance &hi = h->instances[index];
+    const u64 generation = hi.results.generation;
+    if (hi.instance == nullptr || !instance_resume(hi.instance.get(), generation)) {
+        return;
+    }
+    if (hi.visible_generation == generation && !hi.visible_keys.empty()) {
+        instance_visible(hi.instance.get(), generation, hi.visible_keys);
+    }
+}
+
 // false once the instance list is gone or going, which voids the remaining finished invokes
 bool finish_invoke(host *h, const finished_invoke &finished) {
     const invoke_result &result = finished.result;
@@ -420,10 +433,19 @@ bool finish_invoke(host *h, const finished_invoke &finished) {
 
     if (result.follow_up.has_value()) {
         run_action(h, finished.instance, *result.follow_up, {});
-    } else if (result.keep_shown) {
-        start_generation(h);
-    } else {
-        set_shown(h, false, WINDOW_BY_HOST);
+        return true;
+    }
+    switch (result.disposition) {
+        case invoke_disposition::keep_shown:
+            start_generation(h);
+            break;
+        case invoke_disposition::keep_results:
+            resume_generation(h, finished.instance);
+            break;
+        case invoke_disposition::hide:
+        default:
+            set_shown(h, false, WINDOW_BY_HOST);
+            break;
     }
     return true;
 }
