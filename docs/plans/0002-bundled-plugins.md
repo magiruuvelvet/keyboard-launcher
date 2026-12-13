@@ -1,12 +1,12 @@
 # keyboard-launcher: bundled plugins
 
-Revision 6, 2026-12-10. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 7, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
-> **Partly a draft.** Sections 3 (`mpv`) and 9 (`unicode`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
+> **Partly a draft.** Sections 3 (`mpv`), 9 (`unicode`) and 10 (`desktop-entries`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
 ## 1. Scope
 
-This specification defines the plugins shipped with keyboard-launcher. Each is a plugin library under the 0001 ABI (0001 section 10). The `help` source is a built-in and is specified in 0001 section 9. Trigger patterns in the examples are suggestions; the configuration decides them.
+This specification defines the plugins shipped with keyboard-launcher. Each is a plugin library under the 0001 ABI (0001 section 10). The `help` source is a built-in and is specified in 0001 section 9. Trigger patterns in the examples are suggestions, the configuration decides them.
 
 | Plugin | Purpose |
 |---|---|
@@ -17,20 +17,21 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 | `pass` | Credentials from one Secret Service collection. |
 | `calc` | Inline evaluation of arithmetic expressions. |
 | `unicode` | Name and character of a code point given as `U+` notation. |
+| `desktop-entries` | Applications from desktop entry files in configured directories. |
 
 ## 2. Common rules
 
 ### 2.1 Filter
 
 - The filter text is split on ASCII whitespace into terms. An item matches when every term occurs in the item's filter fields.
-- ASCII letters compare case-insensitively; all other bytes compare exactly. No locale or Unicode folding is involved.
+- ASCII letters compare case-insensitively, all other bytes compare exactly. No locale or Unicode folding is involved.
 - An empty filter matches every item.
 - Matching never reorders. Items keep the order each plugin defines.
 
 ### 2.2 Settings
 
 - Integer settings are decimal strings. A malformed or out-of-range value fails `create` with a diagnostic.
-- Path settings expand a leading `~`. Relative paths resolve against the config directory (0001 section 10.3).
+- Path settings expand a leading `~` through the host's `expand path` service (0001 section 10.3). Relative paths resolve against the config directory (0001 section 10.3).
 
 ### 2.3 Texts
 
@@ -170,7 +171,7 @@ Manages libvirt domains through the libvirt API.
 
 - A query lists all defined domains, active and inactive, sorted bytewise by name and filtered by capture 1 over the name.
 - The subtitle is the domain state (running, paused, shut off, crashed, and so on).
-- Actions in order are: viewer (default; `spawn` of viewer plus `--connect <uri> <name>`), then "Boot" if the domain is not running, then "Shut down" if it is running. Boot and shut down are `invoke` actions that return "keep shown".
+- Actions in order are: viewer (default, `spawn` of viewer plus `--connect <uri> <name>`), then "Boot" if the domain is not running, then "Shut down" if it is running. Boot and shut down are `invoke` actions that return "keep shown".
 - "Shut down" requests a guest shutdown. It never forces power off.
 - A failed boot or shutdown is logged. The re-run query shows the resulting state.
 
@@ -190,7 +191,7 @@ Reads credentials from exactly one Secret Service collection on the session bus 
 - The default action "Copy secret" is an `invoke` that fetches the secret and hands over a follow-up `copy` with `sensitive` set (0001 sections 6.3 and 10.6). If the item has the subtitle attribute, a declarative `copy` of that attribute follows as a second action.
 - If the item or collection is locked, `invoke` requests an unlock and waits for the service's prompt to complete. A dismissed prompt returns "hide" without a follow-up.
 - The session uses the `plain` algorithm and is closed after each retrieval. The plugin overwrites its copy of the secret once it has handed over the follow-up, before `invoke` returns.
-- A secret whose content is not valid UTF-8 is not copied; the plugin logs this.
+- A secret whose content is not valid UTF-8 is not copied. The plugin logs this.
 
 Example trigger: regex `pass(?:\s+(.*))?`.
 
@@ -205,7 +206,7 @@ Evaluates the whole query as an arithmetic expression, without a prefix. The plu
 - A complete expression without a finite result, such as `1/0` or `sqrt(-1)`, reports a plugin diagnostic that describes the problem and yields no items.
 - Otherwise the plugin pushes one item. Its title is the result and its subtitle is the query. The completion is the result. The only action is `copy` of the result.
 - The result text is the shortest decimal that reads back as the same value. It is always a valid expression itself, so Tab followed by more input chains calculations.
-- Arithmetic is IEEE 754 binary64 and shows its rounding errors (`0.1+0.2` gives `0.30000000000000004`). A future revision may switch to a decimal arithmetic library that bypasses the FPU entirely for mathematically correct results. libqalculate is a candidate; whether it avoids the FPU is still to be investigated.
+- Arithmetic is IEEE 754 binary64 and shows its rounding errors (`0.1+0.2` gives `0.30000000000000004`). A future revision may switch to a decimal arithmetic library that bypasses the FPU entirely for mathematically correct results. libqalculate is a candidate. Whether it avoids the FPU is still to be investigated.
 - Enter and Tab act on the selected item, which starts on the first non-empty section (0001 section 7.5). The instance belongs above any instance with an `any` trigger in the configuration.
 
 Example trigger: regex `(?=.*\d)[\d\s.+\-*/^()a-z]+`.
@@ -244,7 +245,93 @@ The title is the first of these that exists:
 
 Example trigger: regex `(?i)u\+([0-9a-f]*)`.
 
-## 10. Rejected alternatives
+## 10. desktop-entries
+
+Lists the applications described by XDG desktop entry files in configured directories and starts them.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `directories` | required | Directories holding `*.desktop` files, in precedence order. |
+| `launcher` | none | Launcher argv, one slot per list entry, that starts an entry from its file path instead of its `Exec` (section 10.7). |
+
+- Only the configured directories are read. The XDG data directories and other system locations are never consulted.
+- Without `launcher`, entries are started by spawning their command lines directly. `xdg-open` is never involved.
+
+### 10.1 Directories
+
+- Each directory contributes every name directly inside it that ends in `.desktop` and resolves to a regular file. Symbolic links are followed, both for these names and for the configured directories themselves. Subdirectories are not entered.
+- When several directories hold a file of the same name, the first directory in `directories` wins and the others are ignored.
+- An entry's path is the absolute path of its directory joined with its file name. Symbolic links in it stay unresolved.
+- The directories are read on the first query and kept for the instance's lifetime. A reload therefore rereads them. A missing or unreadable directory reports a plugin diagnostic while the other directories' entries are still listed, and the next query reads all directories again.
+
+### 10.2 Entry files
+
+Files follow the Desktop Entry Specification's basic format, with these rules:
+
+- A file that is not valid UTF-8, holds a line that is neither blank, a comment, a group header nor a key-value pair, or repeats a key within a group is skipped and logged.
+- Only the `[Desktop Entry]` group and the `[Desktop Action <id>]` groups are read. Keys that this section doesn't use, such as `NoDisplay`, `OnlyShowIn` or `TryExec`, are ignored.
+- String values undo the escapes `\s`, `\n`, `\t`, `\r` and `\\`.
+- An entry is listed when `Type` is `Application` and `Name` and `Exec` are present. `Hidden=true` and `Terminal=true` skip it silently. Any other skipped entry is logged.
+- A localized key such as `Name` is looked up through the preferred languages of [`0003-i18n.md`](0003-i18n.md) section 2. A tag `ll-CC` tries `Name[ll_CC]`, then `Name[ll]`, and the next language follows. Without a match, the unlocalized key applies. Keys carrying an `@modifier` or an encoding suffix never match.
+
+### 10.3 Queries and items
+
+- Capture 1 filters per section 2.1 over two fields: the unlocalized `Name`, and the single `Name[...]` value that the localized lookup of section 10.2 selects, if any. No other `Name[...]` value, no other key and not the file name is searched.
+- The layout is `list`. Items are ordered bytewise by title.
+- The key is the file name. The title is the localized `Name`, and the subtitle is the localized `GenericName`, if any.
+- Items carry no completion.
+
+### 10.4 Icon
+
+- The value goes through the host's `expand path` service (0001 section 10.3). A result that starts with `/` becomes a `file` image.
+- A value without `/` becomes an `icon` image, a theme icon name.
+- An empty or missing `Icon` becomes the `icon` image `application-x-executable`, the Icon Naming Specification's name for executables. A relative path does the same and is logged.
+- A theme without `application-x-executable` leaves the host's fallback image.
+
+### 10.5 Actions
+
+- The first action is "Launch", a `spawn` of the entry's `Exec`, or of the launcher argv when `launcher` is set (section 10.7). Without `launcher`, an invalid `Exec` skips the entry and is logged. With it, the entry's own `Exec` only has to be present.
+- Every identifier in the entry's `Actions` list, in list order, adds a `spawn` action from the group `[Desktop Action <id>]`. Its label is that group's localized `Name`, and its argv comes from that group's `Exec`.
+- An action whose group is missing, lacks `Name` or `Exec`, or has an invalid `Exec` is left out and logged. The entry stays listed. Identifiers beyond the action limit (0001 section 10.8) are left out and logged.
+- `Path`, after `~` expansion as in section 10.4, becomes the `cwd` of every action that spawns an `Exec`. An empty or missing `Path` leaves `cwd` unset. A relative `Path` leaves out those actions and is logged. Without `launcher`, the entry is then skipped.
+
+### 10.6 Command lines
+
+An `Exec` value turns into argv following the Desktop Entry Specification's `Exec` key rules, after the string escapes of section 10.2.
+
+- Arguments are separated by one or more spaces.
+- An argument that starts with `"` is quoted and ends at the next unescaped `"`, which must be followed by a space or the end of the value. Inside quotes, `\"`, `` \` ``, `\$` and `\\` stand for the escaped character. Any other backslash or a missing closing quote makes the command line invalid.
+- An unquoted argument is taken literally up to the next space. A `"` inside it makes the command line invalid. Reserved characters such as `'`, `~` or `$` stay literal, since no shell ever interprets the result.
+- Field codes are expanded in each argument after unquoting, once, without rescanning the replacement:
+
+| Code | Expansion |
+|---|---|
+| `%%` | `%` |
+| `%f`, `%F`, `%u`, `%U` | Removed, since no files or URLs are passed. |
+| `%i` | The arguments `--icon` and the raw `Icon` value, or nothing when `Icon` is empty or missing. Valid only as an argument on its own. |
+| `%c` | The item title. |
+| `%k` | The entry's path (section 10.1). |
+| `%d`, `%D`, `%n`, `%N`, `%v`, `%m` | Removed, as the specification deprecates them. |
+
+- An argument that consisted only of removed field codes is dropped. Replacements never split into several arguments.
+- Any other `%` sequence, a trailing `%`, more than one of `%f`, `%F`, `%u` and `%U`, or an empty program after expansion makes the command line invalid.
+
+### 10.7 Launcher
+
+`launcher` hands the "Launch" action of every entry to an external launcher, which then interprets the file itself. Desktop actions keep spawning their own `Exec`, since launchers can't select one.
+
+- The setting is a list of strings, one argv slot per list entry. Its first slot is the program and goes through the host's `expand path` service. The other slots stay literal.
+- A slot other than the first may contain the placeholder `{desktop}`, alone or inside other text, such as `--file={desktop}`. Every occurrence in that slot is replaced with the entry's path (section 10.1), once, without rescanning. Without a placeholder, the entry's path is appended as the last argument.
+- Other braces are literal. No escape exists, so `{desktop}` always stands for the path.
+- An empty list, an empty first slot, `{desktop}` in the first slot, or `{desktop}` in more than one slot fails `create` with a diagnostic.
+- The launcher's `spawn` has no `cwd`, since the launcher reads `Path` itself.
+- Listing doesn't change with `launcher`. `Hidden=true` and `Terminal=true` entries stay skipped.
+
+Example settings: `launcher: ["gio", "launch", "{desktop}"]`, or `launcher: ["dex"]` with the path appended.
+
+Example trigger: regex `\.(.*)`. The query `.` lists every entry, and `.fire` filters by capture 1.
+
+## 11. Rejected alternatives
 
 - A separate `video-random` plugin was rejected because it duplicated the library scan, filter and actions of `mpv`.
 - A single random pick per activation was rejected because a grid of picks offers a choice, and Tab draws again.
@@ -261,3 +348,6 @@ Example trigger: regex `(?i)u\+([0-9a-f]*)`.
 - Implicit multiplication in `calc` (`2pi`) was rejected because it makes `2e5` ambiguous between an exponent and a product with `e`.
 - A name table generated into `unicode` at build time was rejected because the system's Unicode library already carries the data, and a pinned copy needs a generator and its own updates.
 - The character as the `unicode` subtitle was rejected because a `text` image shows it at icon size, where small marks and punctuation stay readable.
+- A `.<file name>` completion for desktop entries was rejected because the filter reads only `Name` values, which the file name need not match.
+- Launching desktop entries through `xdg-open` was rejected because it opens a file by its MIME type, which many desktops map to a text editor rather than the application.
+- A launcher by default was rejected because what starts would then depend on the desktop environment, and desktop actions would still need the plugin's own `Exec` handling.

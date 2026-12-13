@@ -1,10 +1,10 @@
 # keyboard-launcher: initial implementation
 
-Revision 27, 2026-12-10. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 28, 2026-12-13. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
-Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
+Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
-- Threading uses `std::thread` and `std::atomic`; `std::jthread` and stop tokens are not used.
+- Threading uses `std::thread` and `std::atomic`. `std::jthread` and stop tokens are not used.
 
 ## Module boundaries
 
@@ -44,13 +44,13 @@ Breaking ABI changes are allowed until v1; `plugin_abi.h` keeps version 1 and bu
 
 ## X11
 
-- With `KBD_LAUNCHER_X11` on, `main()` forces `QT_QPA_PLATFORM=xcb`. The host links no X11 library itself; Qt's xcb platform does all window management, with no XWayland-specific path.
+- With `KBD_LAUNCHER_X11` on, `main()` forces `QT_QPA_PLATFORM=xcb`. The host links no X11 library itself. Qt's xcb platform does all window management, with no XWayland-specific path.
 
 ## Event integration
 
 - All host logic runs on the Qt main thread. Core never blocks on anything there except `destroy`.
 - `App` converts the section changes of `HostSink` for the list model, rebuilds it on `instances_replaced` and applies `query_replaced` to the `TextInput`.
-- Focus loss hides the window; `host_window_visible` then reports it to the host like any other visibility change.
+- Focus loss hides the window. `host_window_visible` then reports it to the host like any other visibility change.
 
 ## Configuration parsing
 
@@ -60,6 +60,7 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 
 - Builtin sources implement the same descriptor and run on the same worker machinery. They reach the host through two core functions outside the ABI, both taking the instance token: `instance_request`, called during `invoke`, returns a quit or reload request with the invoke result, and `instance_catalog` returns the `Catalog` the host fills on every load and updates on create failures.
 - The help filter helpers live in `builtin.cpp` until a bundled plugin needs the same filter rule.
+- `kbl_host` gains `size_t (*expand_path)(kbl_instance *instance, kbl_str path, char *out, size_t capacity)`, appended after `translate`. The host side wraps `paths_expand_home` with the home directory from `host_paths` and shares the buffer write with `translate`. Tests cover `~`, `~/x`, `~user`, a relative path, a too small buffer and invalid UTF-8.
 
 ## Translation
 
@@ -74,16 +75,16 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 
 ## Child processes
 
-- `main()` keeps the `env_snapshot` from its xcb override; spawn takes it from there through `host_params`.
+- `main()` keeps the `env_snapshot` from its xcb override. Spawn takes it from there through `host_params`.
 - The parent builds the `char *` arrays for argv and `env_child_environment` and resolves the executable against `PATH` before `fork`. After `fork`, only async-signal-safe calls are made: `setsid`, a second `fork`, `chdir`, `open("/dev/null")`, `dup2`, closing all descriptors above 2, then `execve`. The intermediate child `_exit`s and the parent reaps it right away.
 ## UI
 
 - The GUI uses Qt Quick without `QtQuick.Controls`, so no platform `QStyle` takes part in rendering.
 - QML files only declare the GUI. Bindings are limited to literals, enum values and plain property references. There are no operators, functions, signal handlers or `.js` imports. Every derived value, such as a background, an opacity or a menu position, comes from C++ as a model role or property.
 - QML files contain no user-visible text and no `qsTr`. C++ translates every window text and exposes it as a property or model role.
-- A C++ event filter on the window and the menu window handles every key event. Only text editing reaches the `TextInput`; a key the menu window receives but doesn't own closes the menu and is sent on to the main window.
+- A C++ event filter on the window and the menu window handles every key event. Only text editing reaches the `TextInput`. A key the menu window receives but doesn't own closes the menu and is sent on to the main window.
 - An Alt tap is an `Alt` press followed by its release with no other key press, mouse press or focus change in between. Auto-repeat events are ignored, and `AltGr` never counts.
-- The action menu is a `Qt::Popup` window with the main window as transient parent. On xcb that is an override-redirect window without a grab, so X focus and activation stay with the launcher; `QGuiApplication` forwards key events to it first, closes it on a press outside and on application deactivation. On Wayland it is a grabbing `xdg_popup`.
+- The action menu is a `Qt::Popup` window with the main window as transient parent. On xcb that is an override-redirect window without a grab, so X focus and activation stay with the launcher. `QGuiApplication` forwards key events to it first, closes it on a press outside and on application deactivation. On Wayland it is a grabbing `xdg_popup`.
 - The `ListView` is not interactive, since Qt Quick's wheel and drag handling animates. The event filter turns wheel events on the window into `contentY` changes clamped to the view's margins, using `QStyleHints::wheelScrollLines` and `Theme.list_row_height` or the event's pixel delta.
 - The event filter also owns every mouse button event on the window and the menu window, since QML may not declare handlers. It hit-tests the row with `ListView.indexAt` and the grid cell from the column metrics, and passes only left presses, moves and releases over the query input through, which also drops `TextInput`'s own middle-click paste. On the menu window, moves set the highlight and a left release runs the entry under the pointer.
 - A left or right click acts on release, when the press and the release hit the same item.

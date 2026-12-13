@@ -1,12 +1,12 @@
 # keyboard-launcher: initial specification
 
-Revision 30, 2026-12-10. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 31, 2026-12-13. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
-Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1; the increment rule of section 10.1 applies from v1 on.
+Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
 ## 1. Scope
 
-keyboard-launcher is a resident, keyboard-driven launcher for Linux desktops. A single long-lived host process owns the window, the configuration and all loaded plugins. A short-lived client invocation of the same executable controls the host over IPC; window managers and compositors bind that client command to keys instead of relying on global shortcuts.
+keyboard-launcher is a resident, keyboard-driven launcher for Linux desktops. A single long-lived host process owns the window, the configuration and all loaded plugins. A short-lived client invocation of the same executable controls the host over IPC. Window managers and compositors bind that client command to keys instead of relying on global shortcuts.
 
 The host does nothing domain-specific by itself. Every result shown is produced by a plugin instance selected by declared trigger rules, except a small set of built-in sources (section 9).
 
@@ -38,15 +38,15 @@ The host does nothing domain-specific by itself. Every result shown is produced 
 | `keyboard-launcher reload` | client | Reload configuration and all instances (section 8.3). |
 | `keyboard-launcher quit` | client | Terminate host cleanly. |
 
-Client exit codes are `0` for success, `1` when no host is running, `2` for usage errors and `3` when the host reported an error or the exchange failed after connecting; the diagnostics go to stderr, one per line. No socket file, or one without a listener, means no host is running.
+Client exit codes are `0` for success, `1` when no host is running, `2` for usage errors and `3` when the host reported an error or the exchange failed after connecting, the diagnostics go to stderr, one per line. No socket file, or one without a listener, means no host is running.
 
 `SIGINT` and `SIGTERM` terminate a running host cleanly, like `quit`, with exit code `0`. Once teardown has started, a further signal takes the action the host was started with, which ends a teardown stuck in a plugin's `destroy`. A signal ignored at host start stays ignored.
 
 ### 3.2 Singleton lock
 
 - The runtime directory is `$XDG_RUNTIME_DIR/keyboard-launcher/`, falling back to `/tmp/keyboard-launcher-<uid>/`. It is created with mode `0700` and checked like the temporary root (section 6.2).
-- Relative values of `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `TMPDIR` count as unset. `~` stands for `$HOME`, falling back to the user database entry; the host exits non-zero if neither yields an absolute path.
-- The host takes an exclusive advisory lock (`flock`) on `lock` inside the runtime directory and holds it for its lifetime. The kernel releases it on any exit, including crashes; a stale lock is therefore impossible.
+- Relative values of `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `TMPDIR` count as unset. `~` stands for `$HOME`, falling back to the user database entry. The host exits non-zero if neither yields an absolute path.
+- The host takes an exclusive advisory lock (`flock`) on `lock` inside the runtime directory and holds it for its lifetime. The kernel releases it on any exit, including crashes. A stale lock is therefore impossible.
 - Only after acquiring the lock does the host remove any leftover `socket` file and bind a new one. A socket file without a held lock is always stale.
 
 ### 3.3 IPC protocol
@@ -54,7 +54,7 @@ Client exit codes are `0` for success, `1` when no host is running, `2` for usag
 - The transport is a Unix stream socket at `<runtime dir>/socket` with mode `0600`.
 - The host rejects connections whose peer uid (`SO_PEERCRED`) differs from its own.
 - Each connection carries exactly one request and one response, then closes.
-- A request is one line: a command word from section 3.1, terminated by `\n`. Encoding is UTF-8; maximum length 4096 bytes including the `\n`.
+- A request is one line: a command word from section 3.1, terminated by `\n`. Encoding is UTF-8. Maximum length 4096 bytes including the `\n`.
 - The host closes the connection without a response when the request line is not complete within 500 ms, is too long, is not UTF-8, or is followed by further bytes.
 - A response is either `ok\n`, or `error <count>\n` followed by `<count>` diagnostic lines, each terminated by `\n`. `<count>` is a decimal number of at least 1. Control bytes inside a diagnostic are escaped as `\xNN`, which keeps each diagnostic on one line.
 - Unknown commands yield `error 1` with the diagnostic `unknown command`.
@@ -67,7 +67,7 @@ Client exit codes are `0` for success, `1` when no host is running, `2` for usag
 - The window is undecorated, stays above other windows and is excluded from taskbars and pagers.
 - On show, the window is centered horizontally on the screen containing the pointer and takes keyboard focus. Its top edge sits at the configured fraction of that screen's available height (`window.top`, section 8.2), and it stays there while the height follows the content.
 - The window hides on focus loss.
-- The window has a fixed width; its height follows the content up to a configured maximum, beyond which the result area scrolls.
+- The window has a fixed width. Its height follows the content up to a configured maximum, beyond which the result area scrolls.
 - All text uses the font family that the system font configuration picks as the default. The font families in the mockup are only placeholders.
 - No cosmetic animation exists anywhere: no fades, slides, smooth scrolling or animated transitions. State changes render in the next frame.
 
@@ -77,10 +77,10 @@ All processes started by the host (actions of kind `spawn` and `open`, section 6
 
 - The child is fully detached: new session, not a child of the host after startup (double fork or equivalent), stdin/stdout/stderr bound to `/dev/null`, no inherited file descriptors besides those three.
 - The working directory is the action's `cwd` if given, else `$HOME`. A `cwd` that is not an absolute path to a directory is a failure to start.
-- A program name containing `/` is a path, resolved against the working directory when relative. Any other name is searched in the `PATH` of the child's environment, or the system default search path without one; relative `PATH` elements, including empty ones, are skipped.
+- A program name containing `/` is a path, resolved against the working directory when relative. Any other name is searched in the `PATH` of the child's environment, or the system default search path without one. Relative `PATH` elements, including empty ones, are skipped.
 - The environment is the one the host was started with. Variables the host changes on itself to force X11 are restored to their original value, or removed if they were originally unset. In a Wayland session, launched applications therefore pick their native backend unless the user's environment says otherwise.
 - The host does not wait for, track or reap the launched program beyond what detaching requires.
-- Failure to start is logged; it is not reported to the plugin.
+- Failure to start is logged. It is not reported to the plugin.
 
 ## 6. Data model
 
@@ -93,7 +93,7 @@ All processes started by the host (actions of kind `spawn` and `open`, section 6
 | subtitle | no | Secondary text. |
 | image | no | Image reference (section 6.2). |
 | completion | no | Query text applied by Tab (section 7.4). |
-| actions | no | Ordered list of actions; the first is the default. An item without actions is not activatable. |
+| actions | no | Ordered list of actions. The first is the default. An item without actions is not activatable. |
 
 Strings are UTF-8.
 
@@ -105,13 +105,13 @@ An image reference carries an explicit kind and a string. The kinds are:
 - `icon`, a freedesktop icon theme name,
 - `text`, a short UTF-8 text (limit in section 10.8), typically one grapheme cluster, which the host draws as a glyph.
 
-The host decodes, scales and caches images; plugins never pass pixels.
+The host decodes, scales and caches images. Plugins never pass pixels.
 
 - A `text` image is drawn as one line in the theme's text color with the window font and the platform's font fallback, centered in its slot, its line height fitted to the slot's height and shrunk further if its width would not fit. The host does not check whether any installed font covers the text.
 
 - An item without an image, with an image that cannot be resolved or decoded, or with an image still being decoded shows the host's fallback image. The fallback is the same generic outlined glyph in a dim theme color for every plugin, drawn on the row or cell background without a filled area.
 - The host does not distinguish a pending image from an absent one. A plugin that delivers images late pushes its own pending image first, typically an icon theme name, and replaces it with `set image`. A plugin without per-item images may push one plugin-wide image, such as a logo, on every item.
-- Images keep their aspect ratio and are shown whole, centered in their slot; the rest of the slot stays blank. A file image in a grid cell may take the whole thumbnail area, every other image the icon size of its layout. A raster file image is never scaled above its own size, a vector or text image scales freely.
+- Images keep their aspect ratio and are shown whole, centered in their slot, the rest of the slot stays blank. A file image in a grid cell may take the whole thumbnail area, every other image the icon size of its layout. A raster file image is never scaled above its own size, a vector or text image scales freely.
 
 Each instance receives from the host a private, writable directory for derived files such as thumbnails. Its kind is chosen per instance in the configuration (`private_dir`), not by the plugin.
 
@@ -120,12 +120,12 @@ Each instance receives from the host a private, writable directory for derived f
 | `temporary` (default) | `${TMPDIR:-/tmp}/keyboard-launcher-<uid>/instances/<name>/` | Created empty before `create`, removed recursively after `destroy` returns. A reload therefore starts every temporary directory empty. |
 | `persistent` | `${XDG_CACHE_HOME:-~/.cache}/keyboard-launcher/<name>/` | Created if missing, never removed by the host. Survives reloads and restarts. |
 
-- `<name>` is the instance name; the directory is exclusive to that instance for its lifetime.
+- `<name>` is the instance name. The directory is exclusive to that instance for its lifetime.
 - The instance owns the contents. The host only guarantees that the directory exists when `create` is called.
 - At startup, after acquiring the singleton lock, the host removes the whole `instances/` subtree of the temporary root. This clears leftovers from a crashed host.
 - The temporary root is created with mode `0700`. The host refuses to use it if it is a symlink, not owned by the host's uid, or grants any group or other permission, since `/tmp` is shared.
 - The host deletes only inside the temporary root, never the root itself. A removal follows no symlink and stays on the filesystem it starts on.
-- A persistent directory is a cache: the user may delete it at any time, and plugins must regenerate missing contents. Renaming or removing an instance orphans its persistent directory; the host does not track or clean those.
+- A persistent directory is a cache: the user may delete it at any time, and plugins must regenerate missing contents. Renaming or removing an instance orphans its persistent directory. The host does not track or clean those.
 
 ### 6.3 Action
 
@@ -148,7 +148,7 @@ Every action has a `label` and a `kind`. Kinds:
 
 ### 7.1 Triggers
 
-An instance has one or more triggers, evaluated in declared order; the first matching trigger selects the instance for the current query.
+An instance has one or more triggers, evaluated in declared order. The first matching trigger selects the instance for the current query.
 
 | Match type | Matches when | Captures |
 |---|---|---|
@@ -160,7 +160,7 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 - A regex whose matching fails, for example on a PCRE2 resource limit, does not match.
 - The match context passed to the plugin consists of the query, the matching trigger's index and its captures.
 - Each capture is either set or unset. A regex group that did not take part in the match is unset, which keeps it apart from a group that matched the empty string. Capture 0 and the prefix remainder are always set.
-- A selected instance may return nothing; zero items are a normal outcome and render no section.
+- A selected instance may return nothing. Zero items are a normal outcome and render no section.
 
 ### 7.2 Order
 
@@ -172,24 +172,24 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 
 - Each non-empty section renders a header with the instance title, followed by its diagnostics (section 7.6) and its items. A section with diagnostics counts as non-empty.
 - A new generation clears the section of every instance at once, whether it selects the instance or not. A selected instance's section refills as the new generation's results arrive.
-- A section has a layout, either `list` or `grid`, chosen by the plugin per query; the default is `list`.
+- A section has a layout, either `list` or `grid`, chosen by the plugin per query. The default is `list`.
 - `list` renders one row per item with image, title and subtitle.
-- `grid` renders fixed-size cells with a large image and the title beneath; subtitle is optional, as a single line.
+- `grid` renders fixed-size cells with a large image and the title beneath. Subtitle is optional, as a single line.
 
 ### 7.4 Keyboard and pointer input
 
 | Key | Context | Effect |
 |---|---|---|
-| text input | any | Edit query; starts a new generation. |
+| text input | any | Edit query. Starts a new generation. |
 | Up / Down | list section | Previous / next row. Crossing a section boundary enters the adjacent section at its nearest item: its last item going up, its first going down. |
-| Up / Down | grid section | Same column in previous / next grid row, or the last cell of a shorter last row; past the first / last grid row, behave as in list sections. |
+| Up / Down | grid section | Same column in previous / next grid row, or the last cell of a shorter last row. Past the first / last grid row, behave as in list sections. |
 | Left / Right | selection in grid section | Previous / next cell, wrapping across grid rows within the section and stopping at its first and last cell. |
 | Left / Right | otherwise | Move text cursor. |
 | Page Up / Page Down | any | First item of previous / next section. |
 | Enter | item selected | Run the item's default action. |
-| Tab | item selected | If the item has a `completion`, apply it as `set_query`; otherwise nothing. |
+| Tab | item selected | If the item has a `completion`, apply it as `set_query`, otherwise nothing. |
 | Alt (tap), Menu | item selected | Toggle the action menu. |
-| Ctrl+U | any | Clear the entire query regardless of cursor position; starts a new generation and closes the action menu. |
+| Ctrl+U | any | Clear the entire query regardless of cursor position. Starts a new generation and closes the action menu. |
 | Esc | action menu open | Close the action menu. |
 | Esc | otherwise | Hide window. |
 
@@ -204,7 +204,7 @@ An instance has one or more triggers, evaluated in declared order; the first mat
 - In the action menu, the pointer highlights the entry it hovers, and a left click on an entry runs that action.
 - A middle click anywhere in the window inserts the primary selection at the query's text cursor if `mouse.middle_click_paste` is enabled (section 8.2), and does nothing otherwise, also inside the query input.
 - Left presses and drags in the query input place the text cursor and select text, as usual. Other buttons, and any click on a section header or on empty space, do nothing.
-- The wheel scrolls the result area. A wheel notch moves the result area at once by the desktop's configured lines per notch, a line being one list row; devices that report a scroll distance move it by that distance. Pointer dragging does not scroll.
+- The wheel scrolls the result area. A wheel notch moves the result area at once by the desktop's configured lines per notch, a line being one list row. Devices that report a scroll distance move it by that distance. Pointer dragging does not scroll.
 - Diagnostic rows (section 7.6) are never selected. Navigation skips them, and a click on one does nothing.
 - While any row is shown and the action menu is closed, a footer lists the keys that apply, in this order: Enter if the selected item has actions, Tab if it has a completion, Alt if it has more than one action, and Esc always. Without rows there is no footer.
 - A selected list item with a completion shows it next to the Tab key on its row.
@@ -220,7 +220,7 @@ A diagnostic is one UTF-8 message rendered in its own row style. It has no actio
 
 - Host diagnostics are configuration errors and instance load failures (section 8.3). Each one is also logged.
 - Host diagnostics render in a pinned section above all instance sections, for every query including the empty one. Its header reads `<count> problem` or `<count> problems`. Without host diagnostics the section is absent.
-- Every load attempt replaces the host diagnostics. A valid configuration leaves the load failures of its instances; an invalid one leaves only its own configuration errors, while the running instances stay as they are.
+- Every load attempt replaces the host diagnostics. A valid configuration leaves the load failures of its instances. An invalid one leaves only its own configuration errors, while the running instances stay as they are.
 - Plugin diagnostics belong to an (instance, generation) pair and are reported through a host service (section 10.3). They render at the top of the instance's section in report order, before its items, and disappear with the generation. They do not count against the item cap.
 
 ## 8. Configuration
@@ -245,14 +245,14 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | `limits.items_per_section` | int | 100 | Default item cap per section. |
 | `clipboard.sensitive_clear_seconds` | int | 45 | Delay before a `sensitive` copy is cleared (section 6.3). |
 | `plugin_paths` | list of paths | empty | Directories searched for plugin libraries, in order. A leading `~` is expanded. |
-| `instances` | list | empty | Ordered instance list; order defines section priority. |
-| `instances[].name` | string `[a-z0-9_-]+` | required | Unique instance identifier; also names its private directory. |
+| `instances` | list | empty | Ordered instance list. Order defines section priority. |
+| `instances[].name` | string `[a-z0-9_-]+` | required | Unique instance identifier. Also names its private directory. |
 | `instances[].title` | string | `name` | Section header text. |
 | `instances[].plugin` | string | required | Plugin library base name, or `builtin.<id>` (section 9). |
 | `instances[].max_items` | int | `limits.items_per_section` | Item cap for this instance's section. |
 | `instances[].private_dir` | `temporary` or `persistent` | `temporary` | Kind of the instance's private directory (section 6.2). |
 | `instances[].triggers` | list | required | Each entry has `match` (`any`, `prefix`, `regex`) and `pattern` (required unless `any`). |
-| `instances[].settings` | mapping | empty | Opaque to the host. Values are strings or lists of strings; nested mappings are errors. |
+| `instances[].settings` | mapping | empty | Opaque to the host. Values are strings or lists of strings. Nested mappings are errors. |
 
 - Every `int` is a decimal integer from 1 to 2147483647. A `number` is written as decimal digits with an optional fraction, such as `0.25`, without sign or exponent. A `bool` is the plain scalar `true` or `false`.
 - A `plugin_paths` entry must be absolute after `~` expansion.
@@ -278,9 +278,9 @@ instances:
     plugin: "desktop-entries"
     triggers:
       - match: "regex"
-        pattern: "\\.(\\S*)"
+        pattern: "\\.(.*)"
     settings:
-      directory: "~/Games/launchers"
+      directories: ["~/Games/launchers"]
 
   - name: "videos"
     title: "Videos"
@@ -321,15 +321,15 @@ instances:
 
 ## 9. Built-in sources
 
-Built-in sources are host-internal instances addressed as `builtin.<id>` and placed in the instance list like any other instance; they have no library.
+Built-in sources are host-internal instances addressed as `builtin.<id>` and placed in the instance list like any other instance. They have no library.
 
 | Id | Item | Default action |
 |---|---|---|
 | `quit` | "Quit keyboard-launcher" | Terminate host, same as IPC `quit`. |
 | `reload` | "Reload keyboard-launcher" | Hide window, then reload, same as IPC `reload` (section 8.3). Diagnostics become host diagnostics (section 7.6). |
-| `help` | One per configured instance | `set_query` to the instance's first `prefix` pattern; without a `prefix` trigger, copy the instance name. |
+| `help` | One per configured instance | `set_query` to the instance's first `prefix` pattern. Without a `prefix` trigger, copy the instance name. |
 
-- A `help` instance accepts only `prefix` triggers; any other match type is a configuration error. Help therefore appears only for queries starting with its prefix.
+- A `help` instance accepts only `prefix` triggers. Any other match type is a configuration error. Help therefore appears only for queries starting with its prefix.
 - Every `help` item has the actions "Use prefix" (`set_query` to the instance's first `prefix` pattern), when the instance has a `prefix` trigger, and "Copy name" (`copy` of the instance name), in this order.
 - `help` lists every configured instance in configuration order, including itself and disabled instances. The title is the instance title. The subtitle holds the plugin name, its description and the instance's triggers, with a disabled instance's failure reason in place of the description. Empty parts are left out and the rest are joined by ` · `.
 - The plugin name is the descriptor's name, or the configured `plugin` value when there is no descriptor or its name is empty.
@@ -367,6 +367,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | item cap | any thread | Effective item cap of the instance's section, letting the plugin stop searching early. |
 | private directory | any thread | Path of the instance's writable directory (section 6.2). |
 | config directory | any thread | Directory containing the configuration file, for resolving relative paths in settings. |
+| expand path | any thread | Expand a leading `~` in a path into a plugin buffer. |
 | follow up | worker, during `invoke` | Hand over the follow-up action (section 10.6). A later call replaces an earlier one. |
 | log | any thread | Emit a diagnostic line on stderr tagged with the instance name. Control bytes are escaped as `\xNN`, which keeps each message on one line. |
 | is canceled | any thread | True once a generation is superseded. |
@@ -381,28 +382,29 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | translate | any thread | Translate a message with plural selection and placeholders into a plugin buffer ([`0003-i18n.md`](0003-i18n.md) sections 3 and 4). |
 
 - Every generation-scoped service takes the instance token and a generation number.
-- Calls for superseded generations are accepted and discarded; plugins never need to synchronize with the host to avoid stale updates.
+- Calls for superseded generations are accepted and discarded. Plugins never need to synchronize with the host to avoid stale updates.
 - A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, a non-empty image with an unknown kind, a `file` image that is not an absolute path, a `text` image above its length limit, an action without a label, an unknown action kind, `spawn` without argv or with an empty program, any other kind without exactly one non-empty payload, invalid UTF-8, or a limit from section 10.8 exceeded.
 - The `sensitive` flag is ignored on kinds other than `copy`, and `cwd` on kinds other than `spawn`.
 - `set image` for a key not in the generation's section, such as one beyond the item cap, is discarded. So is one with an image that would make the item a violation, which also gets logged.
 - The image kind is ignored when the image string is empty, which leaves the fallback image.
+- `expand path` replaces a `~` that is the whole path or followed by `/` with the home directory of section 3.2. Every other path, including `~user` forms and relative paths, comes back unchanged. The output follows the buffer contract of the translate service ([`0003-i18n.md`](0003-i18n.md) section 4): UTF-8 plus a NUL, written only when the buffer holds both, and the length without the NUL returned either way. Invalid UTF-8 or a result above the string length limit (section 10.8) yields an empty result and 0, and is logged.
 - A generation remains current for an instance until the next query routed to that instance or a query that no longer selects it.
 
 ### 10.4 Threading and lifecycle of a query
 
 - Each instance owns one dedicated worker thread. All calls into an instance (`create`, `query`, `visible`, `invoke`, `destroy`) run serially on that thread in enqueue order. Plugin state touched only from these calls needs no locking.
-- `create` is the first call. When it fails, no further call reaches the instance, `destroy` included; the plugin releases its partial state before returning.
+- `create` is the first call. When it fails, no further call reaches the instance, `destroy` included. The plugin releases its partial state before returning.
 - A new generation that selects an instance marks the instance's previous generation canceled and enqueues a `query` call. A queued, not yet started `query` call is replaced, and queued `visible` calls of older generations are discarded.
-- `query` receives the generation number and match context, pushes items via host services and returns when it is done. Returning ends item pushing for that generation; later `push items` calls for it are discarded.
+- `query` receives the generation number and match context, pushes items via host services and returns when it is done. Returning ends item pushing for that generation. Later `push items` calls for it are discarded.
 - `set image`, `set layout` and `diagnostic` stay valid after `query` returns, until the generation is superseded. This lets plugin-owned background threads deliver thumbnails late.
-- The host coalesces incoming pushes and image updates into display updates; arrival order within a section is preserved.
+- The host coalesces incoming pushes and image updates into display updates. Arrival order within a section is preserved.
 
 ### 10.5 Visibility hints
 
 - Whenever the set of displayed items of an instance's section changes (scrolling, window resize, items arriving), the host enqueues `visible(generation, keys)`. The keys are the complete current set in display order, not a delta, and include a host-defined margin beyond the viewport.
-- At most one `visible` call waits per instance; a newer set replaces a queued one.
+- At most one `visible` call waits per instance. A newer set replaces a queued one.
 - A `visible` call cannot run while `query` is still running for that instance. Plugins that want early hints return from `query` quickly and do slow work such as thumbnailing on their own threads.
-- Hints are advisory. The plugin may prioritize, defer or skip image work for keys outside the set; correctness never depends on them.
+- Hints are advisory. The plugin may prioritize, defer or skip image work for keys outside the set. Correctness never depends on them.
 
 ### 10.6 Invoke
 
@@ -418,10 +420,10 @@ The host passes a service table to `create`, plus an opaque instance token valid
 
 ### 10.8 Trust and failure
 
-- Plugins are trusted code running in the host's address space. A crash or deadlock in a plugin is a crash or hang of the host; this is accepted in exchange for zero IPC overhead and a single ABI contract.
-- Plugin-supplied lengths and counts never corrupt host memory. The host checks each one against the limits below before allocating or computing a size, uses overflow-checked size arithmetic, and validates its own copy rather than rereading plugin memory. A violating item is dropped (section 10.3); any other violating call is discarded and logged.
-- A length or count within the limits that exceeds the plugin's actual buffer still makes the host read past it. That is a plugin defect under the trust model above; it can crash the host but never write outside host-owned memory.
-- A batch is read up to the remaining item cap of the section (section 7.2); entries beyond it are never accessed.
+- Plugins are trusted code running in the host's address space. A crash or deadlock in a plugin is a crash or hang of the host. This is accepted in exchange for zero IPC overhead and a single ABI contract.
+- Plugin-supplied lengths and counts never corrupt host memory. The host checks each one against the limits below before allocating or computing a size, uses overflow-checked size arithmetic, and validates its own copy rather than rereading plugin memory. A violating item is dropped (section 10.3). Any other violating call is discarded and logged.
+- A length or count within the limits that exceeds the plugin's actual buffer still makes the host read past it. That is a plugin defect under the trust model above. It can crash the host but never write outside host-owned memory.
+- A batch is read up to the remaining item cap of the section (section 7.2). Entries beyond it are never accessed.
 
 | Limit | Value |
 |---|---|
@@ -441,7 +443,7 @@ The host parses YAML for plugins, which lets plugin-owned files follow the same 
 - The source is either a buffer or a file path. A relative path resolves against the config directory. A missing or unreadable file, or a source above the size limit, is an error without a line.
 - Parsing applies the rules of section 8.1 except unknown keys, whose meaning only the plugin knows: duplicate keys within one mapping are errors, anchors, aliases and merge keys are resolved, every scalar must be valid UTF-8 without NUL bytes, and a null value stays distinct from a quoted `""`.
 - A failed parse returns no document and one error, with a 1-based line where one applies and a message. A syntax error ends parsing, as in section 8.3. The plugin formats its own diagnostic from both, such as `<file>:<line>: <message>`.
-- A document is a read-only tree. Each node is a mapping, a sequence, a scalar or a null, and carries its 1-based source line. A mapping entry's line is that of its key, and a value without any source text, such as an empty list entry, takes its parent's line. Mapping entries keep document order and expose their key; sequence entries keep document order.
+- A document is a read-only tree. Each node is a mapping, a sequence, a scalar or a null, and carries its 1-based source line. A mapping entry's line is that of its key, and a value without any source text, such as an empty list entry, takes its parent's line. Mapping entries keep document order and expose their key. Sequence entries keep document order.
 - Strings read from a document stay valid until the document is freed. A document is independent of generations and may be read from any thread.
 - The plugin frees every document it parsed. Documents still held when `destroy` returns are freed by the host.
 
@@ -456,12 +458,13 @@ The bundled `mpv` plugin ([`0002-bundled-plugins.md`](0002-bundled-plugins.md) s
 - The instance is configured with a persistent private directory. Thumbnails are generated there on a plugin-owned thread pool, reused across restarts when still valid for the source file, and delivered via `set image`. The pool works on the latest visibility set first and generates nothing for keys that never became visible.
 - The default action plays the video. Further actions include `open` for the containing directory.
 
-### 11.2 Desktop entries from a fixed directory
+### 11.2 Desktop entries from fixed directories
 
-- The instance triggers on regex `\.(\S*)`. The query `.` lists all entries; `.ste` filters by capture 1.
-- It reads `*.desktop` files from its configured directory only; it never consults XDG paths.
-- The default action is `spawn` with argv derived from `Exec=`, after field-code removal and unquoting per the Desktop Entry Specification.
-- The completion is `.<entry-basename>`.
+The bundled `desktop-entries` plugin ([`0002-bundled-plugins.md`](0002-bundled-plugins.md) section 10) follows this pattern.
+
+- The instance triggers on regex `\.(.*)`. The query `.` lists all entries. `.ste` filters by capture 1 over the entries' names.
+- It reads `*.desktop` files from its configured directories only. It never consults XDG paths.
+- The default action is `spawn` with argv derived from `Exec=`, after unquoting and field-code expansion per the Desktop Entry Specification. Desktop actions follow as further `spawn` actions.
 
 ## 12. Rejected alternatives
 
@@ -472,6 +475,7 @@ The bundled `mpv` plugin ([`0002-bundled-plugins.md`](0002-bundled-plugins.md) s
 - Broadcasting every query to every plugin was rejected because routing is invisible and costs a call per plugin per keystroke.
 - Host-side frecency was rejected because ordering must stay deterministic and configured.
 - Size-prefixed, append-only ABI structs were rejected for now in favor of strict versioning, since the plugin set is small and recompiling is cheap.
+- Passing plugins the home directory instead of an `expand path` service was rejected because every plugin would repeat the `~` rules.
 - Raw pixel or encoded-byte image transfer was rejected because file paths plus a host-provided directory suffice.
 - A scheme prefix such as `text:` inside the image string was rejected because icon theme names may contain `:`, which makes the kind a guess.
 - A separate glyph field next to the image was rejected because two fields would describe one slot, and `set image` could not switch between them.

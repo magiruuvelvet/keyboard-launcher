@@ -1,6 +1,6 @@
 # Progress report
 
-Last updated 2026-12-10.
+Last updated 2026-12-13.
 
 This report tracks where the implementation stands relative to the plan. It is updated as items land, following these rules.
 
@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: image kinds with `text` images. Next: host diagnostics as message templates. Plan 0001 is at spec revision 30 and impl revision 27; 0002 is at revision 6 with only `mpv` and `unicode` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 114 test cases. Other 0002 plugins still need their revision.
+Last landed: image kinds with `text` images. Next: host diagnostics as message templates. Plan 0001 is at spec revision 31 and impl revision 28; 0002 is at revision 7 with only `mpv`, `unicode` and `desktop-entries` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 114 test cases. Other 0002 plugins still need their revision.
 
 ## References
 
@@ -51,15 +51,22 @@ The order is the intended implementation order and may be resorted.
 23. [x] ABI: YAML parse, read and free services, shared rule pass with config
 24. [x] ABI: translate service, stub lookup, named placeholders, one/other plurals, window texts except host diagnostic bodies through it
 25. [ ] i18n: host diagnostics as message templates, rendered when shown
-26. [ ] 0002 revision: desktop entries, plugin helper home
+26. [ ] 0002 revision: plugin helper home
 27. [x] ABI: image kinds, `text` images drawn in the icon slot
-28. [ ] Plugins: unicode, ICU
-29. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
-30. [ ] 0002 plugins: freerdp
-31. [ ] 0002 plugins: dns, virsh, pass, calc
-32. [ ] 0004: resize flash while typing (low priority)
+28. [ ] ABI: `expand path` service
+29. [ ] Plugins: unicode, ICU
+30. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
+31. [ ] 0002 plugins: freerdp
+32. [ ] 0002 plugins: dns, virsh, pass, calc
+33. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-13: `desktop-entries` gains an optional `launcher` argv that starts "Launch" from the entry's path, with a `{desktop}` placeholder or the path appended. The own `Exec` handling stays the default and keeps serving desktop actions, which launchers such as `gio launch` can't select. `xdg-open` stays out, since it opens a desktop file by MIME type.
+
+- 2026-12-13: The ABI gains an `expand path` service that resolves a leading `~` and leaves everything else unchanged. Plugins would otherwise each query the home directory and repeat the `~` rules. Its output uses the translate service's buffer contract.
+
+- 2026-12-13: `desktop-entries` reads a list of directories, the first one winning per file name, and its items carry no completion. The filter reads only `Name` keys, which a file name completion need not match. `Terminal=true` entries are skipped rather than wrapped in a guessed terminal, and an absolute `Path` becomes the spawn's working directory.
 
 - 2026-12-10: Image references carry an explicit kind (file, icon, text), and the ABI version stays 1 until v1. The `unicode` plugin shows its character in the icon slot, and a prefix inside the image string would collide with icon names containing `:`. Control aliases come from a small static table, since ICU carries only correction aliases.
 
