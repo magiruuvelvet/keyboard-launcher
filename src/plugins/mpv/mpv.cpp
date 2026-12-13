@@ -405,7 +405,8 @@ void query_random(mpv_state *s, u64 generation, std::string_view filter, std::st
 
     matched.resize(count);
 
-    push_videos(*s, generation, matched, str_toggle_trailing_space(query));
+    // Tab on the unchanged query starts a new draw
+    push_videos(*s, generation, matched, query);
 }
 
 // replaces a running mpv with a new one through the follow-up spawn

@@ -361,12 +361,8 @@ TEST_CASE("mpv: random mode", "[plugins][mpv]") {
         test_run_plugin_query(&f.rec, "mpv randomb");
         CHECK(f.rec.items.empty());
     }
-    SECTION("the completion toggles one trailing space") {
-        test_run_plugin_query(&f.rec, "mpv random c");
-        REQUIRE(f.rec.items.size() == 1);
-        CHECK(f.rec.items[0].completion == "mpv random c ");
-        f.rec.items.clear();
-        test_run_plugin_query(&f.rec, "mpv random c  ");
+    SECTION("the completion is the unchanged query") {
+        test_run_plugin_query(&f.rec, "mpv random c ");
         REQUIRE(f.rec.items.size() == 1);
         CHECK(f.rec.items[0].completion == "mpv random c ");
     }
@@ -374,7 +370,7 @@ TEST_CASE("mpv: random mode", "[plugins][mpv]") {
         f.rec.settings.emplace_back("random_prefix", "shuffle");
         test_run_plugin_query(&f.rec, "shuffle c");
         REQUIRE(f.rec.items.size() == 1);
-        CHECK(f.rec.items[0].completion == "shuffle c ");
+        CHECK(f.rec.items[0].completion == "shuffle c");
     }
 }
 

@@ -700,6 +700,17 @@ TEST_CASE("host: activation runs every action kind", "[host]") {
         CHECK(host_shown(h.get()));
     }
 
+    SECTION("a completion equal to the query re-runs it") {
+        CHECK(host_complete(h.get()));
+        REQUIRE(pump(h.get(), [&h] {
+            return !host_section(h.get(), 0).items.empty() && host_selection(h.get()).active;
+        }));
+        sink.events.clear();
+        CHECK(host_complete(h.get()));
+        CHECK(sink.events == std::vector<std::string>{"reset 0", "query 'completed'"});
+        CHECK(host_section(h.get(), 0).generation == 3);
+    }
+
     SECTION("invoke with keep shown re-runs the unchanged query") {
         CHECK(host_activate(h.get(), ACT_KEEP));
         REQUIRE(pump(h.get(), [&h] {

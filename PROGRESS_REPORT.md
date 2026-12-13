@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `uuid`. Next: host diagnostics as message templates. Plan 0001 is at spec revision 35 and impl revision 29; 0002 is at revision 16 with only `mpv`, `freerdp`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 174 test cases. `mpv` and `freerdp` are untested against a real player or client.
+Last landed: `uuid`. Next: host diagnostics as message templates. Plan 0001 is at spec revision 36 and impl revision 29; 0002 is at revision 17 with only `mpv`, `freerdp`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 174 test cases. `mpv` and `freerdp` are untested against a real player or client.
 
 ## References
 
@@ -67,6 +67,8 @@ The order is the intended implementation order and may be resorted.
 39. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-13: Tab on a completion equal to the query re-runs it as a new generation. `mpv` random picks and `uuid` complete to the unchanged query instead of toggling a trailing space, which flickered the query text and relied on the host ignoring an unchanged `set_query`. Only Tab re-runs, typing and `set_query` actions stay as they were.
 
 - 2026-12-13: The default `window.max_height` grew from 560 to 640. At 560, the third grid row of a section lost its titles, which hit every grid layout, `mpv`'s random picks included. Three rows with their header need about 605 pixels, and the rest leaves room for taller fonts.
 

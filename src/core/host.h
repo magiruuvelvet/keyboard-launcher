@@ -139,8 +139,8 @@ bool host_select(host *h, u32 instance, u32 item);
 // the selected item, or nullptr. valid until the next host call
 const result_item *host_selected_item(const host *h);
 
-// applies the selected item's completion like a set_query action. false when nothing is selected
-// or the item has no completion
+// applies the selected item's completion like a set_query action, and starts a new generation of
+// an unchanged query. false when nothing is selected or the item has no completion
 bool host_complete(host *h);
 
 // runs action, 0 being the default, of the selected item: spawn, open and copy hide the window,

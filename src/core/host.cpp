@@ -665,7 +665,12 @@ bool host_complete(host *h) {
     }
     // a copy: the new generation clears the section that holds it
     const std::string completion = item->completion;
-    host_set_query(h, completion);
+    // Tab on the current query re-runs it, which lets a plugin offer a new draw
+    if (completion == h->query) {
+        start_generation(h);
+    } else {
+        host_set_query(h, completion);
+    }
     h->sink->query_replaced(completion);
     return true;
 }

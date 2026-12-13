@@ -65,7 +65,6 @@ void uuid_query(void *state, u64 generation, const kbl_match *match) {
     const u64 unix_ms = static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
     const std::string uuid = uuid_v7_text(unix_ms, s.random);
     const std::string label = str_translate(s.host, s.instance, "Copy");
-    const std::string completion = str_toggle_trailing_space(str_view(match->query));
 
     const kbl_str payload = str_from(uuid);
     kbl_action action{};
@@ -77,7 +76,8 @@ void uuid_query(void *state, u64 generation, const kbl_match *match) {
     kbl_item item{};
     item.key = str_from("uuid");
     item.title = str_from(uuid);
-    item.completion = str_from(completion);
+    // Tab on the unchanged query starts a new generation and with it a new UUID
+    item.completion = match->query;
     item.actions = &action;
     item.action_count = 1;
     s.host->push_items(s.instance, generation, &item, 1);

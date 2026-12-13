@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 35, 2026-12-13. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 36, 2026-12-13. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -20,7 +20,7 @@ The host does nothing domain-specific by itself. Every result shown is produced 
 | instance | One configured, named activation of a plugin. One plugin may back many instances. |
 | trigger | A match rule attached to an instance. |
 | query | The current input text. |
-| generation | A monotonically increasing counter, incremented on every query change. |
+| generation | A monotonically increasing counter, incremented on every query change and on every re-run of the unchanged query. |
 | section | The ordered set of items one instance produced for one generation. |
 | item | One selectable result. |
 | action | One operation an item can perform when activated. |
@@ -188,7 +188,7 @@ An instance has one or more triggers, evaluated in declared order. The first mat
 | Left / Right | otherwise | Move text cursor. |
 | Page Up / Page Down | any | First item of previous / next section. |
 | Enter | item selected | Run the item's default action. |
-| Tab | item selected | If the item has a `completion`, apply it as `set_query`, otherwise nothing. |
+| Tab | item selected | If the item has a `completion`, apply it as `set_query`, otherwise nothing. A completion equal to the query re-runs it as a new generation. |
 | Alt (tap), Menu | item selected | Toggle the action menu. |
 | Ctrl+U | any | Clear the entire query regardless of cursor position. Starts a new generation and closes the action menu. |
 | Esc | action menu open | Close the action menu. |

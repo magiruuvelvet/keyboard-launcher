@@ -57,10 +57,9 @@ TEST_CASE("uuid: one UUIDv7 with a copy action", "[plugins][uuid]") {
     CHECK(item.actions[0].args == std::vector<std::string>{uuid});
 }
 
-TEST_CASE("uuid: every query draws a new value and Tab changes the query", "[plugins][uuid]") {
+TEST_CASE("uuid: every query draws a new value and completes to itself", "[plugins][uuid]") {
     const result_item first = uuid_item("uuidgen");
-    const result_item second = uuid_item("uuidgen ");
+    const result_item second = uuid_item("uuidgen");
     CHECK(first.title != second.title);
-    CHECK(first.completion == "uuidgen ");
-    CHECK(second.completion == "uuidgen");
+    CHECK(first.completion == "uuidgen");
 }
