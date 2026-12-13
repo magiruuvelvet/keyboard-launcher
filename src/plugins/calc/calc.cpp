@@ -140,6 +140,10 @@ void push_result(const calc_state &s, u64 generation, calc_value *v, std::string
     } else {
         title = calc_rounded_text(*v);
     }
+    // a lone number that reads back unchanged tells nothing and would crowd out other plugins
+    if (approximation.empty() && title == subtitle) {
+        return;
+    }
     const copy_action copies[] = {{translate(s, "Copy"), title}, {translate(s, "Copy approximation"), approximation}};
     const std::size_t count = approximation.empty() ? 1 : 2;
     push_item(s, generation, "result", title, subtitle, completion_form(title), std::span{copies, count});

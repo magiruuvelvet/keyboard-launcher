@@ -89,6 +89,15 @@ TEST_CASE("calc: incomplete input yields nothing", "[plugins][calc]") {
     CHECK(yields_nothing("1/0 +"));
 }
 
+TEST_CASE("calc: a number that reads back unchanged yields nothing", "[plugins][calc]") {
+    CHECK(yields_nothing("42"));
+    CHECK(yields_nothing(" -2.5 "));
+    CHECK(title_of("1e3") == "1000");
+    CHECK(title_of("0xff") == "255");
+    CHECK(title_of("(42)") == "42");
+    CHECK(item_for("2/3").subtitle.starts_with("\xE2\x89\x88 0.666"));
+}
+
 TEST_CASE("calc: expressions without a finite real result report a diagnostic", "[plugins][calc]") {
     CHECK(diagnostic_for("1/0") == "Division by zero");
     CHECK(diagnostic_for("1/(pi-pi)") == "Division by zero");
@@ -123,7 +132,7 @@ TEST_CASE("calc: a non-terminating rational shows as a fraction", "[plugins][cal
     CHECK(actions_of(item) == std::vector<std::string>{"Copy=2/3", "Copy approximation=" + approximation});
 
     CHECK(item_for("-1/7").completion == "(-1/7)");
-    CHECK(item_for("-2.5").completion == "(-2.5)");
+    CHECK(item_for("-5/2").completion == "(-2.5)");
     // the parenthesized completion chains without binding the operator to a part of it
     CHECK(title_of("(2/3)^2") == "4/9");
 }
@@ -153,7 +162,7 @@ TEST_CASE("calc: exact values beyond the limits continue approximately", "[plugi
     CHECK(power.subtitle == "3^1000000");
     // 12 042 digits exceed the length of an exact title
     CHECK(title_of("2^40000").ends_with("e12041"));
-    CHECK(title_of("1e999999").starts_with("1e999999"));
+    CHECK(title_of("1e999999+1") == "1e999999");
 }
 
 TEST_CASE("calc: a unit lists every other unit of its kind", "[plugins][calc]") {

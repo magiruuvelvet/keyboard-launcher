@@ -253,7 +253,7 @@ A complete expression without a finite real result reports a plugin diagnostic t
 
 ### 8.4 Result item
 
-A query without a unit part pushes one item. Its first action, "Copy", is a `copy` of the title. When the subtitle shows the decimal approximation, a second action "Copy approximation" copies it without the `≈ ` mark.
+A query without a unit part pushes one item, unless the title would repeat the query with surrounding whitespace removed and the subtitle shows no approximation. A lone number such as `42` or `-5` then yields nothing, while `1e3`, `0xff` or `pi` still show their value. The item's first action, "Copy", is a `copy` of the title. When the subtitle shows the decimal approximation, a second action "Copy approximation" copies it without the `≈ ` mark.
 
 | Result | Title | Subtitle |
 |---|---|---|
