@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `http-status` with a static IANA table. Next: host diagnostics as message templates. Plan 0001 is at spec revision 34 and impl revision 29; 0002 is at revision 12 with only `mpv`, `calc`, `unicode`, `desktop-entries` and `http-status` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 147 test cases. Other 0002 plugins still need their revision.
+Last landed: `mpv` with libffmpegthumbnailer thumbnails. Next: host diagnostics as message templates. Plan 0001 is at spec revision 34 and impl revision 29; 0002 is at revision 13 with only `mpv`, `calc`, `unicode`, `desktop-entries` and `http-status` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 160 test cases. `mpv` is untested against a real player.
 
 ## References
 
@@ -57,12 +57,13 @@ The order is the intended implementation order and may be resorted.
 29. [x] Plugins: unicode, ICU, name mode
 30. [x] CLI: `--print-example-config`, per-plugin snippets
 31. [x] Config: regex trigger `completion` for help entries
-32. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
-33. [ ] 0002 plugins: freerdp
-34. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
-35. [ ] 0002 plugins: dns, virsh, pass
-36. [x] 0002 plugins: http-status, static IANA table
-37. [ ] 0004: resize flash while typing (low priority)
+32. [x] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`
+33. [ ] Plugins: desktop entries
+34. [ ] 0002 plugins: freerdp
+35. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
+36. [ ] 0002 plugins: dns, virsh, pass
+37. [x] 0002 plugins: http-status, static IANA table
+38. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
 

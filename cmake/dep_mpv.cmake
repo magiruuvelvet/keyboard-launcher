@@ -1,0 +1,1 @@
+kbd_launcher_feature_pkg(KBD_LAUNCHER_BUILD_MPV_THUMBNAILS KBD_LAUNCHER_MPV_THUMBNAILS "mpv thumbnails" MPV_THUMBNAILS libffmpegthumbnailer)

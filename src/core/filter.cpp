@@ -9,10 +9,6 @@
 
 namespace {
 
-char ascii_lower(char c) {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
 // plugin strings may carry a null pointer with a length
 std::string_view safe_view(kbl_str str) {
     return str.ptr != nullptr ? std::string_view{str.ptr, str.len} : std::string_view{};
@@ -24,7 +20,7 @@ bool contains_folded(std::string_view text, std::string_view term) {
     }
     for (std::size_t start = 0; start + term.size() <= text.size(); ++start) {
         std::size_t i = 0;
-        while (i < term.size() && ascii_lower(text[start + i]) == ascii_lower(term[i])) {
+        while (i < term.size() && str_ascii_lower(text[start + i]) == str_ascii_lower(term[i])) {
             ++i;
         }
         if (i == term.size()) {

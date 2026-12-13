@@ -7,6 +7,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 constexpr kbl_str str_from(std::string_view view) {
     return kbl_str{view.data(), view.size()};
@@ -22,6 +23,42 @@ constexpr bool str_ascii_space(char c) {
 
 constexpr bool str_ascii_digit(char c) {
     return c >= '0' && c <= '9';
+}
+
+constexpr char str_ascii_lower(char c) {
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+// ASCII letters compare case-insensitively, all other bytes exactly
+constexpr bool str_ascii_iequal(std::string_view a, std::string_view b) {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (str_ascii_lower(a[i]) != str_ascii_lower(b[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// the runs of text between ASCII whitespace
+inline std::vector<std::string_view> str_words(std::string_view text) {
+    std::vector<std::string_view> words;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        if (str_ascii_space(text[pos])) {
+            ++pos;
+            continue;
+        }
+        std::size_t end = pos;
+        while (end < text.size() && !str_ascii_space(text[end])) {
+            ++end;
+        }
+        words.push_back(text.substr(pos, end - pos));
+        pos = end;
+    }
+    return words;
 }
 
 // without leading and trailing ASCII whitespace
@@ -48,6 +85,16 @@ inline std::string str_translate(
     if (len > 0) {
         // the NUL lands on the terminator std::string keeps past its size
         host->translate(instance, &message, out.data(), len + 1);
+    }
+    return out;
+}
+
+// a path through the host's expand path service. empty where the host refuses the path
+inline std::string str_expand_path(const kbl_host *host, kbl_instance *instance, std::string_view path) {
+    const std::size_t len = host->expand_path(instance, str_from(path), nullptr, 0);
+    std::string out(len, '\0');
+    if (len > 0) {
+        host->expand_path(instance, str_from(path), out.data(), len + 1);
     }
     return out;
 }

@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 12, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 13, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`) and 11 (`http-status`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -95,6 +95,7 @@ A random item's completion is the current query with its trailing whitespace tog
 ### 3.4 Status item
 
 - The status item reads `media-title` and `pause`. Its title is the media title, its subtitle states whether playback is paused, and its image is the icon theme name `media-playback-pause` while playing or `media-playback-start` while paused.
+- An mpv without media reports `media-title` as unavailable. The title then states that nothing is playing.
 - Its only action, "Toggle pause", is an `invoke` that cycles `pause` and returns "keep shown". The re-run query then shows the new state.
 
 ### 3.5 Thumbnails

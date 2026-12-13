@@ -2,6 +2,7 @@
 
 #include "core/filter.h"
 #include "core/i18n.h"
+#include "core/paths.h"
 #include "core/plugin_abi.h"
 #include "core/plugin_loader.h"
 #include "core/results.h"
@@ -12,6 +13,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,12 +23,27 @@
 // what a bundled plugin pushed through the services of test_plugin_host
 struct test_recorder final {
     std::string plugin; // the descriptor id, which is also the translation domain
+    // a key given several times is a list, in order
     std::vector<std::pair<std::string, std::string>> settings;
     u32 item_cap = 100;
+    std::string private_dir;
+    std::string config_dir = "/config";
+    std::string home = "/home/user";
+    std::optional<section_layout> layout;
     std::vector<result_item> items;
     std::vector<std::string> diagnostics;
     std::vector<std::string> errors; // why the host would drop an item
+    std::vector<result_action> follow_ups;
+    std::vector<image_update> images; // guarded by test_recorder_mutex, plugin threads add to it
 };
+
+// set image is the only service the plugins call from their own threads
+inline std::mutex test_recorder_mutex;
+
+inline std::vector<image_update> test_recorded_images(const test_recorder &rec) {
+    const std::lock_guard<std::mutex> lock{test_recorder_mutex};
+    return rec.images;
+}
 
 // the instance token is the test's recorder, which the plugin passes back without dereferencing
 inline test_recorder *test_recorder_of(kbl_instance *instance) {
@@ -45,8 +62,9 @@ inline kbl_host test_plugin_host() {
     };
     // std::string keeps the NUL the host guarantees
     host.setting = +[](kbl_instance *instance, kbl_str key, u32 index, kbl_str *out) {
+        u32 seen = 0;
         for (const auto &[name, value] : test_recorder_of(instance)->settings) {
-            if (name == str_view(key) && index == 0) {
+            if (name == str_view(key) && seen++ == index) {
                 *out = str_from(value);
                 return true;
             }
@@ -55,6 +73,42 @@ inline kbl_host test_plugin_host() {
     };
     host.item_cap = +[](kbl_instance *instance) {
         return test_recorder_of(instance)->item_cap;
+    };
+    host.private_dir = +[](kbl_instance *instance) {
+        return str_from(test_recorder_of(instance)->private_dir);
+    };
+    host.config_dir = +[](kbl_instance *instance) {
+        return str_from(test_recorder_of(instance)->config_dir);
+    };
+    host.expand_path = +[](kbl_instance *instance, kbl_str path, char *out, std::size_t capacity) -> std::size_t {
+        const std::string result = paths_expand_home(str_view(path), test_recorder_of(instance)->home);
+        if (out != nullptr && capacity > result.size()) {
+            std::memcpy(out, result.data(), result.size() + 1);
+        }
+        return result.size();
+    };
+    host.set_layout = +[](kbl_instance *instance, u64, u32 layout) {
+        section_layout value = section_layout::list;
+        if (results_layout(layout, &value)) {
+            test_recorder_of(instance)->layout = value;
+        }
+    };
+    host.set_image = +[](kbl_instance *instance, u64, kbl_str key, u32 kind, kbl_str ref) {
+        image_update update;
+        update.key = str_view(key);
+        std::string error;
+        // Catch2 assertions are not thread-safe. an image without a kind carries the error instead
+        if (!results_copy_image(kind, ref, &update.image, &error)) {
+            update.image = item_image{image_kind::none, error};
+        }
+        const std::lock_guard<std::mutex> lock{test_recorder_mutex};
+        test_recorder_of(instance)->images.push_back(std::move(update));
+    };
+    host.follow_up = +[](kbl_instance *instance, const kbl_action *action) {
+        result_action copied;
+        std::string error;
+        REQUIRE(results_copy_action(*action, &copied, &error));
+        test_recorder_of(instance)->follow_ups.push_back(std::move(copied));
     };
     host.is_canceled = +[](kbl_instance *, u64) {
         return false;
@@ -105,21 +159,50 @@ inline const kbl_plugin *test_load_bundled_plugin(std::string_view id, plugin_mo
     return module->descriptor;
 }
 
-// creates an instance, runs one query whose capture 1 is text or unset, and destroys it. the
-// query itself is text
-inline void test_run_plugin_query(test_recorder *rec, std::optional<std::string_view> text) {
+// an instance of the recorder's plugin, created at once and destroyed on scope exit unless
+// test_session_destroy came first
+struct test_plugin_session final {
+    test_recorder *rec;
     plugin_module module;
-    const kbl_plugin *plugin = test_load_bundled_plugin(rec->plugin, &module);
-    const kbl_host host = test_plugin_host();
+    kbl_host host;
+    const kbl_plugin *plugin = nullptr;
     void *state = nullptr;
-    REQUIRE(plugin->create(&host, test_instance_of(rec), &state));
 
+    explicit test_plugin_session(test_recorder *r) : rec(r), host(test_plugin_host()) {
+        this->plugin = test_load_bundled_plugin(r->plugin, &this->module);
+        REQUIRE(this->plugin->create(&this->host, test_instance_of(r), &this->state));
+    }
+
+    ~test_plugin_session() {
+        if (this->state != nullptr) {
+            this->plugin->destroy(this->state);
+        }
+    }
+
+    test_plugin_session(const test_plugin_session &) = delete;
+    test_plugin_session &operator=(const test_plugin_session &) = delete;
+};
+
+// joins every plugin thread, after which the recorder is complete
+inline void test_session_destroy(test_plugin_session *session) {
+    if (session->state != nullptr) {
+        session->plugin->destroy(session->state);
+        session->state = nullptr;
+    }
+}
+
+// one query of generation 1 whose capture 1 is text or unset. the query itself is text
+inline void test_session_query(test_plugin_session *session, std::optional<std::string_view> text) {
     const std::string capture{text.value_or("")};
     const kbl_str captures[] = {str_from(capture), str_from(capture)};
     const bool capture_set[] = {true, text.has_value()};
     const kbl_match match{str_from(capture), 0, captures, capture_set, 2};
-    plugin->query(state, 1, &match);
-    plugin->destroy(state);
+    session->plugin->query(session->state, 1, &match);
+    CHECK(session->rec->errors.empty());
+}
 
-    CHECK(rec->errors.empty());
+// creates an instance, runs one query as test_session_query does, and destroys it
+inline void test_run_plugin_query(test_recorder *rec, std::optional<std::string_view> text) {
+    test_plugin_session session{rec};
+    test_session_query(&session, text);
 }

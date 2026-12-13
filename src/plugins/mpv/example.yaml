@@ -1,0 +1,14 @@
+
+  # any query searches the library, "mpv random" draws random picks, "mpv" adds the player state
+  - name: "videos"
+    title: "Videos"
+    plugin: "mpv"
+    # keeps thumbnails across restarts
+    private_dir: "persistent"
+    triggers:
+      - match: "any"
+    settings:
+      root: "~/Videos"
+      extensions: ["mkv", "mp4", "webm"]
+      # the player is started with --input-ipc-server set to this path
+      socket: "~/.cache/mpv-socket"

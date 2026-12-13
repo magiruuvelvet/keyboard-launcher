@@ -69,7 +69,7 @@ add_dependencies(kbd_launcher_tests
 
 # bundled plugins share one output directory, the first built one gives it
 set(bundled_plugin_dir "")
-foreach(plugin IN ITEMS unicode calc http_status)
+foreach(plugin IN ITEMS mpv unicode calc http_status)
     if(TARGET kbd_launcher_plugin_${plugin})
         target_sources(kbd_launcher_tests PRIVATE plugins/${plugin}_test.cpp)
         add_dependencies(kbd_launcher_tests kbd_launcher_plugin_${plugin})
@@ -78,6 +78,11 @@ foreach(plugin IN ITEMS unicode calc http_status)
         endif()
     endif()
 endforeach()
+
+if(KBD_LAUNCHER_BUILD_MPV_THUMBNAILS)
+    target_compile_definitions(kbd_launcher_tests PRIVATE KBD_LAUNCHER_MPV_THUMBNAILS)
+endif()
+
 if(NOT bundled_plugin_dir STREQUAL "")
     target_compile_definitions(kbd_launcher_tests PRIVATE
         KBD_LAUNCHER_TEST_BUNDLED_PLUGIN_DIR="${bundled_plugin_dir}"
