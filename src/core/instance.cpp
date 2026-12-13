@@ -22,6 +22,7 @@
 #include <new>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_set>
 #include <utility>
@@ -68,6 +69,7 @@ struct kbl_instance final {
     u32 item_cap = 0;
     std::string private_dir;
     std::string config_dir;
+    std::string home;
     wake_notify notify;
     const Catalog *catalog = nullptr;
 
@@ -611,16 +613,38 @@ bool translate_copy(const kbl_instance *instance, const kbl_message *message, st
     return i18n_translate(instance->domain, copied, out);
 }
 
-size_t host_translate(kbl_instance *instance, const kbl_message *message, char *out, size_t capacity) {
-    std::string result;
-    if (!translate_copy(instance, message, &result)) {
-        result.clear();
-    }
+// the buffer contract shared by translate and expand_path
+size_t write_plugin_buffer(std::string_view result, char *out, size_t capacity) {
     if (out != nullptr && capacity > result.size()) {
         std::memcpy(out, result.data(), result.size());
         out[result.size()] = '\0';
     }
     return result.size();
+}
+
+size_t host_translate(kbl_instance *instance, const kbl_message *message, char *out, size_t capacity) {
+    std::string result;
+    if (!translate_copy(instance, message, &result)) {
+        result.clear();
+    }
+    return write_plugin_buffer(result, out, capacity);
+}
+
+size_t host_expand_path(kbl_instance *instance, kbl_str path, char *out, size_t capacity) {
+    std::string text;
+    const str_status status = str_copy(path, &text);
+    if (status != str_status::ok) {
+        log_print(instance->name, "expand_path discarded: {}", str_status_message("path", path, status));
+        return write_plugin_buffer("", out, capacity);
+    }
+    std::string result = paths_expand_home(text, instance->home);
+    if (result.size() > KBL_MAX_STR_LEN) {
+        log_print(
+            instance->name, "expand_path discarded: the result is {} bytes long, the limit is {}", result.size(),
+            +KBL_MAX_STR_LEN);
+        result.clear();
+    }
+    return write_plugin_buffer(result, out, capacity);
 }
 
 const kbl_host HOST_SERVICES = {
@@ -641,6 +665,7 @@ const kbl_host HOST_SERVICES = {
     yaml_doc_node,
     host_yaml_free,
     host_translate,
+    host_expand_path,
 };
 
 const kbl_host *host_services() {
@@ -693,6 +718,7 @@ instance_ptr instance_start(instance_params params) {
     instance->item_cap = params.item_cap;
     instance->private_dir = std::move(params.private_dir);
     instance->config_dir = std::move(params.config_dir);
+    instance->home = std::move(params.home);
     instance->notify = params.notify;
     instance->catalog = params.catalog;
     instance->worker = std::thread{worker_main, instance};

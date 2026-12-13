@@ -22,6 +22,7 @@ struct instance_params final {
     u32 item_cap = 0;
     std::string private_dir;
     std::string config_dir;
+    std::string home; // absolute, what expand_path puts in place of "~"
     // called from the worker or a plugin thread, without any instance lock held, whenever the
     // instance's updates go from drained to pending
     wake_notify notify;

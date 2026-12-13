@@ -164,6 +164,7 @@ bool load_instance(host *h, const config_instance &source, host_instance *out, s
     start.item_cap = config_item_cap(h->cfg, source);
     start.private_dir = std::move(dir);
     start.config_dir = h->paths.config_dir;
+    start.home = h->paths.home;
     start.notify.fn = notify_host;
     start.notify.context = h;
     start.catalog = is_builtin(source) ? &h->catalog : nullptr;

@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: image kinds with `text` images. Next: host diagnostics as message templates. Plan 0001 is at spec revision 31 and impl revision 28; 0002 is at revision 7 with only `mpv`, `unicode` and `desktop-entries` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 114 test cases. Other 0002 plugins still need their revision.
+Last landed: the `expand path` service. Next: host diagnostics as message templates. Plan 0001 is at spec revision 31 and impl revision 28; 0002 is at revision 7 with only `mpv`, `unicode` and `desktop-entries` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 115 test cases. Other 0002 plugins still need their revision.
 
 ## References
 
@@ -53,7 +53,7 @@ The order is the intended implementation order and may be resorted.
 25. [ ] i18n: host diagnostics as message templates, rendered when shown
 26. [ ] 0002 revision: plugin helper home
 27. [x] ABI: image kinds, `text` images drawn in the icon slot
-28. [ ] ABI: `expand path` service
+28. [x] ABI: `expand path` service
 29. [ ] Plugins: unicode, ICU
 30. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
 31. [ ] 0002 plugins: freerdp

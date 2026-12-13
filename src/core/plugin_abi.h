@@ -212,6 +212,11 @@ typedef struct kbl_host {
      * length without the NUL either way. invalid UTF-8, an invalid argument name, an empty
      * singular or an exceeded limit yields an empty result and 0, and is logged */
     size_t (*translate)(kbl_instance *instance, const kbl_message *message, char *out, size_t capacity);
+    /* replaces a "~" that is the whole path or followed by '/' with the home directory and leaves
+     * every other path unchanged, "~user" and relative paths included. writes into out under the
+     * contract of translate. invalid UTF-8 or a result above KBL_MAX_STR_LEN yields an empty
+     * result and 0, and is logged */
+    size_t (*expand_path)(kbl_instance *instance, kbl_str path, char *out, size_t capacity);
 } kbl_host;
 
 /* all calls run serially on the instance's worker thread. host and instance stay valid until

@@ -60,7 +60,6 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 
 - Builtin sources implement the same descriptor and run on the same worker machinery. They reach the host through two core functions outside the ABI, both taking the instance token: `instance_request`, called during `invoke`, returns a quit or reload request with the invoke result, and `instance_catalog` returns the `Catalog` the host fills on every load and updates on create failures.
 - The help filter helpers live in `builtin.cpp` until a bundled plugin needs the same filter rule.
-- `kbl_host` gains `size_t (*expand_path)(kbl_instance *instance, kbl_str path, char *out, size_t capacity)`, appended after `translate`. The host side wraps `paths_expand_home` with the home directory from `host_paths` and shares the buffer write with `translate`. Tests cover `~`, `~/x`, `~user`, a relative path, a too small buffer and invalid UTF-8.
 
 ## Translation
 

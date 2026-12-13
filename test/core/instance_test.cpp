@@ -607,6 +607,35 @@ TEST_CASE("instance: translate writes only a result that fits with its NUL", "[i
     CHECK(buffer[0] == '\0');
 }
 
+TEST_CASE("instance: expand path resolves a leading ~ into the plugin buffer", "[instance]") {
+    probe p;
+    instance_params params = make_params(&p);
+    params.home = "/home/u";
+    instance_ptr instance = start(&p, std::move(params));
+    const auto expand = [&p](kbl_str path) {
+        char buffer[64];
+        std::memset(buffer, 'x', sizeof(buffer));
+        const std::size_t len = p.host->expand_path(p.instance, path, buffer, sizeof(buffer));
+        return fmt::format("{} {}", len, buffer[0] == 'x' ? "<untouched>" : std::string_view{buffer});
+    };
+
+    CHECK(expand(str_from("~")) == "7 /home/u");
+    CHECK(expand(str_from("~/Videos")) == "14 /home/u/Videos");
+    CHECK(expand(str_from("~other/x")) == "8 ~other/x");
+    CHECK(expand(str_from("rel/~")) == "5 rel/~");
+    CHECK(expand(str_from("\xff")) == "0 ");
+    CHECK(expand(kbl_str{nullptr, 2}) == "0 ");
+
+    // the home directory can push a path within the limit beyond it
+    const std::string longest = "~/" + std::string(KBL_MAX_STR_LEN - 2, 'a');
+    CHECK(p.host->expand_path(p.instance, str_from(longest), nullptr, 0) == 0);
+
+    char small[14];
+    std::memset(small, 'x', sizeof(small));
+    CHECK(p.host->expand_path(p.instance, str_from("~/Videos"), small, sizeof(small)) == 14);
+    CHECK(small[0] == 'x');
+}
+
 TEST_CASE("instance: destroy cancels a running query", "[instance]") {
     probe p;
     p.on_query = block_until_canceled;
