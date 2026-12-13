@@ -26,9 +26,14 @@ inline std::string_view mpv_video_name(const mpv_video &video) {
 // dir and a relative path below it
 std::string mpv_join(std::string_view dir, std::string_view relative);
 
-// the regular files below root whose extension is listed, sorted bytewise by relative path.
-// symbolic links to files are followed, those to directories are not. false with cause when root
-// can't be read. every other unreadable directory is skipped and described in skipped
+struct mpv_scan_rules final {
+    std::string root;
+    std::vector<std::string> extensions; // without the dot, ASCII case-insensitive
+    bool hide_dot_directories = true;    // directories below root whose name starts with '.'
+};
+
+// the regular files below the root whose extension is listed, sorted bytewise by relative path.
+// symbolic links to files are followed, those to directories are not. false with cause when the
+// root can't be read. every other unreadable directory is skipped and described in skipped
 bool mpv_library_scan(
-    const std::string &root, std::span<const std::string> extensions, std::vector<mpv_video> *out, std::string *cause,
-    std::vector<std::string> *skipped);
+    const mpv_scan_rules &rules, std::vector<mpv_video> *out, std::string *cause, std::vector<std::string> *skipped);

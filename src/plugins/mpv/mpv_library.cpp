@@ -46,9 +46,9 @@ bool is_listed_file(const std::string &path, const struct stat &link_info) {
 
 // reads one directory, appending videos to out and subdirectories to pending
 bool scan_dir(
-    const std::string &root, const std::string &relative, std::span<const std::string> extensions,
-    std::vector<mpv_video> *out, std::vector<std::string> *pending, std::string *cause) {
-    const std::string dir_path = relative.empty() ? root : mpv_join(root, relative);
+    const mpv_scan_rules &rules, const std::string &relative, std::vector<mpv_video> *out,
+    std::vector<std::string> *pending, std::string *cause) {
+    const std::string dir_path = relative.empty() ? rules.root : mpv_join(rules.root, relative);
 
     DIR *dir = ::opendir(dir_path.c_str());
     if (dir == nullptr) {
@@ -63,7 +63,7 @@ bool scan_dir(
         }
 
         std::string child = relative.empty() ? std::string{name} : relative + "/" + std::string{name};
-        const std::string child_path = mpv_join(root, child);
+        const std::string child_path = mpv_join(rules.root, child);
 
         struct stat info{};
         if (::lstat(child_path.c_str(), &info) != 0) {
@@ -71,11 +71,13 @@ bool scan_dir(
         }
 
         if (S_ISDIR(info.st_mode)) {
-            pending->push_back(std::move(child));
+            if (!rules.hide_dot_directories || name.front() != '.') {
+                pending->push_back(std::move(child));
+            }
             continue;
         }
 
-        const std::size_t stem_len = listed_stem_len(name, extensions);
+        const std::size_t stem_len = listed_stem_len(name, rules.extensions);
         if (stem_len == 0 || !is_listed_file(child_path, info)) {
             continue;
         }
@@ -101,14 +103,13 @@ std::string mpv_join(std::string_view dir, std::string_view relative) {
 }
 
 bool mpv_library_scan(
-    const std::string &root, std::span<const std::string> extensions, std::vector<mpv_video> *out, std::string *cause,
-    std::vector<std::string> *skipped) {
+    const mpv_scan_rules &rules, std::vector<mpv_video> *out, std::string *cause, std::vector<std::string> *skipped) {
     out->clear();
     skipped->clear();
 
     // directories still to read, an explicit stack keeps deep trees off the call stack
     std::vector<std::string> pending;
-    if (!scan_dir(root, {}, extensions, out, &pending, cause)) {
+    if (!scan_dir(rules, {}, out, &pending, cause)) {
         return false;
     }
 
@@ -116,7 +117,7 @@ bool mpv_library_scan(
         const std::string relative = std::move(pending.back());
         pending.pop_back();
         std::string dir_cause;
-        if (!scan_dir(root, relative, extensions, out, &pending, &dir_cause)) {
+        if (!scan_dir(rules, relative, out, &pending, &dir_cause)) {
             skipped->push_back(std::move(dir_cause));
         }
     }

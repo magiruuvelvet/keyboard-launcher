@@ -39,8 +39,7 @@ constexpr u32 VIDEO_ACTIONS = 4;
 struct mpv_state final {
     const kbl_host *host;
     kbl_instance *instance;
-    std::string root;
-    std::vector<std::string> extensions;
+    mpv_scan_rules scan;
     std::string socket;
     std::vector<std::string> player;
     std::vector<std::string> random_prefix; // words
@@ -121,6 +120,20 @@ std::string read_path(const kbl_host *host, kbl_instance *instance, std::string_
     return path;
 }
 
+// false for a value other than "true" or "false". an absent setting keeps out unchanged
+bool read_bool(const kbl_host *host, kbl_instance *instance, std::string_view key, bool *out) {
+    kbl_str value{};
+    if (!host->setting(instance, str_from(key), 0, &value)) {
+        return true;
+    }
+    const std::string_view text = str_view(value);
+    if (text != "true" && text != "false") {
+        return false;
+    }
+    *out = text == "true";
+    return true;
+}
+
 std::vector<std::string> read_words(
     const kbl_host *host, kbl_instance *instance, std::string_view key, std::string_view fallback) {
     kbl_str value{};
@@ -136,8 +149,8 @@ std::vector<std::string> read_words(
 
 // false with the reason in error
 bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, std::string *error) {
-    s->root = read_path(host, instance, "root");
-    if (s->root.empty()) {
+    s->scan.root = read_path(host, instance, "root");
+    if (s->scan.root.empty()) {
         *error = "root is required";
         return false;
     }
@@ -148,7 +161,12 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, s
         return false;
     }
 
-    s->extensions = setting_list(host, instance, "extensions");
+    s->scan.extensions = setting_list(host, instance, "extensions");
+    if (!read_bool(host, instance, "hide_dot_directories", &s->scan.hide_dot_directories)) {
+        *error = "hide_dot_directories is neither \"true\" nor \"false\"";
+        return false;
+    }
+
     s->player = setting_list(host, instance, "player");
     if (s->player.empty()) {
         s->player.emplace_back("mpv");
@@ -181,16 +199,16 @@ bool ensure_library(mpv_state *s, u64 generation) {
         return true;
     }
 
-    if (s->extensions.empty()) {
+    if (s->scan.extensions.empty()) {
         report(*s, generation, "No extensions are set, which leaves the library empty");
         return false;
     }
 
     std::string cause;
     std::vector<std::string> skipped;
-    if (!mpv_library_scan(s->root, s->extensions, &s->library, &cause, &skipped)) {
+    if (!mpv_library_scan(s->scan, &s->library, &cause, &skipped)) {
         log_line(*s, cause);
-        const kbl_arg args[] = {{str_from("root"), str_from(s->root)}};
+        const kbl_arg args[] = {{str_from("root"), str_from(s->scan.root)}};
         report(*s, generation, "Cannot read the library at {root}", args);
         return false;
     }
@@ -213,14 +231,14 @@ const mpv_video *find_video(const mpv_state &s, std::string_view key) {
 }
 
 std::string source_path(const mpv_state &s, const mpv_video &video) {
-    return mpv_join(s.root, video.path);
+    return mpv_join(s.scan.root, video.path);
 }
 
 std::string directory_path(const mpv_state &s, const mpv_video &video) {
     if (video.name_offset == 0) {
-        return s.root;
+        return s.scan.root;
     }
-    return mpv_join(s.root, std::string_view{video.path}.substr(0, video.name_offset - 1));
+    return mpv_join(s.scan.root, std::string_view{video.path}.substr(0, video.name_offset - 1));
 }
 
 enum class query_mode {

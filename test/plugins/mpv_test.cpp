@@ -308,6 +308,23 @@ TEST_CASE("mpv: the library follows file symlinks but not directory symlinks", "
     CHECK(keys_for(&f, " ") == std::vector<std::string>{"linked.mkv", "real/clip.mkv"});
 }
 
+TEST_CASE("mpv: directories below the root whose name starts with a dot", "[plugins][mpv]") {
+    mpv_fixture f{".hidden/a.mkv", "shown/.trash/b.mkv", "shown/.c.mkv", "d.mkv"};
+    const std::string dot_root = paths_join(f.scratch.path, ".videos");
+    REQUIRE(::rename(f.root.c_str(), dot_root.c_str()) == 0);
+    f.rec.settings[0].second = dot_root;
+
+    SECTION("are hidden by default, unlike files and a dot root") {
+        CHECK(keys_for(&f, " ") == std::vector<std::string>{"d.mkv", "shown/.c.mkv"});
+    }
+    SECTION("are listed when the setting is false") {
+        f.rec.settings.emplace_back("hide_dot_directories", "false");
+        CHECK(
+            keys_for(&f, " ") ==
+            std::vector<std::string>{".hidden/a.mkv", "d.mkv", "shown/.c.mkv", "shown/.trash/b.mkv"});
+    }
+}
+
 TEST_CASE("mpv: a video item", "[plugins][mpv]") {
     mpv_fixture f{"Concerts/Live/Encore.mkv"};
     test_run_plugin_query(&f.rec, "encore");
@@ -409,6 +426,8 @@ TEST_CASE("mpv: settings that fail create", "[plugins][mpv]") {
     CHECK(create_fails(with("random_count", "12x")));
     CHECK(create_fails(with("timeout_ms", "2147483648")));
     CHECK(create_fails(with("timeout_ms", "")));
+    CHECK_FALSE(create_fails(with("hide_dot_directories", "true")));
+    CHECK(create_fails(with("hide_dot_directories", "yes")));
     CHECK(create_fails({{"socket", "/tmp/mpv.sock"}}));
     CHECK(create_fails({{"root", "/videos"}}));
 }

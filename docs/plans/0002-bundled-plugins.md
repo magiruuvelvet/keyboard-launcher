@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 13, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 14, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`) and 11 (`http-status`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -31,6 +31,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 ### 2.2 Settings
 
 - Integer settings are decimal strings. A malformed or out-of-range value fails `create` with a diagnostic.
+- Boolean settings are the strings `true` or `false`. Any other value fails `create` with a diagnostic.
 - Path settings expand a leading `~` through the host's `expand path` service (0001 section 10.3). Relative paths resolve against the config directory (0001 section 10.3).
 
 ### 2.3 Texts
@@ -50,6 +51,7 @@ Searches a video library, draws random picks from it and plays videos in mpv, wh
 |---|---|---|
 | `root` | required | Library directory, scanned recursively. |
 | `extensions` | none | File extensions considered, without the dot, ASCII case-insensitive. |
+| `hide_dot_directories` | `true` | Skip directories below `root` whose name starts with `.`. |
 | `socket` | required | Path of mpv's IPC socket. |
 | `player` | `mpv` | Player argv prefix. |
 | `random_prefix` | `mpv random` | Leading words that select random mode. |
@@ -60,6 +62,7 @@ Searches a video library, draws random picks from it and plays videos in mpv, wh
 ### 3.1 Library
 
 - The library holds every regular file below `root` whose extension is listed. Symbolic links to files are followed, symbolic links to directories are not. Unreadable directories are skipped and logged.
+- With `hide_dot_directories`, a directory below `root` whose name starts with `.` is not entered. Files whose name starts with `.` stay listed, and so does a `root` whose own name starts with `.`.
 - Without `extensions`, or with an empty list, search and random queries yield no items and report a plugin diagnostic that says so. `create` does not fail.
 - The library is scanned on the first search or random query and kept for the instance's lifetime. A reload therefore rescans. A missing or unreadable `root` reports a plugin diagnostic, and the next query scans again.
 - A file's relative path is its path relative to `root`. Its name is the last path component without extension.

@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `mpv` with libffmpegthumbnailer thumbnails. Next: host diagnostics as message templates. Plan 0001 is at spec revision 35 and impl revision 29; 0002 is at revision 13 with only `mpv`, `calc`, `unicode`, `desktop-entries` and `http-status` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 160 test cases. `mpv` is untested against a real player.
+Last landed: `mpv` with libffmpegthumbnailer thumbnails. Next: host diagnostics as message templates. Plan 0001 is at spec revision 35 and impl revision 29; 0002 is at revision 14 with only `mpv`, `calc`, `unicode`, `desktop-entries` and `http-status` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 161 test cases. `mpv` is untested against a real player.
 
 ## References
 
