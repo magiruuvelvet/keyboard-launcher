@@ -1,8 +1,8 @@
 # keyboard-launcher: bundled plugins
 
-Revision 14, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 15, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
-> **Partly a draft.** Sections 3 (`mpv`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`) and 11 (`http-status`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
+> **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`) and 11 (`http-status`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
 ## 1. Scope
 
@@ -121,28 +121,49 @@ Launches connections from a static list.
 | Setting | Default | Meaning |
 |---|---|---|
 | `file` | required | Path of the connection file. |
+| `icon` | `preferences-desktop-remote-desktop` | Image of every item, an icon theme name or a path (section 4.2). |
 
 The connection file is YAML:
 
 ```yaml
 connections:
   - name: "work-pc"
-    description: "Office workstation"
-    argv: ["xfreerdp", "/v:10.0.0.5", "/u:me", "/dynamic-resolution"]
+    argv: ["xfreerdp", "/v:10.0.0.5", "/u:me", "/p:secret", "/dynamic-resolution"]
   - name: "lab"
-    argv: ["wlfreerdp", "/v:lab.lan"]
+    argv: ["/usr/bin/sdl3-freerdp3", "/v:lab.lan"]
 ```
 
 | Key | Required | Meaning |
 |---|---|---|
 | `connections[].name` | yes | Unique display name. |
-| `connections[].description` | no | Subtitle. |
 | `connections[].argv` | yes | Complete command line including the client executable. |
 
-- The file is read during `create`. Unknown keys, duplicate names, an empty `argv` or a parse error fail `create` with a diagnostic that includes the line. 0001 section 8.3 then surfaces it in the `reload` response.
-- Items appear in file order, filtered by capture 1 over name and description. Without a filter, all connections are shown.
-- The subtitle is the description, or `argv[0]` when there is none. The argv itself is never displayed, since it may hold credentials.
-- The only action is `spawn` of `argv`.
+### 4.1 Connection file rules
+
+- The file is read during `create`. Every violation below fails `create` with a diagnostic that includes the line. 0001 section 8.3 then surfaces it in the `reload` response.
+- Unknown keys, duplicate names, an empty `argv` and parse errors are violations.
+- The last path component of `argv[0]`, the text after its last `/`, must be `xfreerdp`, `wlfreerdp`, `sdl-freerdp`, `sdl2-freerdp` or `sdl3-freerdp`, each optionally followed by `3`. A directory part such as `/usr/bin/` is allowed and left to spawn (0001 section 6.3).
+- The arguments after `argv[0]` must hold exactly one that starts with `/v:` and has a non-empty value, and at most one that starts with `/u:`. Prefixes compare exactly, case included.
+
+### 4.2 Items
+
+- Items appear in file order. The layout is `list`, and items carry no completion.
+- Every item has the same image from `icon`. A value containing `/` is a path setting (section 2.2) and becomes a `file` image, any other value an `icon` image, a theme icon name. An empty value fails `create` with a diagnostic.
+- The default `preferences-desktop-remote-desktop` is not part of the Icon Naming Specification, which has no remote desktop name. A theme without it leaves the host's fallback image.
+- The key and title are the name.
+- The subtitle is the `/v:` value, preceded by the `/u:` value and `@` when `/u:` is present with a non-empty value, such as `me@10.0.0.5`. Both values are shown verbatim, a port or domain included.
+- When an argument after `argv[0]` starts with `/p:`, the subtitle gains a space and `(⚿)` (`U+26BF SQUARED KEY`), such as `me@10.0.0.5 (⚿)`. The password itself is never displayed.
+- Capture 1 filters (section 2.1) over the name and the subtitle without the password hint. Without a filter, all connections are shown.
+
+### 4.3 Actions
+
+| Label | Kind | Payload |
+|---|---|---|
+| Connect | `spawn` | `argv`. |
+| Copy command | `copy` | `argv` as a POSIX shell command line. |
+
+- The command line joins the arguments with single spaces. An argument made only of ASCII letters, digits and the characters `_ @ % + = : , . / -` stays bare. Any other argument, the empty one included, is wrapped in `'` quotes, and each `'` inside it becomes `'\''`.
+- The copied command includes a `/p:` argument in plain text. The copy is `sensitive` (0001 section 6.3) exactly when such an argument exists.
 
 Example trigger: regex `rdp(?:\s+(.*))?`.
 
@@ -524,6 +545,9 @@ Example trigger: prefix `http `.
 - Content-derived thumbnail names were rejected because computing them requires reading the video, which a stable path-derived name avoids.
 - Encoding connections as `name = command line` strings in settings was rejected because it needs a quoting mini-syntax.
 - Nested mappings in instance settings were rejected because a separate file keeps the host schema flat.
+- A free-form connection description was rejected because user and host already identify the target.
+- A suffix match on `argv[0]` was rejected because it refuses the `3`-suffixed FreeRDP 3 binaries and accepts unrelated names that end in a client name.
+- Masking `/p:` in the copied command was rejected because the connection file stores it in plain text anyway, and a masked command no longer runs when pasted.
 - Driving libvirt through the `virsh` CLI was rejected because it means parsing output and starting helper processes from a multithreaded host.
 - Fetching secrets at query time was rejected because it keeps secrets in memory on every keystroke.
 - The DH Secret Service session was rejected because it adds a crypto dependency to protect a bus that only the user's own processes can read.

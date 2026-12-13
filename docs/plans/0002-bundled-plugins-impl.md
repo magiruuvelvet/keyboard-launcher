@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins implementation
 
-Revision 9, 2026-12-13. Specification: [`0002-bundled-plugins.md`](0002-bundled-plugins.md).
+Revision 10, 2026-12-13. Specification: [`0002-bundled-plugins.md`](0002-bundled-plugins.md).
 
 - Each plugin is a `MODULE` library under `src/plugins/<name>`.
 - Each plugin adds an `example.yaml` instance snippet and registers it with `kbd_launcher_example_snippet` at the rank listed in `cmake/example_config.cmake`.
@@ -16,6 +16,16 @@ Revision 9, 2026-12-13. Specification: [`0002-bundled-plugins.md`](0002-bundled-
 - `launcher` is read and validated in `create` into a template argv plus the index of the placeholder slot, or none. "Launch" then substitutes `{desktop}` per item with a plain non-rescanning replace.
 - No ABI service delivers the preferred languages yet. Until one exists, localized keys fall back to the unlocalized key, and the filter reads `Name` alone.
 - Tests cover the `Exec` rules (quoting escapes, unterminated quotes, a `"` inside an unquoted argument, `%%`, `%i` with and without `Icon`, `%c`, `%k`, dropped `%f`/`%U` arguments, unknown codes, two file codes), the string escapes before unquoting, `Hidden` and `Terminal` skips, `Type` other than `Application`, first-directory precedence, the `Actions` order with a missing group, the localized lookup order, a filter term that matches only the unlocalized `Name`, the selected `Name[...]` or a non-selected `Name[...]` (the last one matching nothing), the icon kinds including `~` and a relative path, a relative `Path` with and without `launcher`, and the launcher argv (path appended, `{desktop}` alone and inside a slot, twice in one slot, and each `create` failure).
+
+## freerdp
+
+- The plugin lives in `src/plugins/freerdp` as `kbd_launcher_plugin_freerdp` with output name `freerdp`, has no third-party dependency and registers its snippet at rank 20.
+- `create` reads `file` through `kbl_host::yaml_load` and walks the tree with `yaml_node` into a vector of connections holding name, argv, subtitle, password flag and the shell-quoted command, all computed once. The document is freed before `create` returns.
+- `icon` goes through `kbl_host::expand_path` and, when it contains `/`, is resolved against `kbl_host::config_dir` like the other path settings.
+- The `argv[0]` basename check, the subtitle builder and the shell quoting are free functions over string views, testable without a host.
+- `test_plugin_host` gains `yaml_load`, `yaml_node` and `yaml_free` backed by `core/yaml_doc.h`. The connection files are written to a `test_scratch.h` directory.
+- `unicode_test.cpp` and `mpv_test.cpp` each create an instance inline to check a `create` failure. A `test_plugin_create_fails` helper in `test_plugin.h` replaces both and serves freerdp.
+- Tests cover each `create` failure (unknown key, duplicate name, empty `argv`, a rejected client name such as `myxfreerdp`, a missing, empty or repeated `/v:`, a repeated `/u:`, an empty `icon`), the accepted client names with and without a directory and `3` suffix, the subtitle with and without `/u:` and with the `(⚿)` hint, the filter over name and subtitle but not the hint, the icon kinds (default, theme name, `~` path, relative path), and the copied command (bare and quoted arguments, an empty argument, an embedded `'`, `sensitive` with and without `/p:`).
 
 ## dns
 
