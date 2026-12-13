@@ -59,7 +59,6 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
 add_subdirectory(src/core)
 add_subdirectory(src/plugins/builtin)
-add_subdirectory(src/plugins/foo)
 
 if(KBD_LAUNCHER_BUILD_PLUGIN_UNICODE)
     add_subdirectory(src/plugins/unicode)
