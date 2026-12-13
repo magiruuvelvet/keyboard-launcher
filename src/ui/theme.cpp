@@ -84,6 +84,10 @@ constexpr int MENU_PADDING_V = 4;
 constexpr int MENU_ROW_MARGIN = 4;
 constexpr int MENU_ROW_PADDING_H = 8;
 constexpr int MENU_ROW_PADDING_V = 5;
+constexpr int FULL_TEXT_GAP = 2;
+constexpr int FULL_TEXT_PADDING_H = 8;
+constexpr int FULL_TEXT_PADDING_V = 5;
+constexpr int FULL_TEXT_MAX_LINES = 4;
 
 constexpr qreal DIM_OPACITY = 0.45;
 
@@ -173,6 +177,10 @@ Theme::Theme(QObject *parent) : QObject(parent) {
     this->dim_opacity = DIM_OPACITY;
     this->menu_width = MENU_WIDTH;
     this->menu_gap = MENU_GAP;
+    this->full_text_gap = FULL_TEXT_GAP;
+    this->full_text_max_lines = FULL_TEXT_MAX_LINES;
+    this->full_text_inset_h = BORDER_WIDTH + FULL_TEXT_PADDING_H;
+    this->full_text_inset_v = BORDER_WIDTH + FULL_TEXT_PADDING_V;
 
     this->input_height = text_height(this->font_input) + 2 * INPUT_PADDING_V;
     this->header_height = text_height(this->font_header) + HEADER_PADDING_TOP + HEADER_PADDING_BOTTOM;
@@ -194,10 +202,12 @@ int Theme::diagnostic_height(const QString &text, int window_width) const {
                            DIAGNOSTIC_PADDING_LEFT -
                            DIAGNOSTIC_PADDING_RIGHT;
 
-    // the same wrapping as the delegate's Text
+    // the same wrapping as the delegate's Text, which lays out with design metrics unless it uses
+    // Text.NativeRendering
     QTextLayout layout{text, this->font_diagnostic};
     QTextOption option;
     option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    option.setUseDesignMetrics(true);
     layout.setTextOption(option);
     qreal height = 0;
     layout.beginLayout();

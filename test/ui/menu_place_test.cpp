@@ -83,3 +83,49 @@ TEST_CASE("menu place: moved up to the screen's bottom edge", "[menu_place]") {
     anchor.screen = menu_rect{};
     CHECK(menu_place(anchor, MENU_WIDTH, MENU_HEIGHT).y == 294);
 }
+
+TEST_CASE("label place: below the item, centered on a grid cell or on a list item's text", "[menu_place]") {
+    menu_anchor anchor = anchor_in_window();
+    anchor.item = menu_rect{10, 250, 380, 44};
+    anchor.text_x = 62;
+    menu_rect r = label_place(anchor, 2, MENU_WIDTH, MENU_HEIGHT);
+    CHECK(r.x == 62);
+    CHECK(r.y == 296);
+    CHECK(r.width == MENU_WIDTH);
+    CHECK(r.height == MENU_HEIGHT);
+
+    anchor.grid = true;
+    anchor.item = menu_rect{200, 40, 60, 90};
+    r = label_place(anchor, 2, MENU_WIDTH, MENU_HEIGHT);
+    CHECK(r.x == 180);
+    CHECK(r.y == 132);
+}
+
+TEST_CASE("label place: above the item without room below on the screen", "[menu_place]") {
+    menu_anchor anchor = anchor_in_window();
+    anchor.screen = menu_rect{0, 0, 1000, 400};
+    anchor.item = menu_rect{10, 300, 380, 44};
+    anchor.text_x = 62;
+
+    CHECK(label_place(anchor, 2, MENU_WIDTH, 54).y == 346);
+    CHECK(label_place(anchor, 2, MENU_WIDTH, MENU_HEIGHT).y == 238);
+
+    anchor.screen = menu_rect{};
+    CHECK(label_place(anchor, 2, MENU_WIDTH, MENU_HEIGHT).y == 346);
+}
+
+TEST_CASE("label place: moved inward to the screen's left and right edges", "[menu_place]") {
+    menu_anchor anchor = anchor_in_window();
+    anchor.grid = true;
+    anchor.screen = menu_rect{100, 0, 900, 1000};
+
+    anchor.item = menu_rect{110, 40, 60, 90};
+    CHECK(label_place(anchor, 2, MENU_WIDTH, MENU_HEIGHT).x == 100);
+    anchor.item = menu_rect{930, 40, 60, 90};
+    CHECK(label_place(anchor, 2, MENU_WIDTH, MENU_HEIGHT).x == 900);
+    // the left edge wins for a label wider than the screen
+    CHECK(label_place(anchor, 2, 2000, MENU_HEIGHT).x == 100);
+
+    anchor.screen = menu_rect{};
+    CHECK(label_place(anchor, 2, MENU_WIDTH, MENU_HEIGHT).x == 910);
+}

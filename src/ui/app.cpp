@@ -72,14 +72,22 @@ int contain_mode(const QObject *view) {
     return at < 0 ? -1 : meta->enumerator(at).keyToValue("Contain");
 }
 
+constexpr int LABEL_DELAY_MS = 400;
+
 menu_rect to_menu_rect(const QRect &r) {
     return menu_rect{r.x(), r.y(), r.width(), r.height()};
+}
+
+// popup windows extend past their frame by the shadow margin on every side
+void set_frame_geometry(QWindow *popup, const menu_rect &frame, int margin) {
+    popup->setGeometry(frame.x - margin, frame.y - margin, frame.width + 2 * margin, frame.height + 2 * margin);
 }
 
 } // namespace
 
 // Qt::Tool keeps the window out of taskbars and pagers.
 // Qt::Popup makes the menu an override-redirect window on xcb that never takes X focus.
+// Qt::ToolTip does the same for the label, which grabs nothing and passes pointer input through.
 App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *menu_model, ImageCache *images)
     : window(window),
       theme(theme),
@@ -88,6 +96,7 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
       images(images),
       binder(window_part<QueryBinder>(window, "query_binder")),
       menu(window_part<QWindow>(window, "action_menu")),
+      label(window_part<QWindow>(window, "full_text")),
       list(window_part<QQuickItem>(window, "result_list")),
       key_filter(window, this->menu, this) {
     this->window->setTitle(QStringLiteral("keyboard-launcher"));
@@ -102,10 +111,12 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
     this->layout = QObject::connect(this->model, &ResultModel::layout_changed, this->window, [this] {
         this->fit_height();
         this->follow_menu();
+        this->follow_label();
     });
 
     this->scroll = QObject::connect(this->model, &ResultModel::content_y_changed, this->window, [this] {
         this->follow_menu();
+        this->follow_label();
     });
 
     this->images->follow_window(this->window);
@@ -144,6 +155,18 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
                 }
             });
     }
+
+    if (this->label != nullptr) {
+        this->label->setFlags(
+            Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus);
+        this->label->setTransientParent(this->window);
+    }
+
+    this->label_timer.setSingleShot(true);
+    this->label_timer.setInterval(LABEL_DELAY_MS);
+    QObject::connect(&this->label_timer, &QTimer::timeout, &this->label_timer, [this] {
+        this->show_label();
+    });
 }
 
 // the windows and the models outlive the app and may still signal as they go
@@ -176,6 +199,8 @@ bool App::start(host_params params, std::string *error) {
         if (!visible) {
             this->close_menu();
         }
+        // a shown window starts the delay for the item selected right away
+        this->hide_label(visible);
         if (this->h != nullptr) {
             host_window_visible(this->h.get(), visible);
         }
@@ -184,6 +209,7 @@ bool App::start(host_params params, std::string *error) {
     if (this->binder != nullptr) {
         this->edits = QObject::connect(this->binder, &QueryBinder::edited, this->window, [this](const QString &text) {
             this->close_menu();
+            this->hide_label(true);
             const QByteArray utf8 = text.toUtf8();
             host_set_query(this->h.get(), std::string_view{utf8.constData(), static_cast<std::size_t>(utf8.size())});
         });
@@ -231,9 +257,10 @@ void App::fit_height() {
 }
 
 // the visibility report tells the host, like any hide it didn't ask for.
-// the menu goes first, a popup must not outlive its parent's mapping.
+// the popups go first, a popup must not outlive its parent's mapping.
 void App::hide_window() {
     this->close_menu();
+    this->hide_label(false);
     this->window->hide();
 }
 
@@ -276,6 +303,7 @@ void App::open_menu(const QPointF *pointer) {
         return;
     }
 
+    this->hide_label(false);
     this->menu_model->fill(item->actions);
     this->menu_item = host_selection(this->h.get());
     this->menu_open = true;
@@ -316,6 +344,7 @@ void App::close_menu() {
 
     this->menu_model->clear();
     this->model->set_menu_open(false);
+    this->hide_label(true);
 }
 
 void App::run_menu_row(u32 row) {
@@ -325,18 +354,23 @@ void App::run_menu_row(u32 row) {
     }
 }
 
-bool App::selected_anchor(menu_anchor *out) {
-    row_place place;
-    if (this->list == nullptr || !this->model->selected_place(&place)) {
-        return false;
+QQuickItem *App::selected_row(row_place *place) {
+    if (this->list == nullptr || !this->model->selected_place(place)) {
+        return nullptr;
     }
 
     // the view lays out changed rows on polish, which may not have happened yet
     this->list->ensurePolished();
     QQuickItem *delegate = nullptr;
     const bool found = QMetaObject::invokeMethod(
-        this->list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, delegate), Q_ARG(int, static_cast<int>(place.row)));
-    if (!found || delegate == nullptr) {
+        this->list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, delegate), Q_ARG(int, static_cast<int>(place->row)));
+    return found ? delegate : nullptr;
+}
+
+bool App::selected_anchor(menu_anchor *out) {
+    row_place place;
+    const QQuickItem *delegate = this->selected_row(&place);
+    if (delegate == nullptr) {
         return false;
     }
 
@@ -387,10 +421,106 @@ bool App::place_menu() {
     anchor.pointer_y = this->menu_offset.y();
 
     const Theme &t = *this->theme;
-    const int margin = t.shadow_margin;
-    const menu_rect frame = menu_place(anchor, t.menu_width, this->menu_model->frame_height());
-    this->menu->setGeometry(frame.x - margin, frame.y - margin, frame.width + 2 * margin, frame.height + 2 * margin);
+    set_frame_geometry(this->menu, menu_place(anchor, t.menu_width, this->menu_model->frame_height()), t.shadow_margin);
     return true;
+}
+
+// the grid row's delegate holds a repeater of cells, a list row's delegate is the item
+bool App::selected_elided() {
+    row_place place;
+    QQuickItem *delegate = this->selected_row(&place);
+    const QObject *texts = delegate;
+    if (delegate != nullptr && place.grid) {
+        QObject *cells = delegate->property("cell_items").value<QObject *>();
+        QQuickItem *cell = nullptr;
+        const bool found = cells != nullptr && QMetaObject::invokeMethod(
+                                                   cells, "itemAt", Q_RETURN_ARG(QQuickItem *, cell),
+                                                   Q_ARG(int, static_cast<int>(place.column)));
+        texts = found ? cell : nullptr;
+    }
+    return texts != nullptr &&
+           (texts->property("title_truncated").toBool() || texts->property("subtitle_truncated").toBool());
+}
+
+void App::hide_label(bool restart) {
+    if (restart && this->window->isVisible()) {
+        this->label_timer.start();
+    } else {
+        this->label_timer.stop();
+    }
+
+    if (!this->label_shown) {
+        return;
+    }
+    this->label_shown = false;
+    if (this->label != nullptr) {
+        this->label->hide();
+    }
+}
+
+void App::show_label() {
+    if (this->h == nullptr || this->label == nullptr || this->menu_open || !this->window->isVisible()) {
+        return;
+    }
+    if (!this->place_label()) {
+        return;
+    }
+    this->label_item = host_selection(this->h.get());
+    this->label_shown = true;
+    this->label->show();
+}
+
+bool App::place_label() {
+    const result_item *item = host_selected_item(this->h.get());
+    menu_anchor anchor;
+    if (item == nullptr || !this->selected_elided() || !this->selected_anchor(&anchor)) {
+        return false;
+    }
+
+    const Theme &t = *this->theme;
+    const int max_width = anchor.grid ? 2 * anchor.item.width + t.grid_gap
+                                      : anchor.item.x + anchor.item.width - t.row_padding_h - anchor.text_x;
+    const int max_text_width = std::max(max_width - 2 * t.full_text_inset_h, 1);
+    const bool has_subtitle = !item->subtitle.empty();
+
+    QQuickItem *title = window_part<QQuickItem>(this->label, "title_text");
+    QQuickItem *subtitle = window_part<QQuickItem>(this->label, "subtitle_text");
+    if (title == nullptr || subtitle == nullptr) {
+        return false;
+    }
+
+    // a Text lays out as soon as its text or width changes, its sizes read back at once.
+    // implicitWidth is the unwrapped width
+    title->setProperty("text", ui_qstring(item->title));
+    subtitle->setProperty("text", ui_qstring(item->subtitle));
+    subtitle->setVisible(has_subtitle);
+
+    qreal natural = title->implicitWidth();
+    if (has_subtitle) {
+        natural = std::max(natural, subtitle->implicitWidth());
+    }
+    const int text_width = std::min(static_cast<int>(std::ceil(natural)), max_text_width);
+    title->setWidth(text_width);
+    subtitle->setWidth(text_width);
+
+    qreal text_height = title->height();
+    if (has_subtitle) {
+        text_height += subtitle->height();
+    }
+
+    const int width = text_width + 2 * t.full_text_inset_h;
+    const int height = static_cast<int>(std::ceil(text_height)) + 2 * t.full_text_inset_v;
+    set_frame_geometry(this->label, label_place(anchor, t.full_text_gap, width, height), t.shadow_margin);
+    return true;
+}
+
+void App::follow_label() {
+    if (!this->label_shown || this->h == nullptr) {
+        return;
+    }
+    if (!selection_same_position(host_selection(this->h.get()), this->label_item) || !this->place_label()) {
+        this->hide_label(false);
+    }
 }
 
 void App::follow_menu() {
@@ -405,12 +535,14 @@ void App::follow_menu() {
 void App::section_reset(u32) {
     this->model->update();
     this->follow_menu();
+    this->follow_label();
 }
 
 void App::section_changed(u32 instance, const section_change &change) {
     this->model->update();
     this->model->update_images(instance, change.images);
     this->follow_menu();
+    this->follow_label();
 }
 
 void App::instances_replaced() {
@@ -423,11 +555,13 @@ void App::instances_replaced() {
 void App::host_diagnostics_changed() {
     this->model->update_host_diagnostics();
     this->follow_menu();
+    this->follow_label();
 }
 
 void App::selection_changed() {
     this->model->update();
     this->follow_menu();
+    this->hide_label(true);
 }
 
 void App::window_show() {

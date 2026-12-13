@@ -2,7 +2,7 @@
 
 #include "core/types.h"
 
-// where the action menu's frame goes, free of Qt. all rectangles share one coordinate space
+// where the frames of the action menu and the full-text label go, free of Qt. all rectangles share one coordinate space
 
 struct menu_rect final {
     s32 x = 0;
@@ -29,3 +29,9 @@ struct menu_anchor final {
 // left, or with its top left corner at the pointer, then moved left to fit inside the screen's
 // right edge. moved up to fit above the screen's bottom edge
 menu_rect menu_place(const menu_anchor &anchor, s32 width, s32 height);
+
+// the full-text label, gap away from the item: below a grid cell and centered on it, or below a
+// list item with its left edge on the text. above the item when the screen's bottom edge leaves no
+// room below, then moved inward to fit between the screen's left and right edges. at_pointer,
+// pointer_x, pointer_y, gap and window of the anchor don't apply
+menu_rect label_place(const menu_anchor &anchor, s32 gap, s32 width, s32 height);

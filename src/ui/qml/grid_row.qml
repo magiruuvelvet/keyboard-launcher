@@ -8,6 +8,8 @@ Item {
     required property int cell_width
     required property int cell_height
     required property int thumb_height
+    // C++ reads the truncation of a cell's texts through the repeater's itemAt for the full-text label
+    readonly property Item cell_items: cell_repeater
 
     width: ListView.view.width
     height: row_height
@@ -18,12 +20,15 @@ Item {
         spacing: Theme.grid_gap
 
         Repeater {
+            id: cell_repeater
             model: row.cells
 
             delegate: Rectangle {
                 id: cell
 
                 required property var modelData
+                readonly property alias title_truncated: title.truncated
+                readonly property alias subtitle_truncated: subtitle.truncated
 
                 width: row.cell_width
                 height: row.cell_height
@@ -62,6 +67,7 @@ Item {
                 }
 
                 Text {
+                    id: subtitle
                     anchors.top: title.bottom
                     anchors.left: thumb.left
                     anchors.right: thumb.right

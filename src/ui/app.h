@@ -25,6 +25,7 @@ class QWindow;
 class QueryBinder;
 class ResultModel;
 class Theme;
+struct row_place;
 
 // the host's display side: owns the host and delivers its wake descriptor to host_on_wake
 class App final : public HostSink, public KeyTarget {
@@ -36,6 +37,7 @@ class App final : public HostSink, public KeyTarget {
     // nullptr when the window declares none
     QueryBinder *binder;
     QWindow *menu;
+    QWindow *label; // the full-text label, nullptr when the window declares none
     QQuickItem *list;
     KeyFilter key_filter;
     Clipboard clipboard;
@@ -55,6 +57,10 @@ class App final : public HostSink, public KeyTarget {
     QPoint menu_offset;
     // coalesces row, scroll and size changes into one visibility report per event loop pass
     QTimer visible_timer;
+    // the delay before the full-text label shows for a selection that rests on an item
+    QTimer label_timer;
+    bool label_shown = false;
+    selection label_item; // position the shown label belongs to
 
     void reset_model();
     void report_visible();
@@ -66,8 +72,19 @@ class App final : public HostSink, public KeyTarget {
     void open_menu(const QPointF *pointer);
     void close_menu();
     void run_menu_row(u32 row);
+    // the selected item's row delegate, nullptr when the view holds none for it
+    QQuickItem *selected_row(row_place *place);
     // the selected item's place in global coordinates. false when it is out of view
     bool selected_anchor(menu_anchor *out);
+    // the selected item's title or subtitle is elided in its row or cell
+    bool selected_elided();
+    // hides the full-text label, and with restart starts its delay over
+    void hide_label(bool restart);
+    void show_label();
+    // false when the selected item is out of view or shows its texts whole
+    bool place_label();
+    // after the rows, the scroll position or the window size changed
+    void follow_label();
     // false when the menu's item is out of view
     bool place_menu();
     // the item under a point of the window, false over anything else
@@ -78,8 +95,8 @@ class App final : public HostSink, public KeyTarget {
     void follow_menu();
 
 public:
-    // the window's query_binder, action_menu and result_list properties supply the query input,
-    // the menu window and the result view
+    // the window's query_binder, action_menu, full_text and result_list properties supply the query
+    // input, the menu window, the full-text label window and the result view
     explicit App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *menu_model, ImageCache *images);
     ~App() override;
 

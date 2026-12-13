@@ -71,6 +71,9 @@ class Theme final : public QObject {
     Q_PROPERTY(int menu_row_margin MEMBER menu_row_margin CONSTANT)
     Q_PROPERTY(int menu_row_padding_h MEMBER menu_row_padding_h CONSTANT)
     Q_PROPERTY(int menu_row_height MEMBER menu_row_height CONSTANT)
+    Q_PROPERTY(int full_text_inset_h MEMBER full_text_inset_h CONSTANT)
+    Q_PROPERTY(int full_text_inset_v MEMBER full_text_inset_v CONSTANT)
+    Q_PROPERTY(int full_text_max_lines MEMBER full_text_max_lines CONSTANT)
 
 public:
     QColor bg_window;
@@ -130,14 +133,19 @@ public:
     int menu_padding_v = 0; // above the first and below the last menu row
     int menu_row_margin = 0;
     int menu_row_padding_h = 0;
+    int full_text_max_lines = 0; // of the title and of the subtitle each
 
     // derived from the fonts and the values above
     int menu_row_height = 0;
+    // between the full-text label's frame edge and its texts, the border included
+    int full_text_inset_h = 0;
+    int full_text_inset_v = 0;
 
     // C++ only
     qreal dim_opacity = 1; // of the other items while the action menu is open
     int menu_width = 0;    // of the menu frame
     int menu_gap = 0;      // between a grid cell and its menu
+    int full_text_gap = 0; // between an item and its full-text label
     int header_height = 0;
     int list_row_height = 0;
     int cell_min_width = 0;

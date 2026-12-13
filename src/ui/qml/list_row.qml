@@ -15,6 +15,9 @@ Item {
     required property string image
     required property int image_width
     required property int image_height
+    // read by C++ for the full-text label
+    readonly property alias title_truncated: title_text.truncated
+    readonly property alias subtitle_truncated: subtitle_text.truncated
 
     width: ListView.view.width
     height: row_height
@@ -74,6 +77,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
 
             Text {
+                id: title_text
                 width: parent.width
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
@@ -82,6 +86,7 @@ Item {
                 text: row.title
             }
             Text {
+                id: subtitle_text
                 width: parent.width
                 visible: row.has_subtitle
                 elide: Text.ElideRight

@@ -13,6 +13,7 @@ Window {
     readonly property ActionMenu action_menu: ActionMenu {
         menu: root.menu
     }
+    readonly property FullText full_text: FullText {}
     readonly property Item result_list: list
 
     visible: false

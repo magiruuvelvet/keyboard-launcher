@@ -209,6 +209,10 @@ An instance has one or more triggers, evaluated in declared order. The first mat
 - Diagnostic rows (section 7.6) are never selected. Navigation skips them, and a click on one does nothing.
 - While any row is shown and the action menu is closed, a footer lists the keys that apply, in this order: Enter if the selected item has actions, Tab if it has a completion, Alt if it has more than one action, and Esc always. Without rows there is no footer.
 - A selected list item with a completion shows it next to the Tab key on its row.
+- A full-text label shows the selected item's whole title and subtitle when either is elided in its row or cell. It appears once the selection has rested on the item for 400 ms, without animation. Every selection change and every query edit hides it at once and restarts the delay. Pointer hover selects items, which makes the label serve pointer and keyboard alike.
+- The label also hides when the action menu opens, when its item scrolls out of view and when the window hides, and it stays hidden while the menu is open. When results change under a shown label, it follows its item's new text and place as long as the item keeps its position and stays elided, and hides otherwise.
+- The label is a popup window that overlays the launcher window without moving any item, takes neither focus nor pointer input, and may extend past the window's frame. Below a grid cell it is centered on the cell and at most two cells and their gap wide. Below a list item its left edge sits on the item's text and it is at most the text area's width. Without room below the item on the screen it goes above it, and a label past the screen's left or right edge moves inward until it fits.
+- Title and subtitle wrap at word boundaries, or anywhere within a word longer than a line, and each shows at most 4 lines, the last one elided.
 
 ### 7.5 Selection stability
 
@@ -513,4 +517,8 @@ The bundled `desktop-entries` plugin ([`0002-bundled-plugins.md`](0002-bundled-p
 - A debounce delay declared in the plugin descriptor was rejected because it delays every trigger of an instance, including ones that should answer instantly.
 - An action menu drawn inside the result area was rejected because a window with one or two rows can't hold the menu below its item.
 - Growing the window while the action menu is open was rejected because the frame would jump on every Alt tap.
+- A hover tooltip for elided text was rejected because hover already selects, and a selection-bound label serves keyboard users too.
+- A detail line above the footer for elided text was rejected because it either resizes the window while navigating or reserves an empty strip.
+- Expanding the selected cell in place was rejected because the result area clips it in the last shown row.
+- Scrolling elided text as a marquee was rejected because it is animation and slow to read.
 - Letting the click that closes the action menu also act on what it hits was rejected because Wayland compositors may swallow the click that dismisses a grabbing popup, and the behavior would differ between platforms.
