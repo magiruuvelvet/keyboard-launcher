@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 17, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 18, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -18,7 +18,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 | `calc` | Inline evaluation of arithmetic expressions and unit conversion. |
 | `unicode` | Code points by `U+` notation or by name. |
 | `http-status` | HTTP status codes by number or by name. |
-| `uuid` | One random UUIDv7 per query. |
+| `uuid` | One random UUIDv7 or UUIDv4 per query. |
 | `desktop-entries` | Applications from desktop entry files in configured directories. |
 
 ## 2. Common rules
@@ -537,14 +537,16 @@ Example trigger: prefix `http `.
 
 ## 12. uuid
 
-Generates one UUID of version 7 (RFC 9562) per query, whatever the query holds. The plugin has no settings.
+Generates one UUID (RFC 9562) of the version given as argument. The plugin has no settings.
 
-- The 48 most significant bits are the current Unix time in milliseconds, followed by the version `7`, 12 random bits, the variant bits `10` and 62 random bits. Random bits come from the system's nondeterministic source.
-- The key is fixed, the title is the UUID in lowercase 8-4-4-4-12 form, such as `019b1a2c-3d4e-7f01-8a2b-3c4d5e6f7a8b`. The item has no subtitle and no image. The layout is `list`.
-- The only action, "Copy", is a `copy` of the title.
-- The completion is the current query unchanged. Tab therefore re-runs the query (0001 section 7.4), which shows a new UUID.
+- Capture 1, without leading and trailing ASCII whitespace, is the argument. `7` and `4` select the version, there is no default. Any other non-empty argument yields no items.
+- An empty or unset argument suggests the versions in the order `7`, `4`. A suggestion's title is `UUIDv7` or `UUIDv4`, its completion is the query without trailing whitespace, a space and the version, such as `uuidgen 7`. Suggestions have no subtitle and no actions.
+- Version 7 starts with the current Unix time in milliseconds in its 48 most significant bits, followed by the version, 12 random bits, the variant bits `10` and 62 random bits. Version 4 is random apart from the version and variant bits. Random bits come from the system's nondeterministic source.
+- A UUID item's title is the UUID in lowercase 8-4-4-4-12 form, such as `019b1a2c-3d4e-7f01-8a2b-3c4d5e6f7a8b`. It has no subtitle and no image, and its only action, "Copy", is a `copy` of the title.
+- A UUID item's completion is the current query unchanged. Tab therefore re-runs the query (0001 section 7.4), which shows a new UUID.
+- The layout is `list`.
 
-Example trigger: regex `uuidgen` with the help completion `uuidgen`.
+Example trigger: regex `uuidgen(?:\s+(.*))?` with the help completion `uuidgen`.
 
 ## 13. Rejected alternatives
 

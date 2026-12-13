@@ -220,18 +220,31 @@ inline void test_session_destroy(test_plugin_session *session) {
     }
 }
 
-// one query of generation 1 whose capture 1 is text or unset. the query itself is text
-inline void test_session_query(test_plugin_session *session, std::optional<std::string_view> text) {
-    const std::string capture{text.value_or("")};
-    const kbl_str captures[] = {str_from(capture), str_from(capture)};
-    const bool capture_set[] = {true, text.has_value()};
-    const kbl_match match{str_from(capture), 0, captures, capture_set, 2};
+// one query of generation 1 whose capture 1 is capture or unset
+inline void test_session_match(
+    test_plugin_session *session, std::string_view query, std::optional<std::string_view> capture) {
+    const std::string full{query};
+    const std::string group{capture.value_or("")};
+    const kbl_str captures[] = {str_from(full), str_from(group)};
+    const bool capture_set[] = {true, capture.has_value()};
+    const kbl_match match{str_from(full), 0, captures, capture_set, 2};
     session->plugin->query(session->state, 1, &match);
     CHECK(session->rec->errors.empty());
+}
+
+// one query of generation 1 whose capture 1 is text or unset. the query itself is text
+inline void test_session_query(test_plugin_session *session, std::optional<std::string_view> text) {
+    test_session_match(session, text.value_or(""), text);
 }
 
 // creates an instance, runs one query as test_session_query does, and destroys it
 inline void test_run_plugin_query(test_recorder *rec, std::optional<std::string_view> text) {
     test_plugin_session session{rec};
     test_session_query(&session, text);
+}
+
+// creates an instance, runs one query as test_session_match does, and destroys it
+inline void test_run_plugin_match(test_recorder *rec, std::string_view query, std::optional<std::string_view> capture) {
+    test_plugin_session session{rec};
+    test_session_match(&session, query, capture);
 }

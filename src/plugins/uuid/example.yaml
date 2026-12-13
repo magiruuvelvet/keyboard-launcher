@@ -1,9 +1,9 @@
 
-  # "uuidgen" shows a new UUIDv7, Tab replaces it with another
+  # "uuidgen" lists the versions, "uuidgen 7" and "uuidgen 4" show a new UUID, Tab replaces it
   - name: "uuid"
-    title: "UUIDv7"
+    title: "UUID"
     plugin: "uuid"
     triggers:
       - match: "regex"
-        pattern: "uuidgen"
+        pattern: "uuidgen(?:\\s+(.*))?"
         completion: "uuidgen"
