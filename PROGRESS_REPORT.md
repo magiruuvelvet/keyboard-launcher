@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `mpv` with libffmpegthumbnailer thumbnails. Next: host diagnostics as message templates. Plan 0001 is at spec revision 34 and impl revision 29; 0002 is at revision 13 with only `mpv`, `calc`, `unicode`, `desktop-entries` and `http-status` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 160 test cases. `mpv` is untested against a real player.
+Last landed: `mpv` with libffmpegthumbnailer thumbnails. Next: host diagnostics as message templates. Plan 0001 is at spec revision 35 and impl revision 29; 0002 is at revision 13 with only `mpv`, `calc`, `unicode`, `desktop-entries` and `http-status` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 160 test cases. `mpv` is untested against a real player.
 
 ## References
 
@@ -66,6 +66,8 @@ The order is the intended implementation order and may be resorted.
 38. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-13: The default `window.max_height` grew from 560 to 640. At 560, the third grid row of a section lost its titles, which hit every grid layout, `mpv`'s random picks included. Three rows with their header need about 605 pixels, and the rest leaves room for taller fonts.
 
 - 2026-12-13: `calc` converts its result between units of a fixed set, listing every unit of the kind or one `to` target, plus integer bases. A separate plugin would have needed calc's parser and exact values moved into a shared library. All factors are exact definitions, which keeps conversions exact on GMP rationals.
 

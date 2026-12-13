@@ -3,7 +3,7 @@
 
 window:
   width: 810
-  max_height: 560
+  max_height: 640
   # top edge as a fraction of the screen's available height, the default is one third
   top: 0.33
 

@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 34, 2026-12-13. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 35, 2026-12-13. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -240,7 +240,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `window.width` | int px | 810 | Fixed window width. |
-| `window.max_height` | int px | 560 | Height cap before scrolling. |
+| `window.max_height` | int px | 640 | Height cap before scrolling. The default fits a section header and three grid rows at the default width. |
 | `window.top` | number in [0, 1] | 1/3 | Top edge position as a fraction of the screen's available height. |
 | `mouse.middle_click_paste` | bool | false | A middle click pastes the primary selection into the query (section 7.4). |
 | `limits.items_per_section` | int | 100 | Default item cap per section. |
@@ -269,7 +269,7 @@ Example:
 ```yaml
 window:
   width: 810
-  max_height: 560
+  max_height: 640
   top: 0.25
 
 plugin_paths:
