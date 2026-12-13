@@ -67,12 +67,20 @@ add_dependencies(kbd_launcher_tests
     kbd_launcher_test_plugin_no_entry
 )
 
-# bundled plugins share one output directory
-if(TARGET kbd_launcher_plugin_unicode)
-    target_sources(kbd_launcher_tests PRIVATE plugins/unicode_test.cpp)
-    add_dependencies(kbd_launcher_tests kbd_launcher_plugin_unicode)
+# bundled plugins share one output directory, the first built one gives it
+set(bundled_plugin_dir "")
+foreach(plugin IN ITEMS unicode calc)
+    if(TARGET kbd_launcher_plugin_${plugin})
+        target_sources(kbd_launcher_tests PRIVATE plugins/${plugin}_test.cpp)
+        add_dependencies(kbd_launcher_tests kbd_launcher_plugin_${plugin})
+        if(bundled_plugin_dir STREQUAL "")
+            set(bundled_plugin_dir "$<TARGET_FILE_DIR:kbd_launcher_plugin_${plugin}>")
+        endif()
+    endif()
+endforeach()
+if(NOT bundled_plugin_dir STREQUAL "")
     target_compile_definitions(kbd_launcher_tests PRIVATE
-        KBD_LAUNCHER_TEST_BUNDLED_PLUGIN_DIR="$<TARGET_FILE_DIR:kbd_launcher_plugin_unicode>"
+        KBD_LAUNCHER_TEST_BUNDLED_PLUGIN_DIR="${bundled_plugin_dir}"
     )
 endif()
 

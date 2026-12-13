@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `filter match` service and `unicode` name mode. Next: host diagnostics as message templates. Plan 0001 is at spec revision 34 and impl revision 29; 0002 is at revision 10 with only `mpv`, `calc`, `unicode` and `desktop-entries` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 127 test cases. Other 0002 plugins still need their revision.
+Last landed: `calc` with GMP, MPFR, units and bases. Next: host diagnostics as message templates. Plan 0001 is at spec revision 34 and impl revision 29; 0002 is at revision 11 with only `mpv`, `calc`, `unicode` and `desktop-entries` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 143 test cases. Other 0002 plugins still need their revision.
 
 ## References
 
@@ -59,7 +59,7 @@ The order is the intended implementation order and may be resorted.
 31. [x] Config: regex trigger `completion` for help entries
 32. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
 33. [ ] 0002 plugins: freerdp
-34. [ ] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
+34. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
 35. [ ] 0002 plugins: dns, virsh, pass
 36. [ ] 0004: resize flash while typing (low priority)
 

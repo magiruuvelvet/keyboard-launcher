@@ -1,0 +1,1 @@
+kbd_launcher_feature_pkg(KBD_LAUNCHER_BUILD_PLUGIN_CALC KBD_LAUNCHER_PLUGIN_CALC "calc plugin" CALC gmp mpfr)

@@ -38,6 +38,8 @@ unset(_kbd_launcher_x11_default)
 # bundled plugin options
 set(KBD_LAUNCHER_PLUGIN_UNICODE "AUTO" CACHE STRING "Build the unicode plugin")
 set_property(CACHE KBD_LAUNCHER_PLUGIN_UNICODE PROPERTY STRINGS AUTO ON OFF)
+set(KBD_LAUNCHER_PLUGIN_CALC "AUTO" CACHE STRING "Build the calc plugin")
+set_property(CACHE KBD_LAUNCHER_PLUGIN_CALC PROPERTY STRINGS AUTO ON OFF)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fingerprint.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/compiler_flags.cmake")
@@ -53,6 +55,7 @@ add_subdirectory(libs)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_qt.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_pcre2.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_icu.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_calc.cmake")
 
 # set after the dependencies, which keep their own output layout
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
@@ -63,6 +66,9 @@ add_subdirectory(src/plugins/builtin)
 
 if(KBD_LAUNCHER_BUILD_PLUGIN_UNICODE)
     add_subdirectory(src/plugins/unicode)
+endif()
+if(KBD_LAUNCHER_BUILD_PLUGIN_CALC)
+    add_subdirectory(src/plugins/calc)
 endif()
 
 kbd_launcher_generate_example_config(kbd_launcher_core "${CMAKE_CURRENT_SOURCE_DIR}/src/core/example_config.yaml")

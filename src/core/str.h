@@ -1,7 +1,10 @@
 #pragma once
 
 #include "core/plugin_abi.h"
+#include "core/types.h"
 
+#include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -11,6 +14,23 @@ constexpr kbl_str str_from(std::string_view view) {
 
 constexpr std::string_view str_view(kbl_str str) {
     return std::string_view{str.ptr, str.len};
+}
+
+// a plugin's single-form message through the host's translate service. empty where the host
+// refuses the message
+inline std::string str_translate(
+    const kbl_host *host, kbl_instance *instance, std::string_view text, std::span<const kbl_arg> args = {}) {
+    kbl_message message{};
+    message.singular = str_from(text);
+    message.args = args.data();
+    message.arg_count = static_cast<u32>(args.size());
+    const std::size_t len = host->translate(instance, &message, nullptr, 0);
+    std::string out(len, '\0');
+    if (len > 0) {
+        // the NUL lands on the terminator std::string keeps past its size
+        host->translate(instance, &message, out.data(), len + 1);
+    }
+    return out;
 }
 
 enum class str_status {

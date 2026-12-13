@@ -1,15 +1,11 @@
-#include "core/filter.h"
-#include "core/i18n.h"
 #include "core/plugin_abi.h"
 #include "core/plugin_loader.h"
 #include "core/results.h"
-#include "core/str.h"
 #include "core/types.h"
+#include "test_plugin.h"
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <cstddef>
-#include <cstring>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,104 +13,17 @@
 
 namespace {
 
-struct recorder final {
-    std::string_view mode; // empty leaves the setting out
-    u32 item_cap = 100;
-    std::vector<result_item> items;
-    std::vector<std::string> diagnostics;
-    std::vector<std::string> errors; // why the host would drop an item
-};
+using recorder = test_recorder;
 
-// the instance token is the test's recorder, which the plugin passes back without dereferencing
-recorder *recorder_of(kbl_instance *instance) {
-    return reinterpret_cast<recorder *>(instance);
-}
-
-// the services the plugin may call. translate follows the host's contract without catalogs
-kbl_host make_host() {
-    kbl_host host{};
-    host.log = +[](kbl_instance *, kbl_str) {
-    };
-    // a string literal carries the NUL the host guarantees
-    host.setting = +[](kbl_instance *instance, kbl_str key, u32 index, kbl_str *out) {
-        const std::string_view mode = recorder_of(instance)->mode;
-        if (str_view(key) != "mode" || index != 0 || mode.empty()) {
-            return false;
-        }
-        *out = str_from(mode);
-        return true;
-    };
-    host.item_cap = +[](kbl_instance *instance) {
-        return recorder_of(instance)->item_cap;
-    };
-    host.is_canceled = +[](kbl_instance *, u64) {
-        return false;
-    };
-    host.filter_match = filter_match;
-    host.push_items = +[](kbl_instance *instance, u64, const kbl_item *items, u32 count) {
-        for (u32 i = 0; i < count; ++i) {
-            result_item item;
-            std::string error;
-            if (results_copy_item(items[i], &item, &error)) {
-                recorder_of(instance)->items.push_back(std::move(item));
-            } else {
-                recorder_of(instance)->errors.push_back(std::move(error));
-            }
-        }
-    };
-    host.diagnostic = +[](kbl_instance *instance, u64, kbl_str message) {
-        recorder_of(instance)->diagnostics.emplace_back(str_view(message));
-    };
-    host.translate = +[](kbl_instance *, const kbl_message *message, char *out, std::size_t capacity) -> std::size_t {
-        std::vector<i18n_arg> args;
-        for (u32 i = 0; i < message->arg_count; ++i) {
-            args.push_back(i18n_arg{str_view(message->args[i].name), str_view(message->args[i].value)});
-        }
-        i18n_message copied;
-        copied.context = str_view(message->context);
-        copied.singular = str_view(message->singular);
-        copied.plural = str_view(message->plural);
-        copied.count = message->count;
-        copied.args = args;
-        std::string result;
-        if (!i18n_translate("unicode", copied, &result)) {
-            result.clear();
-        }
-        if (out != nullptr && capacity > result.size()) {
-            std::memcpy(out, result.data(), result.size() + 1);
-        }
-        return result.size();
-    };
-    return host;
-}
-
-const kbl_plugin *load_plugin(plugin_module *module) {
-    const std::vector<std::string> dirs{KBD_LAUNCHER_TEST_BUNDLED_PLUGIN_DIR};
-    std::string error;
-    REQUIRE(plugin_load(dirs, "unicode", module, &error));
-    return module->descriptor;
-}
-
-// one query with capture 1 set to text, or unset
+// one query with capture 1 set to text, or unset. an empty mode leaves the setting out
 recorder run(std::optional<std::string_view> text, std::string_view mode = {}, u32 item_cap = 100) {
-    plugin_module module;
-    const kbl_plugin *plugin = load_plugin(&module);
-
     recorder rec;
-    rec.mode = mode;
+    rec.plugin = "unicode";
+    if (!mode.empty()) {
+        rec.settings.emplace_back("mode", mode);
+    }
     rec.item_cap = item_cap;
-    const kbl_host host = make_host();
-    void *state = nullptr;
-    REQUIRE(plugin->create(&host, reinterpret_cast<kbl_instance *>(&rec), &state));
-
-    const std::string capture{text.value_or("")};
-    const kbl_str captures[] = {str_from(capture), str_from(capture)};
-    const bool capture_set[] = {true, text.has_value()};
-    const kbl_match match{str_from(capture), 0, captures, capture_set, 2};
-    plugin->query(state, 1, &match);
-    plugin->destroy(state);
-
-    CHECK(rec.errors.empty());
+    test_run_plugin_query(&rec, text);
     return rec;
 }
 
@@ -201,12 +110,13 @@ TEST_CASE("unicode: copy actions", "[plugins][unicode]") {
 
 TEST_CASE("unicode: an unknown mode fails create", "[plugins][unicode]") {
     plugin_module module;
-    const kbl_plugin *plugin = load_plugin(&module);
+    const kbl_plugin *plugin = test_load_bundled_plugin("unicode", &module);
     recorder rec;
-    rec.mode = "names";
-    const kbl_host host = make_host();
+    rec.plugin = "unicode";
+    rec.settings.emplace_back("mode", "names");
+    const kbl_host host = test_plugin_host();
     void *state = nullptr;
-    CHECK_FALSE(plugin->create(&host, reinterpret_cast<kbl_instance *>(&rec), &state));
+    CHECK_FALSE(plugin->create(&host, test_instance_of(&rec), &state));
 }
 
 TEST_CASE("unicode: name mode", "[plugins][unicode]") {

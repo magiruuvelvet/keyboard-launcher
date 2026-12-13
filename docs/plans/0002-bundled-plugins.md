@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 10, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 11, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 8 (`calc`), 9 (`unicode`) and 10 (`desktop-entries`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -205,7 +205,8 @@ Evaluates the whole query as an arithmetic expression, without a prefix, and con
 - Operators, from lowest to highest precedence, are `+ -`, `* /`, unary `-` and `^`. `^` is right-associative and binds tighter than unary minus, so `-2^2` is `-4`. Parentheses group, and whitespace is ignored.
 - Functions take one parenthesized argument: `sqrt`, `cbrt`, `abs`, `exp`, `ln`, `log` (base 10), `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil` and `round`. Angles are in radians. The constants are `pi` and `e`. Names are lowercase and match exactly.
 - The expression ends where a letter stands in place of an operator after a complete operand. The rest of the query is its unit part (section 8.5). Since implicit multiplication doesn't exist, a trailing name can only be a unit.
-- A query that is not a complete expression, such as `3+` or `sqrt(`, yields no items. This keeps the section absent while the user is typing.
+- A query that is not a complete expression, such as `3+` or `sqrt(`, yields no items. This keeps the section absent while the user is typing. An error in an already complete part, as in `1/0 +`, stays unreported until the whole query is complete.
+- Nesting deeper than 200 levels of parentheses, function arguments, unary minus and exponents is no complete expression.
 
 ### 8.2 Values
 
@@ -217,6 +218,7 @@ No result depends on hardware floating point. Every value is either exact or app
 - `pi`, `e`, the other functions and `^` with a non-integer exponent yield approximate values, as does any operation with an approximate operand.
 - An approximate value is a binary floating-point number with a 256-bit significand. Each operation is correctly rounded to nearest, an exact operand is first rounded the same way. Errors accumulate across operations, so `sin(pi)` gives a tiny nonzero value instead of `0`.
 - An exact value whose numerator or denominator would exceed 100 000 decimal digits is computed approximately instead. This covers literals such as `1e999999` and powers such as `3^1000000`.
+- A final exact value whose exact text (section 8.4) would exceed 10 000 characters is shown approximately too, which keeps titles and completions within the item limits.
 
 ### 8.3 Errors
 
@@ -224,7 +226,7 @@ A complete expression without a finite real result reports a plugin diagnostic t
 
 ### 8.4 Result item
 
-A query without a unit part pushes one item with a single action, `copy` of the title.
+A query without a unit part pushes one item. Its first action, "Copy", is a `copy` of the title. When the subtitle shows the decimal approximation, a second action "Copy approximation" copies it without the `≈ ` mark.
 
 | Result | Title | Subtitle |
 |---|---|---|

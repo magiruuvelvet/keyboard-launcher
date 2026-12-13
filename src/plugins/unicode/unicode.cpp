@@ -98,19 +98,8 @@ struct unicode_state final {
     bool by_name; // mode "name", otherwise "notation"
 };
 
-// an empty result where the host refuses the message
 std::string translate(const unicode_state &s, std::string_view text, std::span<const kbl_arg> args = {}) {
-    kbl_message message{};
-    message.singular = str_from(text);
-    message.args = args.data();
-    message.arg_count = static_cast<u32>(args.size());
-    const std::size_t len = s.host->translate(s.instance, &message, nullptr, 0);
-    std::string out(len, '\0');
-    if (len > 0) {
-        // the NUL lands on the terminator std::string keeps past its size
-        s.host->translate(s.instance, &message, out.data(), len + 1);
-    }
-    return out;
+    return str_translate(s.host, s.instance, text, args);
 }
 
 enum class parse_status {
