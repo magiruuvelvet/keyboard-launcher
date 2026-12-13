@@ -30,6 +30,7 @@ add_library(kbd_launcher_core STATIC
     config_yaml.cpp
     diagnostics.cpp
     env.cpp
+    filter.cpp
     host.cpp
     i18n.cpp
     instance.cpp

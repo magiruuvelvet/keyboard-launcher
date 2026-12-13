@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 33, 2026-12-13. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 34, 2026-12-13. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -351,7 +351,7 @@ Built-in sources are host-internal instances addressed as `builtin.<id>` and pla
 - The plugin name is the descriptor's name, or the configured `plugin` value when there is no descriptor or its name is empty.
 - Triggers are shown as `any`, the literal prefix pattern, or `/pattern/` for `regex`, joined by `, `.
 - The completion is the instance's help completion, or none.
-- `help` filters the list with the text after its prefix (capture 1), matched against instance name, title and plugin name, following the bundled-plugin filter rule in [`0002-bundled-plugins.md`](0002-bundled-plugins.md).
+- `help` filters the list with the text after its prefix (capture 1), matched against instance name, title and plugin name under the rule of the `filter match` service (section 10.3).
 
 ## 10. Plugin ABI
 
@@ -396,6 +396,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | read YAML | any thread | Walk a document's nodes (section 10.9). |
 | free YAML | any thread | Release a document (section 10.9). |
 | translate | any thread | Translate a message with plural selection and placeholders into a plugin buffer ([`0003-i18n.md`](0003-i18n.md) sections 3 and 4). |
+| filter match | any thread | Tell whether a filter text matches a list of fields. |
 
 - Every generation-scoped service takes the instance token and a generation number.
 - Calls for superseded generations are accepted and discarded. Plugins never need to synchronize with the host to avoid stale updates.
@@ -404,6 +405,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 - `set image` for a key not in the generation's section, such as one beyond the item cap, is discarded. So is one with an image that would make the item a violation, which also gets logged.
 - The image kind is ignored when the image string is empty, which leaves the fallback image.
 - `expand path` replaces a `~` that is the whole path or followed by `/` with the home directory of section 3.2. Every other path, including `~user` forms and relative paths, comes back unchanged. The output follows the buffer contract of the translate service ([`0003-i18n.md`](0003-i18n.md) section 4): UTF-8 plus a NUL, written only when the buffer holds both, and the length without the NUL returned either way. Invalid UTF-8 or a result above the string length limit (section 10.8) yields an empty result and 0, and is logged.
+- `filter match` splits the filter on ASCII whitespace into terms and matches when every term occurs as a substring of at least one field. ASCII letters compare case-insensitively, all other bytes exactly, with no locale or Unicode folding. A filter without terms matches. Strings are read by length, a null string counts as empty, and a null field list as no fields. Only a filter without terms matches no fields, which tells a plugin whether a filter has any term.
 - A generation remains current for an instance until the next query routed to that instance or a query that no longer selects it.
 
 ### 10.4 Threading and lifecycle of a query
@@ -492,6 +494,7 @@ The bundled `desktop-entries` plugin ([`0002-bundled-plugins.md`](0002-bundled-p
 - Host-side frecency was rejected because ordering must stay deterministic and configured.
 - Size-prefixed, append-only ABI structs were rejected for now in favor of strict versioning, since the plugin set is small and recompiling is cheap.
 - Passing plugins the home directory instead of an `expand path` service was rejected because every plugin would repeat the `~` rules.
+- A filter helper header for bundled plugins alone was rejected because out-of-tree plugins get only the ABI header and would repeat the filter rule.
 - Raw pixel or encoded-byte image transfer was rejected because file paths plus a host-provided directory suffice.
 - A scheme prefix such as `text:` inside the image string was rejected because icon theme names may contain `:`, which makes the kind a guess.
 - A separate glyph field next to the image was rejected because two fields would describe one slot, and `set image` could not switch between them.

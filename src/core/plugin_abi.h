@@ -217,6 +217,10 @@ typedef struct kbl_host {
      * contract of translate. invalid UTF-8 or a result above KBL_MAX_STR_LEN yields an empty
      * result and 0, and is logged */
     size_t (*expand_path)(kbl_instance *instance, kbl_str path, char *out, size_t capacity);
+    /* true when every term of filter, split on ASCII whitespace, occurs in one of the fields.
+     * ASCII letters compare case-insensitively, all other bytes exactly. an empty filter matches.
+     * strings are read by length, a null pointer counts as empty and null fields as none */
+    bool (*filter_match)(kbl_str filter, const kbl_str *fields, uint32_t count);
 } kbl_host;
 
 /* all calls run serially on the instance's worker thread. host and instance stay valid until

@@ -51,7 +51,7 @@ The order is the intended implementation order and may be resorted.
 23. [x] ABI: YAML parse, read and free services, shared rule pass with config
 24. [x] ABI: translate service, stub lookup, named placeholders, one/other plurals, window texts except host diagnostic bodies through it
 25. [ ] i18n: host diagnostics as message templates, rendered when shown
-26. [ ] 0002 revision: plugin helper home
+26. [x] ABI: `filter match` service
 27. [x] ABI: image kinds, `text` images drawn in the icon slot
 28. [x] ABI: `expand path` service
 29. [x] Plugins: unicode, ICU

@@ -1,5 +1,6 @@
 #include "core/instance.h"
 
+#include "core/filter.h"
 #include "core/i18n.h"
 #include "core/log.h"
 #include "core/paths.h"
@@ -666,6 +667,7 @@ const kbl_host HOST_SERVICES = {
     host_yaml_free,
     host_translate,
     host_expand_path,
+    filter_match,
 };
 
 const kbl_host *host_services() {

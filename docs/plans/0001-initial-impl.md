@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 28, 2026-12-13. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 29, 2026-12-13. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -21,6 +21,7 @@ Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bu
 | `src/core/host.{h,cpp}` | Reload, activation. |
 | `src/core/yaml_doc.h` | Plugin YAML documents, implemented in `config_yaml.cpp` next to the guarded parse and the rule pass the configuration shares. |
 | `src/core/i18n.{h,cpp}` | Qt-free translation lookup, plural selection and placeholder substitution. The lookup finds nothing until catalogs exist. |
+| `src/core/filter.{h,cpp}` | `filter_match`, which is the `kbl_host` entry itself and is called directly by `help`. |
 | `src/core/catalog.{h,cpp}` | Instance list that `help` reads, shared with builtin workers. |
 | `src/core/example_config.{h,yaml}` | `--print-example-config` text and its header. `cmake/example_config.cmake` joins the header with the `example.yaml` snippet of every built plugin in rank order and embeds the result as a generated core source. |
 | `src/core/spawn.h`, `spawn_posix.cpp` | Detached child start. |
@@ -61,7 +62,6 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 ## Plugin ABI, host side
 
 - Builtin sources implement the same descriptor and run on the same worker machinery. They reach the host through two core functions outside the ABI, both taking the instance token: `instance_request`, called during `invoke`, returns a quit or reload request with the invoke result, and `instance_catalog` returns the `Catalog` the host fills on every load and updates on create failures.
-- The help filter helpers live in `builtin.cpp` until a bundled plugin needs the same filter rule.
 
 ## Translation
 

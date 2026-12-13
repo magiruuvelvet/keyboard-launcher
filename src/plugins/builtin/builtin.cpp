@@ -2,6 +2,7 @@
 
 #include "core/catalog.h"
 #include "core/config.h"
+#include "core/filter.h"
 #include "core/host.h"
 #include "core/i18n.h"
 #include "core/instance.h"
@@ -10,6 +11,7 @@
 #include "core/types.h"
 
 #include <cstddef>
+#include <iterator>
 #include <new>
 #include <span>
 #include <string>
@@ -106,60 +108,6 @@ u32 single_invoke(void *state, kbl_str action_id, kbl_str) {
     return KBL_INVOKE_HIDE;
 }
 
-bool ascii_space(char c) {
-    return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r';
-}
-
-char ascii_lower(char c) {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
-bool contains_folded(std::string_view text, std::string_view term) {
-    if (term.size() > text.size()) {
-        return false;
-    }
-    for (std::size_t start = 0; start + term.size() <= text.size(); ++start) {
-        std::size_t i = 0;
-        while (i < term.size() && ascii_lower(text[start + i]) == ascii_lower(term[i])) {
-            ++i;
-        }
-        if (i == term.size()) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// the bundled-plugin filter rule: every whitespace-separated term occurs in one of fields,
-// folding ASCII letters only
-bool filter_match(std::string_view filter, std::span<const std::string_view> fields) {
-    std::size_t pos = 0;
-    while (pos < filter.size()) {
-        if (ascii_space(filter[pos])) {
-            ++pos;
-            continue;
-        }
-        std::size_t end = pos;
-        while (end < filter.size() && !ascii_space(filter[end])) {
-            ++end;
-        }
-
-        const std::string_view term = filter.substr(pos, end - pos);
-        bool found = false;
-        for (const std::string_view field : fields) {
-            if (contains_folded(field, term)) {
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            return false;
-        }
-        pos = end;
-    }
-    return true;
-}
-
 std::string help_triggers(const std::vector<config_trigger> &triggers) {
     std::string out;
     for (const config_trigger &t : triggers) {
@@ -233,13 +181,13 @@ bool help_create(const kbl_host *host, kbl_instance *instance, void **state) {
 
 void help_query(void *state, u64 generation, const kbl_match *match) {
     const builtin_state *s = static_cast<const builtin_state *>(state);
-    const std::string_view filter = match->capture_count > 1 ? str_view(match->captures[1]) : std::string_view{};
+    const kbl_str filter = match->capture_count > 1 ? match->captures[1] : str_from("");
     const std::vector<catalog_entry> entries = instance_catalog(s->instance)->snapshot();
 
     std::vector<const catalog_entry *> listed;
     for (const catalog_entry &entry : entries) {
-        const std::string_view fields[] = {entry.name, entry.title, entry.plugin};
-        if (filter_match(filter, fields)) {
+        const kbl_str fields[] = {str_from(entry.name), str_from(entry.title), str_from(entry.plugin)};
+        if (filter_match(filter, fields, static_cast<u32>(std::size(fields)))) {
             listed.push_back(&entry);
         }
     }
