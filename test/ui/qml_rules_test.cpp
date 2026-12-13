@@ -5,14 +5,41 @@
 #include <catch2/catch_test_macros.hpp>
 #include <fmt/format.h>
 
+#include <algorithm>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
-// QML files only declare the GUI: no functions, no signal handlers and no JavaScript imports
+// QML files only declare the GUI: no functions, no signal handlers, no JavaScript imports and no
+// ECMAScript globals
 
 namespace {
+
+// ECMAScript built-in objects and global functions, plus the console QML adds
+constexpr std::string_view JS_GLOBALS[] = {
+    "Array",
+    "Boolean",
+    "Date",
+    "JSON",
+    "Math",
+    "Number",
+    "Object",
+    "Promise",
+    "Reflect",
+    "RegExp",
+    "String",
+    "Symbol",
+    "console",
+    "decodeURIComponent",
+    "encodeURIComponent",
+    "eval",
+    "isFinite",
+    "isNaN",
+    "parseFloat",
+    "parseInt",
+};
 
 enum class qml_token_kind {
     identifier,
@@ -107,6 +134,10 @@ std::vector<std::string> qml_violations(std::string_view src) {
                    tokens[i + 1].kind == qml_token_kind::string &&
                    (tokens[i + 1].text.ends_with(".js") || tokens[i + 1].text.ends_with(".mjs"))) {
             out.push_back(fmt::format("line {}: JavaScript import", t.line));
+        } else if (std::ranges::find(JS_GLOBALS, t.text) != std::ranges::end(JS_GLOBALS) &&
+                   !(i > 0 && is_punct(tokens, i - 1, '.'))) {
+            // a member such as an enum value may share a global's name
+            out.push_back(fmt::format("line {}: JavaScript global {}", t.line, t.text));
         }
     }
     return out;
@@ -114,7 +145,7 @@ std::vector<std::string> qml_violations(std::string_view src) {
 
 } // namespace
 
-TEST_CASE("qml rules: functions, signal handlers and JavaScript imports are found", "[qml_rules]") {
+TEST_CASE("qml rules: functions, signal handlers, JavaScript imports and globals are found", "[qml_rules]") {
     const std::vector<std::string> found = qml_violations(R"(import QtQuick
 import "util.js" as Util
 import "mod.mjs" as Mod
@@ -123,6 +154,9 @@ Item {
     onWidthChanged: x = 1
     Component.onCompleted : {}
     Connections { function onClicked() {} }
+    width: Math.min(a, b)
+    property string s: JSON.stringify(x) + String(1)
+    height: parseInt(t)
 }
 )");
     CHECK(
@@ -133,22 +167,28 @@ Item {
                      "line 6: signal handler onWidthChanged",
                      "line 7: signal handler onCompleted",
                      "line 8: function",
+                     "line 9: JavaScript global Math",
+                     "line 10: JavaScript global JSON",
+                     "line 10: JavaScript global String",
+                     "line 11: JavaScript global parseInt",
                  });
 
     // words in comments and strings, and names that only resemble the rules
-    CHECK(qml_violations(R"(import QtQuick
+    CHECK(qml_violations(R"qml(import QtQuick
 import "components"
-// function onClicked: import "a.js"
+// function onClicked: import "a.js" Math.min
 /* function
    onClicked: */
 Item {
-    property string a: "function onClicked: x"
+    property string a: "function onClicked: x Math.max(1, 2)"
     property string b: 'it\'s onTop: "a.js"'
     one: 1
     on: 2
     required property bool onTop
+    inputMethodHints: Locale.Date
+    property real mathematics: 1
 }
-)")
+)qml")
             .empty());
 }
 
