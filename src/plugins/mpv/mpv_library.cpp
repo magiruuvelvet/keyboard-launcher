@@ -48,7 +48,7 @@ bool is_listed_file(const std::string &path, const struct stat &link_info) {
 bool scan_dir(
     const mpv_scan_rules &rules, const std::string &relative, std::vector<mpv_video> *out,
     std::vector<std::string> *pending, std::string *cause) {
-    const std::string dir_path = relative.empty() ? rules.root : mpv_join(rules.root, relative);
+    const std::string dir_path = relative.empty() ? rules.root : str_path_join(rules.root, relative);
 
     DIR *dir = ::opendir(dir_path.c_str());
     if (dir == nullptr) {
@@ -63,7 +63,7 @@ bool scan_dir(
         }
 
         std::string child = relative.empty() ? std::string{name} : relative + "/" + std::string{name};
-        const std::string child_path = mpv_join(rules.root, child);
+        const std::string child_path = str_path_join(rules.root, child);
 
         struct stat info{};
         if (::lstat(child_path.c_str(), &info) != 0) {
@@ -92,15 +92,6 @@ bool scan_dir(
 }
 
 } // namespace
-
-std::string mpv_join(std::string_view dir, std::string_view relative) {
-    std::string out{dir};
-    if (out.empty() || out.back() != '/') {
-        out.push_back('/');
-    }
-    out.append(relative);
-    return out;
-}
 
 bool mpv_library_scan(
     const mpv_scan_rules &rules, std::vector<mpv_video> *out, std::string *cause, std::vector<std::string> *skipped) {

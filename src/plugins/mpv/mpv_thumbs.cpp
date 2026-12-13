@@ -168,7 +168,7 @@ void run_thread(mpv_thumbs *thumbs) {
             source = thumbs->wanted.find(key)->second.source;
         }
 
-        const std::string thumbnail = mpv_join(thumbs->dir, thumbnail_name(source));
+        const std::string thumbnail = str_path_join(thumbs->dir, thumbnail_name(source));
         const bool ok = generate(*thumbs, thumbnailer, source, thumbnail);
 
         u64 generation = 0;
@@ -252,7 +252,7 @@ void mpv_thumbs_request(mpv_thumbs *thumbs, u64 generation, std::span<const mpv_
             }
         }
 
-        const std::string thumbnail = mpv_join(thumbs->dir, thumbnail_name(request.source));
+        const std::string thumbnail = str_path_join(thumbs->dir, thumbnail_name(request.source));
         if (thumbnail_valid(request.source, thumbnail)) {
             deliver(*thumbs, generation, key, thumbnail);
             continue;

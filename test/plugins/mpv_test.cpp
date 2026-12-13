@@ -101,18 +101,10 @@ u32 invoke(test_plugin_session *session, const result_item &item, std::string_vi
 }
 
 bool create_fails(std::vector<std::pair<std::string, std::string>> settings) {
-    plugin_module module;
-    const kbl_plugin *plugin = test_load_bundled_plugin("mpv", &module);
     test_recorder rec;
     rec.plugin = "mpv";
     rec.settings = std::move(settings);
-    const kbl_host host = test_plugin_host();
-    void *state = nullptr;
-    const bool created = plugin->create(&host, test_instance_of(&rec), &state);
-    if (created) {
-        plugin->destroy(state);
-    }
-    return !created;
+    return test_plugin_create_fails(&rec);
 }
 
 // answers like mpv on a socket. after a quit it keeps accepting connections for QUIT_DELAY,

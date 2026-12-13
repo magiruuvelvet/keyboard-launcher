@@ -109,14 +109,10 @@ TEST_CASE("unicode: copy actions", "[plugins][unicode]") {
 }
 
 TEST_CASE("unicode: an unknown mode fails create", "[plugins][unicode]") {
-    plugin_module module;
-    const kbl_plugin *plugin = test_load_bundled_plugin("unicode", &module);
     recorder rec;
     rec.plugin = "unicode";
     rec.settings.emplace_back("mode", "names");
-    const kbl_host host = test_plugin_host();
-    void *state = nullptr;
-    CHECK_FALSE(plugin->create(&host, test_instance_of(&rec), &state));
+    CHECK(test_plugin_create_fails(&rec));
 }
 
 TEST_CASE("unicode: name mode", "[plugins][unicode]") {

@@ -8,6 +8,7 @@
 #include "core/results.h"
 #include "core/str.h"
 #include "core/types.h"
+#include "core/yaml_doc.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -113,6 +114,21 @@ inline kbl_host test_plugin_host() {
     host.is_canceled = +[](kbl_instance *, u64) {
         return false;
     };
+    host.yaml_load = +[](kbl_instance *instance, kbl_str path, kbl_yaml_error *error) {
+        const std::string_view text = str_view(path);
+        const std::string resolved =
+            text.starts_with('/') ? std::string{text} : str_path_join(test_recorder_of(instance)->config_dir, text);
+        config_diagnostic failure;
+        kbl_yaml_doc *doc = yaml_doc_load(resolved, &failure);
+        if (doc == nullptr) {
+            yaml_doc_error(failure, error);
+        }
+        return doc;
+    };
+    host.yaml_node = yaml_doc_node;
+    host.yaml_free = +[](kbl_instance *, kbl_yaml_doc *doc) {
+        yaml_doc_free(doc);
+    };
     host.filter_match = filter_match;
     host.push_items = +[](kbl_instance *instance, u64, const kbl_item *items, u32 count) {
         for (u32 i = 0; i < count; ++i) {
@@ -157,6 +173,19 @@ inline const kbl_plugin *test_load_bundled_plugin(std::string_view id, plugin_mo
     std::string error;
     REQUIRE(plugin_load(dirs, id, module, &error));
     return module->descriptor;
+}
+
+// true when create refuses the recorder's settings. an instance that was created anyway is destroyed
+inline bool test_plugin_create_fails(test_recorder *rec) {
+    plugin_module module;
+    const kbl_plugin *plugin = test_load_bundled_plugin(rec->plugin, &module);
+    const kbl_host host = test_plugin_host();
+    void *state = nullptr;
+    const bool created = plugin->create(&host, test_instance_of(rec), &state);
+    if (created) {
+        plugin->destroy(state);
+    }
+    return !created;
 }
 
 // an instance of the recorder's plugin, created at once and destroyed on scope exit unless

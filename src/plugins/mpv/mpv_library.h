@@ -23,9 +23,6 @@ inline std::string_view mpv_video_name(const mpv_video &video) {
     return mpv_video_stem(video).substr(video.name_offset);
 }
 
-// dir and a relative path below it
-std::string mpv_join(std::string_view dir, std::string_view relative);
-
 struct mpv_scan_rules final {
     std::string root;
     std::vector<std::string> extensions; // without the dot, ASCII case-insensitive

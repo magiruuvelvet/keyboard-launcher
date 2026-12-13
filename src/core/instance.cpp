@@ -488,26 +488,10 @@ void host_diagnostic(kbl_instance *instance, u64 generation, kbl_str message) {
     }
 }
 
-void set_yaml_error(kbl_yaml_error *out, const config_diagnostic &error) {
-    if (out == nullptr) {
-        return;
-    }
-    out->line = error.line;
-    std::size_t len = std::min<std::size_t>(error.message.size(), KBL_YAML_ERROR_SIZE - 1);
-    // a cut never ends inside a UTF-8 sequence
-    if (len < error.message.size()) {
-        while (len > 0 && (static_cast<u8>(error.message[len]) & 0xc0) == 0x80) {
-            --len;
-        }
-    }
-    std::memcpy(out->message, error.message.data(), len);
-    out->message[len] = '\0';
-}
-
 kbl_yaml_doc *track_yaml(
     kbl_instance *instance, kbl_yaml_doc *doc, const config_diagnostic &error, kbl_yaml_error *out) {
     if (doc == nullptr) {
-        set_yaml_error(out, error);
+        yaml_doc_error(error, out);
         return nullptr;
     }
     const std::lock_guard<std::mutex> lock{instance->yaml_mutex};

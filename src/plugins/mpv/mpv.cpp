@@ -104,23 +104,6 @@ bool read_int(const kbl_host *host, kbl_instance *instance, std::string_view key
     return true;
 }
 
-// expands a leading "~" and resolves a relative path against the config directory. empty when
-// the setting is absent or empty
-std::string read_path(const kbl_host *host, kbl_instance *instance, std::string_view key) {
-    kbl_str value{};
-    if (!host->setting(instance, str_from(key), 0, &value) || value.len == 0) {
-        return {};
-    }
-    std::string path = str_expand_path(host, instance, str_view(value));
-    if (!path.empty() && path.front() != '/') {
-        path = mpv_join(str_view(host->config_dir(instance)), path);
-    }
-    while (path.size() > 1 && path.back() == '/') {
-        path.pop_back();
-    }
-    return path;
-}
-
 // false for a value other than "true" or "false". an absent setting keeps out unchanged
 bool read_bool(const kbl_host *host, kbl_instance *instance, std::string_view key, bool *out) {
     kbl_str value{};
@@ -150,13 +133,13 @@ std::vector<std::string> read_words(
 
 // false with the reason in error
 bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, std::string *error) {
-    s->scan.root = read_path(host, instance, "root");
+    s->scan.root = str_setting_path(host, instance, "root");
     if (s->scan.root.empty()) {
         *error = "root is required";
         return false;
     }
 
-    s->socket = read_path(host, instance, "socket");
+    s->socket = str_setting_path(host, instance, "socket");
     if (s->socket.empty()) {
         *error = "socket is required";
         return false;
@@ -237,14 +220,14 @@ const mpv_video *find_video(const mpv_state &s, std::string_view key) {
 }
 
 std::string source_path(const mpv_state &s, const mpv_video &video) {
-    return mpv_join(s.scan.root, video.path);
+    return str_path_join(s.scan.root, video.path);
 }
 
 std::string directory_path(const mpv_state &s, const mpv_video &video) {
     if (video.name_offset == 0) {
         return s.scan.root;
     }
-    return mpv_join(s.scan.root, std::string_view{video.path}.substr(0, video.name_offset - 1));
+    return str_path_join(s.scan.root, std::string_view{video.path}.substr(0, video.name_offset - 1));
 }
 
 enum class query_mode {

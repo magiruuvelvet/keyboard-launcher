@@ -120,7 +120,7 @@ Launches connections from a static list.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `file` | required | Path of the connection file. |
+| `file` | required | Path of the connection file, a path setting (section 2.2). |
 | `icon` | `preferences-desktop-remote-desktop` | Image of every item, an icon theme name or a path (section 4.2). |
 
 The connection file is YAML:
@@ -141,7 +141,7 @@ connections:
 ### 4.1 Connection file rules
 
 - The file is read during `create`. Every violation below fails `create` with a diagnostic that includes the line. 0001 section 8.3 then surfaces it in the `reload` response.
-- Unknown keys, duplicate names, an empty `argv` and parse errors are violations.
+- Parse errors, a missing `connections` list, unknown keys, a connection without `name` or `argv`, an empty `name`, duplicate names, an empty `argv` and `argv` elements that are not strings are violations. An empty `connections` list is valid.
 - The last path component of `argv[0]`, the text after its last `/`, must be `xfreerdp`, `wlfreerdp`, `sdl-freerdp`, `sdl2-freerdp` or `sdl3-freerdp`, each optionally followed by `3`. A directory part such as `/usr/bin/` is allowed and left to spawn (0001 section 6.3).
 - The arguments after `argv[0]` must hold exactly one that starts with `/v:` and has a non-empty value, and at most one that starts with `/u:`. Prefixes compare exactly, case included.
 

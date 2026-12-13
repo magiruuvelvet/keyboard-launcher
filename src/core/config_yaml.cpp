@@ -915,6 +915,22 @@ void yaml_doc_free(kbl_yaml_doc *doc) {
     delete doc;
 }
 
+void yaml_doc_error(const config_diagnostic &error, kbl_yaml_error *out) {
+    if (out == nullptr) {
+        return;
+    }
+    out->line = error.line;
+    std::size_t len = std::min<std::size_t>(error.message.size(), KBL_YAML_ERROR_SIZE - 1);
+    // a cut never ends inside a UTF-8 sequence
+    if (len < error.message.size()) {
+        while (len > 0 && (static_cast<u8>(error.message[len]) & 0xc0) == 0x80) {
+            --len;
+        }
+    }
+    std::memcpy(out->message, error.message.data(), len);
+    out->message[len] = '\0';
+}
+
 bool yaml_doc_node(const kbl_yaml_doc *doc, u32 id, kbl_yaml_node *out) {
     if (doc == nullptr || out == nullptr || id >= doc->nodes.size()) {
         return false;

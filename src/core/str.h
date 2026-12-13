@@ -99,6 +99,33 @@ inline std::string str_expand_path(const kbl_host *host, kbl_instance *instance,
     return out;
 }
 
+// dir and a relative path below it
+inline std::string str_path_join(std::string_view dir, std::string_view relative) {
+    std::string out{dir};
+    if (out.empty() || out.back() != '/') {
+        out.push_back('/');
+    }
+    out.append(relative);
+    return out;
+}
+
+// a path setting with a leading "~" expanded and a relative path resolved against the config
+// directory, without trailing slashes. empty when the setting is absent or empty
+inline std::string str_setting_path(const kbl_host *host, kbl_instance *instance, std::string_view key) {
+    kbl_str value{};
+    if (!host->setting(instance, str_from(key), 0, &value) || value.len == 0) {
+        return {};
+    }
+    std::string path = str_expand_path(host, instance, str_view(value));
+    if (!path.empty() && path.front() != '/') {
+        path = str_path_join(str_view(host->config_dir(instance)), path);
+    }
+    while (path.size() > 1 && path.back() == '/') {
+        path.pop_back();
+    }
+    return path;
+}
+
 enum class str_status {
     ok,
     null_with_length,

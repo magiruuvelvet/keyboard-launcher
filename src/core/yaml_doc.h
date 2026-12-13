@@ -17,5 +17,8 @@ kbl_yaml_doc *yaml_doc_load(const std::string &path, config_diagnostic *error);
 // ignores nullptr
 void yaml_doc_free(kbl_yaml_doc *doc);
 
+// copies error into the ABI's fixed-size form, cut to fit. ignores a null out
+void yaml_doc_error(const config_diagnostic &error, kbl_yaml_error *out);
+
 // false for a null argument or an id outside the document
 bool yaml_doc_node(const kbl_yaml_doc *doc, u32 id, kbl_yaml_node *out);

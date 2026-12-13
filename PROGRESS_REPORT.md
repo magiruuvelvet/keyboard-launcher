@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `mpv` with libffmpegthumbnailer thumbnails. Next: host diagnostics as message templates. Plan 0001 is at spec revision 35 and impl revision 29; 0002 is at revision 15 with only `mpv`, `freerdp`, `calc`, `unicode`, `desktop-entries` and `http-status` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 161 test cases. `mpv` is untested against a real player.
+Last landed: `freerdp`. Next: host diagnostics as message templates. Plan 0001 is at spec revision 35 and impl revision 29; 0002 is at revision 15 with only `mpv`, `freerdp`, `calc`, `unicode`, `desktop-entries` and `http-status` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 171 test cases. `mpv` and `freerdp` are untested against a real player or client.
 
 ## References
 
@@ -59,7 +59,7 @@ The order is the intended implementation order and may be resorted.
 31. [x] Config: regex trigger `completion` for help entries
 32. [x] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`
 33. [ ] Plugins: desktop entries
-34. [ ] 0002 plugins: freerdp, YAML connection file, `icon` setting, copy command
+34. [x] 0002 plugins: freerdp, YAML connection file, `icon` setting, copy command
 35. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
 36. [ ] 0002 plugins: dns, virsh, pass
 37. [x] 0002 plugins: http-status, static IANA table

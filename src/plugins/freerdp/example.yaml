@@ -1,0 +1,12 @@
+
+  # "rdp" lists every connection, "rdp lab" filters by name and user@host. the file holds a list of
+  # connections, each with a "name" and an "argv" that starts with xfreerdp, wlfreerdp or sdl-freerdp
+  - name: "rdp"
+    title: "Remote desktops"
+    plugin: "freerdp"
+    triggers:
+      - match: "regex"
+        pattern: "rdp(?:\\s+(.*))?"
+        completion: "rdp "
+    settings:
+      file: "rdp-connections.yaml"
