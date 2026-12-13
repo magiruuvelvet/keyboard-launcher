@@ -3,6 +3,7 @@
 Revision 3, 2026-12-13. Specification: [`0002-bundled-plugins.md`](0002-bundled-plugins.md).
 
 - Each plugin is a `MODULE` library under `src/plugins/<name>`.
+- Each plugin adds an `example.yaml` instance snippet and registers it with `kbd_launcher_example_snippet` at the rank listed in `cmake/example_config.cmake`.
 - `KBD_LAUNCHER_PLUGIN_VIRSH` takes `AUTO` (default), `ON` or `OFF` through `kbd_launcher_feature_pkg` from `cmake/feature_pkg.cmake`, like `KBD_LAUNCHER_PLUGIN_UNICODE`, with libvirt as the pkg-config module.
 
 ## mpv

@@ -7,3 +7,5 @@ target_link_libraries(kbd_launcher_builtin PRIVATE
     kbd_launcher_first_party
     kbd_launcher_core
 )
+
+kbd_launcher_example_snippet(1000 example.yaml)

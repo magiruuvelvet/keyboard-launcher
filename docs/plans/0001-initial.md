@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 31, 2026-12-13. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 32, 2026-12-13. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -37,6 +37,7 @@ The host does nothing domain-specific by itself. Every result shown is produced 
 | `keyboard-launcher hide` | client | Hide window and clear query. No-op if hidden. |
 | `keyboard-launcher reload` | client | Reload configuration and all instances (section 8.3). |
 | `keyboard-launcher quit` | client | Terminate host cleanly. |
+| `keyboard-launcher --print-example-config` | none | Write an example configuration to stdout (section 8.4). |
 
 Client exit codes are `0` for success, `1` when no host is running, `2` for usage errors and `3` when the host reported an error or the exchange failed after connecting, the diagnostics go to stderr, one per line. No socket file, or one without a listener, means no host is running.
 
@@ -319,6 +320,18 @@ instances:
 - A base name `foo` refers to the file `foo` plus the platform's shared library suffix. A library comes from the first `plugin_paths` directory that contains its file. A file that fails to load does not fall through to later directories.
 - An instance whose library is missing, fails to load, has a mismatched ABI version or an invalid descriptor (section 10.2), or fails creation is disabled and becomes a host diagnostic of the form `instance <name>: <reason>`, with `create failed` as the reason for a failed creation. It does not prevent other instances from loading. `reload` reports such failures in its `error` response after completing the load, which includes the outcome of every `create`. The host waits for those outcomes without blocking its UI thread and takes no further IPC command until it has responded.
 
+### 8.4 Example configuration
+
+`keyboard-launcher --print-example-config` writes an example configuration for bootstrapping a user's own.
+
+- It takes no lock, contacts no host, opens no display connection and reads neither the configuration file nor the environment. It exits `0`, or `1` with a diagnostic on stderr when writing to stdout fails. A further argument is a usage error (exit `2`).
+- The output is UTF-8 YAML that passes sections 8.1 and 8.2 unchanged. It depends only on the build, which means one binary always prints the same bytes.
+- Every top-level key appears with its default value. `window.top` shows `0.33`, since one third has no exact decimal form.
+- `plugin_paths` holds one absolute placeholder path with a comment asking the user to replace it. Until then, every bundled instance fails to load as in section 8.3, while the built-in sources work.
+- `instances` lists one instance per bundled plugin compiled into the binary, then `builtin.help` with the prefix `?`, `builtin.quit` and `builtin.reload`. Plugins not compiled in are absent from the example configuration.
+- Bundled instances follow the plugin table of [`0002-bundled-plugins.md`](0002-bundled-plugins.md) section 1, except that `calc` comes before every instance with an `any` trigger. Each one uses its plugin's example trigger and sets every required setting to an example value. Optional settings appear only where the default likely needs changing.
+- Comments explain only non-obvious values, such as a regex, a placeholder or a unit, and are at most two lines long. They stay in the source language, since the output is a file the user edits rather than window text.
+
 ## 9. Built-in sources
 
 Built-in sources are host-internal instances addressed as `builtin.<id>` and placed in the instance list like any other instance. They have no library.
@@ -485,6 +498,9 @@ The bundled `desktop-entries` plugin ([`0002-bundled-plugins.md`](0002-bundled-p
 - Diagnostics as items without actions were rejected because they would be selectable, count against the item cap and get elided like subtitles.
 - A YAML event stream for plugins was rejected because every plugin would rebuild the nesting state that a tree already holds.
 - Syntax-only YAML checking for plugins was rejected because every plugin would repeat the duplicate key, UTF-8 and NUL checks of the configuration.
+- A build-time or executable-relative `plugin_paths` value in the example configuration was rejected until install rules exist, since neither location is defined yet.
+- Listing plugins not compiled into the binary in the example configuration was rejected because their instances would fail to load in a fresh configuration.
+- Writing the example configuration into the config directory was rejected because overwriting an existing file needs a policy, and a redirect leaves that choice to the user.
 - A fatal exit on an invalid startup configuration was rejected because the error would only reach stderr, which a compositor-started host rarely shows.
 - A debounce delay declared in the plugin descriptor was rejected because it delays every trigger of an instance, including ones that should answer instantly.
 - An action menu drawn inside the result area was rejected because a window with one or two rows can't hold the menu below its item.

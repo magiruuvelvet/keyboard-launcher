@@ -15,3 +15,5 @@ target_link_libraries(kbd_launcher_plugin_unicode PRIVATE
     kbd_launcher_first_party
     PkgConfig::ICU
 )
+
+kbd_launcher_example_snippet(70 example.yaml)

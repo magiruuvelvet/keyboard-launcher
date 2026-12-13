@@ -26,6 +26,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/platform.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/feature_pkg.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/example_config.cmake")
 
 set(_kbd_launcher_x11_default OFF)
 if(KBD_LAUNCHER_PLATFORM STREQUAL "LINUX" OR KBD_LAUNCHER_PLATFORM_BSD)
@@ -63,6 +64,8 @@ add_subdirectory(src/plugins/builtin)
 if(KBD_LAUNCHER_BUILD_PLUGIN_UNICODE)
     add_subdirectory(src/plugins/unicode)
 endif()
+
+kbd_launcher_generate_example_config(kbd_launcher_core "${CMAKE_CURRENT_SOURCE_DIR}/src/core/example_config.yaml")
 
 add_subdirectory(src/ui)
 

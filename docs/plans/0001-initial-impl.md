@@ -22,6 +22,7 @@ Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bu
 | `src/core/yaml_doc.h` | Plugin YAML documents, implemented in `config_yaml.cpp` next to the guarded parse and the rule pass the configuration shares. |
 | `src/core/i18n.{h,cpp}` | Qt-free translation lookup, plural selection and placeholder substitution. The lookup finds nothing until catalogs exist. |
 | `src/core/catalog.{h,cpp}` | Instance list that `help` reads, shared with builtin workers. |
+| `src/core/example_config.{h,yaml}` | `--print-example-config` text and its header. `cmake/example_config.cmake` joins the header with the `example.yaml` snippet of every built plugin in rank order and embeds the result as a generated core source. |
 | `src/core/spawn.h`, `spawn_posix.cpp` | Detached child start. |
 | `src/core/spawn_open_xdg.cpp` | `open` handler argv on Linux and the BSDs. |
 | `src/plugins/builtin/builtin.{h,cpp}` | `quit`, `reload` and `help` descriptors. |

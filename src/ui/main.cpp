@@ -1,5 +1,6 @@
 #include "core/config.h"
 #include "core/env.h"
+#include "core/example_config.h"
 #include "core/host.h"
 #include "core/ipc.h"
 #include "core/lock.h"
@@ -19,6 +20,7 @@
 #include <QVariant>
 #include <QWindow>
 
+#include <cstdio>
 #include <new>
 #include <span>
 #include <string>
@@ -135,8 +137,19 @@ constexpr int EXIT_OK = 0;
 constexpr int EXIT_NO_HOST = 1; // also the host's failure to start
 constexpr int EXIT_USAGE = 2;
 constexpr int EXIT_HOST_ERROR = 3;
+constexpr int EXIT_WRITE_FAILED = 1;
 
-constexpr std::string_view USAGE = "usage: keyboard-launcher [toggle|show|hide|reload|quit]";
+constexpr std::string_view USAGE = "usage: keyboard-launcher [toggle|show|hide|reload|quit|--print-example-config]";
+constexpr std::string_view PRINT_EXAMPLE_CONFIG = "--print-example-config";
+
+int print_example_config() {
+    const std::string_view text = example_config_text();
+    if (std::fwrite(text.data(), 1, text.size(), stdout) != text.size() || std::fflush(stdout) != 0) {
+        log_write("", "cannot write the example configuration to stdout");
+        return EXIT_WRITE_FAILED;
+    }
+    return EXIT_OK;
+}
 
 bool resolve_paths(host_paths *out) {
     std::string error;
@@ -293,6 +306,9 @@ int main(int argc, char **argv) {
     }
 
     if (argc == 2) {
+        if (argv[1] == PRINT_EXAMPLE_CONFIG) {
+            return print_example_config();
+        }
         return run_client(argv[1]);
     }
 

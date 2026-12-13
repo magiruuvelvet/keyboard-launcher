@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: the `unicode` plugin. Next: host diagnostics as message templates. Plan 0001 is at spec revision 31 and impl revision 28; 0002 is at revision 7 with only `mpv`, `unicode` and `desktop-entries` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 119 test cases. Other 0002 plugins still need their revision.
+Last landed: `--print-example-config`. Next: host diagnostics as message templates. Plan 0001 is at spec revision 32 and impl revision 28; 0002 is at revision 7 with only `mpv`, `unicode` and `desktop-entries` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 120 test cases. Other 0002 plugins still need their revision.
 
 ## References
 
@@ -55,10 +55,11 @@ The order is the intended implementation order and may be resorted.
 27. [x] ABI: image kinds, `text` images drawn in the icon slot
 28. [x] ABI: `expand path` service
 29. [x] Plugins: unicode, ICU
-30. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
-31. [ ] 0002 plugins: freerdp
-32. [ ] 0002 plugins: dns, virsh, pass, calc
-33. [ ] 0004: resize flash while typing (low priority)
+30. [x] CLI: `--print-example-config`, per-plugin snippets
+31. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
+32. [ ] 0002 plugins: freerdp
+33. [ ] 0002 plugins: dns, virsh, pass, calc
+34. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
 

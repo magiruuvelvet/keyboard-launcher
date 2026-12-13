@@ -1,0 +1,25 @@
+# keyboard-launcher configuration, printed by `keyboard-launcher --print-example-config`.
+# top-level values are the defaults.
+
+window:
+  width: 810
+  max_height: 560
+  # top edge as a fraction of the screen's available height, the default is one third
+  top: 0.33
+
+mouse:
+  middle_click_paste: false
+
+limits:
+  items_per_section: 100
+
+clipboard:
+  # delay before a copied secret is cleared from the clipboard
+  sensitive_clear_seconds: 45
+
+# replace with the directory that holds the bundled plugin libraries
+plugin_paths:
+  - "/path/to/keyboard-launcher/plugins"
+
+# sections appear in this order. regex triggers must match the whole query
+instances:
