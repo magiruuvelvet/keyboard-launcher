@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 7, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 8, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 9 (`unicode`) and 10 (`desktop-entries`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -16,16 +16,15 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 | `virsh` | List, start and stop libvirt domains and open their console. |
 | `pass` | Credentials from one Secret Service collection. |
 | `calc` | Inline evaluation of arithmetic expressions. |
-| `unicode` | Name and character of a code point given as `U+` notation. |
+| `unicode` | Code points by `U+` notation or by name. |
 | `desktop-entries` | Applications from desktop entry files in configured directories. |
 
 ## 2. Common rules
 
 ### 2.1 Filter
 
-- The filter text is split on ASCII whitespace into terms. An item matches when every term occurs in the item's filter fields.
-- ASCII letters compare case-insensitively, all other bytes compare exactly. No locale or Unicode folding is involved.
-- An empty filter matches every item.
+- An item matches when the host's `filter match` service (0001 section 10.3) accepts the filter over the item's filter fields. Every term has to occur in one of them, ASCII case-insensitively.
+- An empty filter matches every item, unless a plugin section says otherwise.
 - Matching never reorders. Items keep the order each plugin defines.
 
 ### 2.2 Settings
@@ -213,14 +212,28 @@ Example trigger: regex `(?=.*\d)[\d\s.+\-*/^()a-z]+`.
 
 ## 9. unicode
 
-Looks up one Unicode code point by its `U+` notation. The plugin has no settings.
+Looks up Unicode code points by their `U+` notation or searches them by name.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `mode` | `notation` | `notation` reads capture 1 as hexadecimal digits, `name` as a filter over names. Any other value fails `create`. |
+
+- Every item has layout `list`. Its key and subtitle are the normalized notation: `U+`, then the value in uppercase hex padded to at least four digits. Title, image and actions follow sections 9.3 to 9.5.
+- Name data comes from the Unicode version the system provides, which the plugin does not pin.
+
+### 9.1 Notation mode
 
 - Capture 1 holds the hexadecimal digits, matched ASCII case-insensitively. Up to six digits are accepted, leading zeros included.
 - A capture that is empty yields no items, which keeps the section absent while `U+` is being typed. A capture with a non-hex character, more than six digits or a value above `10FFFF` reports a plugin diagnostic and yields no items.
-- Otherwise the plugin pushes one item with layout `list`. Its key and subtitle are the normalized notation: `U+`, then the value in uppercase hex padded to at least four digits.
-- Name data comes from the Unicode version the system provides, which the plugin does not pin.
+- Otherwise the plugin pushes one item for the code point.
 
-### 9.1 Title
+### 9.2 Name mode
+
+- Capture 1 filters (section 2.1) over a single field: the code point's Name property, or for a code point without one, its control alias from section 9.3. Code points with neither, which carry only a code point label, never match.
+- A filter without terms yields no items, unlike section 2.1, since listing code points from `U+0020` on helps nobody.
+- Items are pushed in ascending code point order and stop at the item cap. The search stops early once the generation is canceled.
+
+### 9.3 Title
 
 The title is the first of these that exists:
 
@@ -228,13 +241,13 @@ The title is the first of these that exists:
 2. Its first alias of type `control` in `NameAliases.txt`, such as `CHARACTER TABULATION` for `U+0009`.
 3. Its code point label from the Unicode Standard: `<control-0080>`, `<private-use-E000>`, `<surrogate-D800>`, `<noncharacter-FDD0>` or `<reserved-0378>`.
 
-### 9.2 Image
+### 9.4 Image
 
 - A code point is printable when its general category is a letter, mark, number, punctuation or symbol (`L*`, `M*`, `N*`, `P*`, `S*`).
 - A printable code point gets a `text` image (0001 section 6.2) of the character itself. A combining mark (`M*`) is drawn on `U+25CC DOTTED CIRCLE`, since it has no base to attach to otherwise.
 - Every other code point gets no image and shows the fallback.
 
-### 9.3 Actions
+### 9.5 Actions
 
 | Label | Kind | Payload |
 |---|---|---|
@@ -243,7 +256,7 @@ The title is the first of these that exists:
 
 - Surrogates have no UTF-8 encoding, and `U+0000` would end the text for most clipboard readers. Neither gets "Copy character", which leaves "Copy name" as the default.
 
-Example trigger: regex `(?i)u\+([0-9a-f]*)` with completion `U+`.
+Example triggers: regex `(?i)u\+([0-9a-f]*)` with completion `U+` for notation mode, prefix `uc ` for a second instance in name mode.
 
 ## 10. desktop-entries
 
@@ -347,6 +360,8 @@ Example trigger: regex `\.(.*)`. The query `.` lists every entry, and `.fire` fi
 - The DH Secret Service session was rejected because it adds a crypto dependency to protect a bus that only the user's own processes can read.
 - Implicit multiplication in `calc` (`2pi`) was rejected because it makes `2e5` ambiguous between an exponent and a product with `e`.
 - A name table generated into `unicode` at build time was rejected because the system's Unicode library already carries the data, and a pinned copy needs a generator and its own updates.
+- Telling `unicode` name searches from notation by the capture alone was rejected because a filter such as `face` is valid hex.
+- Searching code point labels in `unicode` name mode was rejected because a label only states a kind and the notation, which describes no particular character.
 - The character as the `unicode` subtitle was rejected because a `text` image shows it at icon size, where small marks and punctuation stay readable.
 - A `.<file name>` completion for desktop entries was rejected because the filter reads only `Name` values, which the file name need not match.
 - Launching desktop entries through `xdg-open` was rejected because it opens a file by its MIME type, which many desktops map to a text editor rather than the application.

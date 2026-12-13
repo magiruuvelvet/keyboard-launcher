@@ -8,6 +8,7 @@
 #include <unicode/utypes.h>
 
 #include <cstddef>
+#include <iterator>
 #include <new>
 #include <span>
 #include <string>
@@ -94,6 +95,7 @@ constexpr control_alias CONTROL_ALIASES[] = {
 struct unicode_state final {
     const kbl_host *host;
     kbl_instance *instance;
+    bool by_name; // mode "name", otherwise "notation"
 };
 
 // an empty result where the host refuses the message
@@ -276,8 +278,87 @@ void report(const unicode_state &s, u64 generation, std::string_view text, std::
     s.host->diagnostic(s.instance, generation, str_from(message));
 }
 
+struct name_scan final {
+    const unicode_state *s;
+    u64 generation;
+    kbl_str filter;
+    u32 remaining;          // items until the cap
+    std::size_t next_alias; // the first entry of CONTROL_ALIASES not yet offered
+    u32 visited;
+    bool stopped;
+};
+
+void offer(name_scan *scan, UChar32 c, std::string_view name) {
+    const kbl_str field = str_from(name);
+    if (!scan->s->host->filter_match(scan->filter, &field, 1)) {
+        return;
+    }
+    push_code_point(*scan->s, scan->generation, c);
+    scan->stopped = --scan->remaining == 0;
+}
+
+// merges the control aliases into ascending code point order, since ICU enumerates only the
+// code points that have a Name property
+void offer_aliases_below(name_scan *scan, UChar32 limit) {
+    while (!scan->stopped &&
+           scan->next_alias < std::size(CONTROL_ALIASES) &&
+           CONTROL_ALIASES[scan->next_alias].code_point < limit) {
+        const control_alias &entry = CONTROL_ALIASES[scan->next_alias++];
+        offer(scan, entry.code_point, entry.alias);
+    }
+}
+
+UBool U_CALLCONV on_char_name(void *context, UChar32 c, UCharNameChoice, const char *name, int32_t length) {
+    constexpr u32 CANCEL_CHECK_INTERVAL = 4096;
+    name_scan *scan = static_cast<name_scan *>(context);
+    if (++scan->visited % CANCEL_CHECK_INTERVAL == 0 &&
+        scan->s->host->is_canceled(scan->s->instance, scan->generation)) {
+        scan->stopped = true;
+    }
+    offer_aliases_below(scan, c);
+    if (!scan->stopped) {
+        offer(scan, c, std::string_view{name, static_cast<std::size_t>(length)});
+    }
+    return !scan->stopped;
+}
+
+void query_by_name(const unicode_state &s, u64 generation, kbl_str filter) {
+    const u32 cap = s.host->item_cap(s.instance);
+    // matching no fields at all means the filter has no term
+    if (cap == 0 || s.host->filter_match(filter, nullptr, 0)) {
+        return;
+    }
+    name_scan scan{&s, generation, filter, cap, 0, 0, false};
+    UErrorCode status = U_ZERO_ERROR;
+    u_enumCharNames(0, static_cast<UChar32>(MAX_CODE_POINT + 1), on_char_name, &scan, U_UNICODE_CHAR_NAME, &status);
+    if (U_FAILURE(status)) {
+        s.host->log(s.instance, str_from(u_errorName(status)));
+        return;
+    }
+    offer_aliases_below(&scan, static_cast<UChar32>(MAX_CODE_POINT + 1));
+}
+
+// false for an unknown mode
+bool read_mode(const kbl_host *host, kbl_instance *instance, bool *by_name) {
+    kbl_str value{};
+    if (!host->setting(instance, str_from("mode"), 0, &value) || str_view(value) == "notation") {
+        *by_name = false;
+        return true;
+    }
+    if (str_view(value) == "name") {
+        *by_name = true;
+        return true;
+    }
+    return false;
+}
+
 bool unicode_create(const kbl_host *host, kbl_instance *instance, void **state) {
-    *state = new (std::nothrow) unicode_state{host, instance};
+    bool by_name = false;
+    if (!read_mode(host, instance, &by_name)) {
+        host->log(instance, str_from("mode is neither \"notation\" nor \"name\""));
+        return false;
+    }
+    *state = new (std::nothrow) unicode_state{host, instance, by_name};
     if (*state == nullptr) {
         host->log(instance, str_from("out of memory"));
         return false;
@@ -292,6 +373,10 @@ void unicode_destroy(void *state) {
 void unicode_query(void *state, u64 generation, const kbl_match *match) {
     const unicode_state &s = *static_cast<const unicode_state *>(state);
     const bool captured = match->capture_count > 1 && match->capture_set[1];
+    if (s.by_name) {
+        query_by_name(s, generation, captured ? match->captures[1] : str_from(""));
+        return;
+    }
     const std::string_view digits = captured ? str_view(match->captures[1]) : std::string_view{};
 
     u32 value = 0;
@@ -323,7 +408,7 @@ constexpr kbl_plugin UNICODE_PLUGIN = [] {
     plugin.abi_version = KBL_ABI_VERSION;
     plugin.id = str_from("unicode");
     plugin.name = str_from("Unicode");
-    plugin.description = str_from("Look up a code point by its U+ notation");
+    plugin.description = str_from("Look up code points by U+ notation or name");
     plugin.create = unicode_create;
     plugin.destroy = unicode_destroy;
     plugin.query = unicode_query;

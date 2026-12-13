@@ -1,3 +1,4 @@
+#include "core/filter.h"
 #include "core/i18n.h"
 #include "core/plugin_abi.h"
 #include "core/plugin_loader.h"
@@ -17,6 +18,8 @@
 namespace {
 
 struct recorder final {
+    std::string_view mode; // empty leaves the setting out
+    u32 item_cap = 100;
     std::vector<result_item> items;
     std::vector<std::string> diagnostics;
     std::vector<std::string> errors; // why the host would drop an item
@@ -32,6 +35,22 @@ kbl_host make_host() {
     kbl_host host{};
     host.log = +[](kbl_instance *, kbl_str) {
     };
+    // a string literal carries the NUL the host guarantees
+    host.setting = +[](kbl_instance *instance, kbl_str key, u32 index, kbl_str *out) {
+        const std::string_view mode = recorder_of(instance)->mode;
+        if (str_view(key) != "mode" || index != 0 || mode.empty()) {
+            return false;
+        }
+        *out = str_from(mode);
+        return true;
+    };
+    host.item_cap = +[](kbl_instance *instance) {
+        return recorder_of(instance)->item_cap;
+    };
+    host.is_canceled = +[](kbl_instance *, u64) {
+        return false;
+    };
+    host.filter_match = filter_match;
     host.push_items = +[](kbl_instance *instance, u64, const kbl_item *items, u32 count) {
         for (u32 i = 0; i < count; ++i) {
             result_item item;
@@ -69,29 +88,42 @@ kbl_host make_host() {
     return host;
 }
 
-// one query with capture 1 set to digits, or unset
-recorder run(std::optional<std::string_view> digits) {
+const kbl_plugin *load_plugin(plugin_module *module) {
     const std::vector<std::string> dirs{KBD_LAUNCHER_TEST_BUNDLED_PLUGIN_DIR};
-    plugin_module module;
     std::string error;
-    REQUIRE(plugin_load(dirs, "unicode", &module, &error));
-    const kbl_plugin *plugin = module.descriptor;
+    REQUIRE(plugin_load(dirs, "unicode", module, &error));
+    return module->descriptor;
+}
+
+// one query with capture 1 set to text, or unset
+recorder run(std::optional<std::string_view> text, std::string_view mode = {}, u32 item_cap = 100) {
+    plugin_module module;
+    const kbl_plugin *plugin = load_plugin(&module);
 
     recorder rec;
+    rec.mode = mode;
+    rec.item_cap = item_cap;
     const kbl_host host = make_host();
     void *state = nullptr;
     REQUIRE(plugin->create(&host, reinterpret_cast<kbl_instance *>(&rec), &state));
 
-    const std::string query = "U+" + std::string{digits.value_or("")};
-    const std::string capture{digits.value_or("")};
-    const kbl_str captures[] = {str_from(query), str_from(capture)};
-    const bool capture_set[] = {true, digits.has_value()};
-    const kbl_match match{str_from(query), 0, captures, capture_set, 2};
+    const std::string capture{text.value_or("")};
+    const kbl_str captures[] = {str_from(capture), str_from(capture)};
+    const bool capture_set[] = {true, text.has_value()};
+    const kbl_match match{str_from(capture), 0, captures, capture_set, 2};
     plugin->query(state, 1, &match);
     plugin->destroy(state);
 
     CHECK(rec.errors.empty());
     return rec;
+}
+
+std::vector<std::string> keys_of(const recorder &rec) {
+    std::vector<std::string> out;
+    for (const result_item &item : rec.items) {
+        out.push_back(item.key);
+    }
+    return out;
 }
 
 // the single item of a query that must yield one
@@ -165,4 +197,44 @@ TEST_CASE("unicode: copy actions", "[plugins][unicode]") {
     CHECK(actions("0301") == std::vector<std::string>{"Copy character=\xCC\x81", "Copy name=COMBINING ACUTE ACCENT"});
     CHECK(actions("D800") == std::vector<std::string>{"Copy name=<surrogate-D800>"});
     CHECK(actions("0000") == std::vector<std::string>{"Copy name=NULL"});
+}
+
+TEST_CASE("unicode: an unknown mode fails create", "[plugins][unicode]") {
+    plugin_module module;
+    const kbl_plugin *plugin = load_plugin(&module);
+    recorder rec;
+    rec.mode = "names";
+    const kbl_host host = make_host();
+    void *state = nullptr;
+    CHECK_FALSE(plugin->create(&host, reinterpret_cast<kbl_instance *>(&rec), &state));
+}
+
+TEST_CASE("unicode: name mode", "[plugins][unicode]") {
+    SECTION("names and control aliases match in code point order") {
+        // LOW LINE and VERTICAL LINE lie between the aliases of U+000B and U+0085
+        const std::vector<std::string> keys = keys_of(run("line", "name"));
+        REQUIRE(keys.size() > 6);
+        CHECK(
+            std::vector<std::string>(keys.begin(), keys.begin() + 6) ==
+            std::vector<std::string>{"U+000A", "U+000B", "U+005F", "U+007C", "U+0085", "U+008A"});
+    }
+    SECTION("every term occurs in the title") {
+        const recorder rec = run("Smiling CAT", "name");
+        REQUIRE_FALSE(rec.items.empty());
+        CHECK(rec.items[0].title == "GRINNING CAT FACE WITH SMILING EYES");
+        for (const result_item &item : rec.items) {
+            CHECK(item.title.find("SMILING") != std::string::npos);
+            CHECK(item.title.find("CAT") != std::string::npos);
+        }
+    }
+    SECTION("items stop at the cap") {
+        CHECK(run("letter", "name", 3).items.size() == 3);
+    }
+    SECTION("a filter without terms yields nothing") {
+        CHECK(run(" ", "name").items.empty());
+        CHECK(run(std::nullopt, "name").items.empty());
+    }
+    SECTION("code point labels never match") {
+        CHECK(run("private-use", "name").items.empty());
+    }
 }

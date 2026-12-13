@@ -8,3 +8,13 @@
         pattern: "(?i)u\\+([0-9a-f]*)"
         # what Tab and Enter put into the query on the help entry
         completion: "U+"
+
+  # "uc smiling cat" lists the code points whose name holds every word
+  - name: "unicode-name"
+    title: "Unicode names"
+    plugin: "unicode"
+    triggers:
+      - match: "prefix"
+        pattern: "uc "
+    settings:
+      mode: "name"

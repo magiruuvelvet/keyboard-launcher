@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: regex trigger completions for help entries. Next: host diagnostics as message templates. Plan 0001 is at spec revision 33 and impl revision 28; 0002 is at revision 7 with only `mpv`, `unicode` and `desktop-entries` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 121 test cases. Other 0002 plugins still need their revision.
+Last landed: `filter match` service and `unicode` name mode. Next: host diagnostics as message templates. Plan 0001 is at spec revision 34 and impl revision 29; 0002 is at revision 8 with only `mpv`, `unicode` and `desktop-entries` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 127 test cases. Other 0002 plugins still need their revision.
 
 ## References
 
@@ -54,7 +54,7 @@ The order is the intended implementation order and may be resorted.
 26. [x] ABI: `filter match` service
 27. [x] ABI: image kinds, `text` images drawn in the icon slot
 28. [x] ABI: `expand path` service
-29. [x] Plugins: unicode, ICU
+29. [x] Plugins: unicode, ICU, name mode
 30. [x] CLI: `--print-example-config`, per-plugin snippets
 31. [x] Config: regex trigger `completion` for help entries
 32. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
@@ -63,6 +63,8 @@ The order is the intended implementation order and may be resorted.
 35. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-13: The bundled-plugin filter rule became the `filter match` host service instead of a helper header. Out-of-tree plugins get only the ABI header and would otherwise repeat the rule. `unicode` gains a `mode: name` setting for a second instance that searches names and control aliases. At about 3 ms for a full ICU name scan, it needs no name table.
 
 - 2026-12-13: `unicode` writes code point labels itself and takes only the Name property from ICU. ICU's extended names spell labels unlike the Unicode Standard, such as `<lead surrogate-D800>` and `<unassigned-0378>`. ICU is optional through `KBD_LAUNCHER_PLUGIN_UNICODE`, whose `AUTO` builds the plugin only where pkg-config finds `icu-uc`.
 
