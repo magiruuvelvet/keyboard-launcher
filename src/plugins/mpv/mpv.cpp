@@ -46,6 +46,7 @@ struct mpv_state final {
     std::vector<std::string> status_query;  // words
     u32 random_count = DEFAULT_RANDOM_COUNT;
     u32 timeout_ms = DEFAULT_TIMEOUT_MS;
+    bool append_keeps_shown = true;
 
     bool scanned = false;
     std::vector<mpv_video> library; // sorted by relative path
@@ -187,6 +188,11 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, s
 
     if (!read_int(host, instance, "timeout_ms", &s->timeout_ms)) {
         *error = "timeout_ms is not a decimal integer from 1 to 2147483647";
+        return false;
+    }
+
+    if (!read_bool(host, instance, "append_keeps_shown", &s->append_keeps_shown)) {
+        *error = "append_keeps_shown is neither \"true\" nor \"false\"";
         return false;
     }
 
@@ -570,6 +576,8 @@ u32 mpv_invoke(void *state, kbl_str action_id, kbl_str item_key) {
         play(s, source, true);
     } else if (id == str_view(APPEND_ID)) {
         append(s, source);
+        // the host ignores the disposition when the append fell back to a follow-up play
+        return s.append_keeps_shown ? KBL_INVOKE_KEEP_SHOWN : KBL_INVOKE_HIDE;
     } else {
         log_line(s, "unknown action " + std::string{id});
     }

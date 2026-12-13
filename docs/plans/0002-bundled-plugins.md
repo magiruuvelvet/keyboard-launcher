@@ -58,6 +58,7 @@ Searches a video library, draws random picks from it and plays videos in mpv, wh
 | `random_count` | 12 | Number of distinct picks per random query. |
 | `status_query` | `mpv` | Words that select the status item. |
 | `timeout_ms` | 200 | Deadline for one IPC exchange. |
+| `append_keeps_shown` | `true` | "Add to playlist" returns "keep shown" instead of "hide". |
 
 ### 3.1 Library
 
@@ -83,7 +84,7 @@ A random item's completion is the current query with its trailing whitespace tog
 ### 3.3 Video items
 
 - The key is the relative path, the title is the name and the subtitle is the relative path.
-- Actions in order are listed below. The first three return "hide".
+- Actions in order are listed below. Play and Play in a loop return "hide". Add to playlist returns "keep shown" with `append_keeps_shown` and "hide" without it. A follow-up overrides either disposition (0001 section 10.6).
 
 | Label | Kind | Effect |
 |---|---|---|

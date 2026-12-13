@@ -428,6 +428,7 @@ TEST_CASE("mpv: settings that fail create", "[plugins][mpv]") {
     CHECK(create_fails(with("timeout_ms", "")));
     CHECK_FALSE(create_fails(with("hide_dot_directories", "true")));
     CHECK(create_fails(with("hide_dot_directories", "yes")));
+    CHECK(create_fails(with("append_keeps_shown", "1")));
     CHECK(create_fails({{"socket", "/tmp/mpv.sock"}}));
     CHECK(create_fails({{"root", "/videos"}}));
 }
@@ -552,19 +553,25 @@ TEST_CASE("mpv: add to playlist", "[plugins][mpv]") {
         test_plugin_session session{&f.rec};
         test_session_query(&session, "say");
         REQUIRE(f.rec.items.size() == 1);
-        CHECK(invoke(&session, f.rec.items[0], "Add to playlist") == KBL_INVOKE_HIDE);
+        return invoke(&session, f.rec.items[0], "Add to playlist");
     };
 
-    SECTION("appends to a running mpv") {
+    SECTION("appends to a running mpv and keeps the window shown") {
         fake_mpv mpv{f.socket};
         fake_start(&mpv);
-        add();
+        CHECK(add() == KBL_INVOKE_KEEP_SHOWN);
         CHECK(f.rec.follow_ups.empty());
         const std::vector<std::string> received = received_by(&mpv);
         REQUIRE(received.size() == 1);
         const std::string escaped = paths_join(f.root, "say \\\"hi\\\".mkv");
         CHECK(received[0].find("\"command\":[\"loadfile\",\"" + escaped + "\",\"append-play\"]") != std::string::npos);
         CHECK(socket_exists(f.socket));
+    }
+    SECTION("hides the window without append_keeps_shown") {
+        f.rec.settings.emplace_back("append_keeps_shown", "false");
+        fake_mpv mpv{f.socket};
+        fake_start(&mpv);
+        CHECK(add() == KBL_INVOKE_HIDE);
     }
     SECTION("an error reply starts nothing") {
         fake_mpv mpv{f.socket};
