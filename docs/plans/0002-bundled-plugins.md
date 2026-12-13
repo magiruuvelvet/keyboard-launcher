@@ -1,8 +1,8 @@
 # keyboard-launcher: bundled plugins
 
-Revision 8, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 10, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
-> **Partly a draft.** Sections 3 (`mpv`), 9 (`unicode`) and 10 (`desktop-entries`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
+> **Partly a draft.** Sections 3 (`mpv`), 8 (`calc`), 9 (`unicode`) and 10 (`desktop-entries`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
 ## 1. Scope
 
@@ -15,7 +15,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 | `dns` | DNS lookup by record type. |
 | `virsh` | List, start and stop libvirt domains and open their console. |
 | `pass` | Credentials from one Secret Service collection. |
-| `calc` | Inline evaluation of arithmetic expressions. |
+| `calc` | Inline evaluation of arithmetic expressions and unit conversion. |
 | `unicode` | Code points by `U+` notation or by name. |
 | `desktop-entries` | Applications from desktop entry files in configured directories. |
 
@@ -196,19 +196,168 @@ Example trigger: regex `pass(?:\s+(.*))?`.
 
 ## 8. calc
 
-Evaluates the whole query as an arithmetic expression, without a prefix. The plugin has no settings.
+Evaluates the whole query as an arithmetic expression, without a prefix, and converts the result between units of a fixed set. The plugin has no settings.
 
-- Numbers are decimal with an optional fraction after `.` and an optional exponent (`2.5`, `.5`, `1e-3`). The decimal separator never depends on the locale.
+### 8.1 Syntax
+
+- Numbers are decimal with an optional fraction after `.` and an optional exponent (`2.5`, `.5`, `1e-3`). The decimal separator never depends on the locale. An `e` directly after a number starts an exponent only when a digit, or a sign and a digit, follows. `5eV` is therefore `5` followed by the unit `eV`.
+- Integer literals in other bases start with `0x` (hexadecimal), `0o` (octal) or `0b` (binary), such as `0xff`. The prefix is lowercase, hexadecimal digits match ASCII case-insensitively.
 - Operators, from lowest to highest precedence, are `+ -`, `* /`, unary `-` and `^`. `^` is right-associative and binds tighter than unary minus, so `-2^2` is `-4`. Parentheses group, and whitespace is ignored.
 - Functions take one parenthesized argument: `sqrt`, `cbrt`, `abs`, `exp`, `ln`, `log` (base 10), `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil` and `round`. Angles are in radians. The constants are `pi` and `e`. Names are lowercase and match exactly.
+- The expression ends where a letter stands in place of an operator after a complete operand. The rest of the query is its unit part (section 8.5). Since implicit multiplication doesn't exist, a trailing name can only be a unit.
 - A query that is not a complete expression, such as `3+` or `sqrt(`, yields no items. This keeps the section absent while the user is typing.
-- A complete expression without a finite result, such as `1/0` or `sqrt(-1)`, reports a plugin diagnostic that describes the problem and yields no items.
-- Otherwise the plugin pushes one item. Its title is the result and its subtitle is the query. The completion is the result. The only action is `copy` of the result.
-- The result text is the shortest decimal that reads back as the same value. It is always a valid expression itself, so Tab followed by more input chains calculations.
-- Arithmetic is IEEE 754 binary64 and shows its rounding errors (`0.1+0.2` gives `0.30000000000000004`). A future revision may switch to a decimal arithmetic library that bypasses the FPU entirely for mathematically correct results. libqalculate is a candidate. Whether it avoids the FPU is still to be investigated.
-- Enter and Tab act on the selected item, which starts on the first non-empty section (0001 section 7.5). The instance belongs above any instance with an `any` trigger in the configuration.
 
-Example trigger: regex `(?=.*\d)[\d\s.+\-*/^()a-z]+`.
+### 8.2 Values
+
+No result depends on hardware floating point. Every value is either exact or approximate.
+
+- An exact value is a rational number of unbounded precision. Number literals are read exactly, so `0.1+0.2` is `0.3`.
+- `+`, `-`, `*`, `/`, `abs`, `floor`, `ceil`, `round` and `^` with an integer exponent keep exact operands exact. `round` rounds halves away from zero. `0^0` is `1`.
+- `sqrt` and `cbrt` of an exact value are exact when the root is rational, such as `sqrt(9/4)`, and approximate otherwise.
+- `pi`, `e`, the other functions and `^` with a non-integer exponent yield approximate values, as does any operation with an approximate operand.
+- An approximate value is a binary floating-point number with a 256-bit significand. Each operation is correctly rounded to nearest, an exact operand is first rounded the same way. Errors accumulate across operations, so `sin(pi)` gives a tiny nonzero value instead of `0`.
+- An exact value whose numerator or denominator would exceed 100 000 decimal digits is computed approximately instead. This covers literals such as `1e999999` and powers such as `3^1000000`.
+
+### 8.3 Errors
+
+A complete expression without a finite real result reports a plugin diagnostic that describes the problem and yields no items. This covers division by zero, `0` raised to a negative power, a negative base with a non-integer exponent, `sqrt`, `ln` or `log` outside their domains, `asin` or `acos` outside `[-1, 1]`, and an approximate value whose magnitude exceeds the floating-point exponent range.
+
+### 8.4 Result item
+
+A query without a unit part pushes one item with a single action, `copy` of the title.
+
+| Result | Title | Subtitle |
+|---|---|---|
+| Exact, finite decimal expansion | The exact decimal, such as `0.3` or `-12.125`. | The query. |
+| Exact, infinite decimal expansion | The reduced fraction, such as `2/3` or `-1/7`. | `≈ ` followed by the decimal approximation. |
+| Approximate | The decimal approximation. | The query. |
+
+- Exact decimals are positional, without trailing zeros and without a `.` for integers.
+- A decimal approximation is correctly rounded to 50 significant digits, and trailing zeros are removed. It is positional when its magnitude is at least `1e-10` and below `1e50`, otherwise a mantissa with one digit before the `.`, then `e` and the decimal exponent, such as `6.02214076e23`.
+- The completion is the title, wrapped in parentheses when it is a fraction or negative. Tab followed by more input then chains calculations without precedence surprises: `2/3` completes to `(2/3)`, and a following `^2` squares the whole fraction. Chaining after an approximation continues from its decimal text, read exactly.
+
+### 8.5 Unit conversion
+
+The unit part takes one of three forms. Runs of whitespace inside it count as one space, and `to` counts only as a whole word.
+
+| Form | Example | Items |
+|---|---|---|
+| `<source>` | `5 km` | One per other unit of the source's kind, in table order (section 8.6). |
+| `<source> to <target>` | `5 km to mi` | One for the target. |
+| `to <base>` | `255 to hex` | One for the base (section 8.7). |
+
+- Units match the symbols and aliases of section 8.6 exactly, case included.
+- A source or target that is no unit of the set yields no items, since it may be a unit still being typed.
+- A source and target of different kinds, a base target after a source unit, and a unit target without a source report a plugin diagnostic and yield no items.
+- The expression's value is taken in the source unit and converted through the kind's base unit. Conversion keeps exact values exact, apart from `rad`, which goes through `pi`.
+- Temperatures are absolute, never differences. `10 C to F` is `50`.
+
+A conversion item's title is the converted value, a space and the symbol, such as `0.3048 m` for `1 ft`.
+
+- The value is the exact decimal when its expansion is finite, otherwise the decimal approximation of section 8.4. A fraction never appears in the title, since conversion factors make most fractions unreadable.
+- The subtitle is the unit's name from section 8.6, preceded by `≈ ` when the title's value is rounded.
+- The key is the target symbol. The layout is `list`.
+- The completion is the exact value in the completion form of section 8.4, a space and the symbol, such as `(78125/25146) mi`. Chaining from a conversion therefore stays exact.
+- The actions are "Copy", a `copy` of the value, and "Copy with unit", a `copy` of the whole title.
+
+### 8.6 Units
+
+Each kind's first unit is its base. Values are exact definitions in that base. Names are translated texts (section 2.3).
+
+| Kind | Symbol (aliases) | Name | Value |
+|---|---|---|---|
+| Length | `m` | meter | 1 |
+| | `mm` | millimeter | 0.001 |
+| | `cm` | centimeter | 0.01 |
+| | `km` | kilometer | 1000 |
+| | `in` | inch | 0.0254 |
+| | `ft` | foot | 0.3048 |
+| | `yd` | yard | 0.9144 |
+| | `mi` | mile | 1609.344 |
+| | `nmi` | nautical mile | 1852 |
+| Mass | `kg` | kilogram | 1 |
+| | `mg` | milligram | 0.000001 |
+| | `g` | gram | 0.001 |
+| | `t` | tonne (metric) | 1000 |
+| | `oz` | ounce | 0.028349523125 |
+| | `lb` | pound | 0.45359237 |
+| | `st` | stone | 6.35029318 |
+| Temperature | `K` | kelvin | x |
+| | `C` (`degC`) | degree Celsius | x + 273.15 |
+| | `F` (`degF`) | degree Fahrenheit | (x + 459.67) × 5/9 |
+| Volume | `l` (`L`) | liter | 1 |
+| | `ml` (`mL`) | milliliter | 0.001 |
+| | `m^3` | cubic meter | 1000 |
+| | `gal` | US gallon | 3.785411784 |
+| | `imp gal` | imperial gallon | 4.54609 |
+| | `fl oz` | US fluid ounce | 0.0295735295625 |
+| | `cup` | US cup | 0.2365882365 |
+| | `tbsp` | tablespoon | 0.01478676478125 |
+| | `tsp` | teaspoon | 0.00492892159375 |
+| Area | `m^2` | square meter | 1 |
+| | `km^2` | square kilometer | 1000000 |
+| | `ha` | hectare | 10000 |
+| | `acre` | acre | 4046.8564224 |
+| | `ft^2` | square foot | 0.09290304 |
+| | `mi^2` | square mile | 2589988.110336 |
+| Speed | `m/s` | meter per second | 1 |
+| | `km/h` | kilometer per hour | 5/18 |
+| | `mph` | mile per hour | 0.44704 |
+| | `kn` | knot | 463/900 |
+| Data size | `B` | byte | 1 |
+| | `bit` | bit | 1/8 |
+| | `kB` | kilobyte | 1000 |
+| | `MB` | megabyte | 10^6 |
+| | `GB` | gigabyte | 10^9 |
+| | `TB` | terabyte | 10^12 |
+| | `KiB` | kibibyte | 2^10 |
+| | `MiB` | mebibyte | 2^20 |
+| | `GiB` | gibibyte | 2^30 |
+| | `TiB` | tebibyte | 2^40 |
+| Duration | `s` | second | 1 |
+| | `ms` | millisecond | 0.001 |
+| | `min` | minute | 60 |
+| | `h` | hour | 3600 |
+| | `d` | day | 86400 |
+| | `wk` | week | 604800 |
+| Energy | `J` | joule | 1 |
+| | `kJ` | kilojoule | 1000 |
+| | `cal` | calorie | 4.184 |
+| | `kcal` | kilocalorie | 4184 |
+| | `Wh` | watt-hour | 3600 |
+| | `kWh` | kilowatt-hour | 3600000 |
+| | `eV` | electronvolt | 1.602176634e-19 |
+| | `BTU` | British thermal unit | 1055.05585262 |
+| Power | `W` | watt | 1 |
+| | `kW` | kilowatt | 1000 |
+| | `hp` | horsepower | 745.69987158227022 |
+| Pressure | `Pa` | pascal | 1 |
+| | `kPa` | kilopascal | 1000 |
+| | `bar` | bar | 100000 |
+| | `atm` | standard atmosphere | 101325 |
+| | `psi` | pound per square inch | 0.45359237 × 9.80665 / 0.0254^2 |
+| | `mmHg` | millimeter of mercury | 133.322387415 |
+| Angle | `deg` | degree | 1 |
+| | `rad` | radian | 180/pi |
+| | `grad` | gradian | 0.9 |
+| | `turn` | turn | 360 |
+
+- In the temperature rows, x is the value in that unit, and the expression gives kelvin.
+- `cal` is the thermochemical calorie, `BTU` the International Table one and `hp` mechanical horsepower. `cup` is 8 US fluid ounces, `tbsp` half and `tsp` a sixth of one.
+
+### 8.7 Bases
+
+The base targets are `hex`, `oct`, `bin` and `dec`.
+
+- The value must be an exact integer. Anything else reports a plugin diagnostic and yields no items.
+- The title is the integer in that base with its literal prefix and lowercase digits, such as `0xff` or `-0b101`. `dec` gives the plain decimal integer.
+- The subtitle is the base's name (hexadecimal, octal, binary, decimal). The completion follows section 8.4, and the only action is `copy` of the title.
+
+### 8.8 Placement
+
+Enter and Tab act on the selected item, which starts on the first non-empty section (0001 section 7.5). The instance belongs above any instance with an `any` trigger in the configuration.
+
+Example trigger: regex `(?=.*\d)[\d\s.+\-*/^()a-zA-Z]+`.
 
 ## 9. unicode
 
@@ -359,6 +508,15 @@ Example trigger: regex `\.(.*)`. The query `.` lists every entry, and `.fire` fi
 - Fetching secrets at query time was rejected because it keeps secrets in memory on every keystroke.
 - The DH Secret Service session was rejected because it adds a crypto dependency to protect a bus that only the user's own processes can read.
 - Implicit multiplication in `calc` (`2pi`) was rejected because it makes `2e5` ambiguous between an exponent and a product with `e`.
+- Hardware binary floating point in `calc` was rejected because base 2 fractions can't represent most decimal inputs, so results like `0.1+0.2` come out wrong.
+- libqalculate for `calc` was rejected because it wraps the same arbitrary-precision libraries, pulls in libxml2 and brings optional network features that are unwanted here.
+- Limiting `calc` to exact operations was rejected because it drops roots, logarithms, trigonometry and the constants.
+- Showing non-terminating `calc` results only as rounded decimals was rejected because Tab chaining would continue from the rounded value.
+- A separate unit conversion plugin was rejected because it needs the `calc` parser, values and formatting, which would have to move into a shared library first.
+- Arithmetic on units (`3 m * 2 m`) was rejected because dimensional analysis needs a unit algebra, while one unit on the whole result covers conversion.
+- `in` as a conversion keyword was rejected because it is also the inch symbol.
+- Currency was rejected because exchange rates need the network.
+- `KB` was rejected because it means 1000 or 1024 bytes depending on the source. Months and years were rejected because their lengths vary.
 - A name table generated into `unicode` at build time was rejected because the system's Unicode library already carries the data, and a pinned copy needs a generator and its own updates.
 - Telling `unicode` name searches from notation by the capture alone was rejected because a filter such as `face` is valid hex.
 - Searching code point labels in `unicode` name mode was rejected because a label only states a kind and the notation, which describes no particular character.

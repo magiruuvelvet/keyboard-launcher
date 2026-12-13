@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `filter match` service and `unicode` name mode. Next: host diagnostics as message templates. Plan 0001 is at spec revision 34 and impl revision 29; 0002 is at revision 8 with only `mpv`, `unicode` and `desktop-entries` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 127 test cases. Other 0002 plugins still need their revision.
+Last landed: `filter match` service and `unicode` name mode. Next: host diagnostics as message templates. Plan 0001 is at spec revision 34 and impl revision 29; 0002 is at revision 10 with only `mpv`, `calc`, `unicode` and `desktop-entries` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 127 test cases. Other 0002 plugins still need their revision.
 
 ## References
 
@@ -59,10 +59,15 @@ The order is the intended implementation order and may be resorted.
 31. [x] Config: regex trigger `completion` for help entries
 32. [ ] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, desktop entries
 33. [ ] 0002 plugins: freerdp
-34. [ ] 0002 plugins: dns, virsh, pass, calc
-35. [ ] 0004: resize flash while typing (low priority)
+34. [ ] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
+35. [ ] 0002 plugins: dns, virsh, pass
+36. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-13: `calc` converts its result between units of a fixed set, listing every unit of the kind or one `to` target, plus integer bases. A separate plugin would have needed calc's parser and exact values moved into a shared library. All factors are exact definitions, which keeps conversions exact on GMP rationals.
+
+- 2026-12-13: `calc` computes with GMP rationals and falls back to 256-bit MPFR only for irrational results. Binary64 can't represent most decimal inputs, which broke results like `0.1+0.2`. Non-terminating rationals show as fractions with a rounded decimal subtitle. libqalculate was dropped, as it wraps the same libraries but pulls in libxml2 and network features.
 
 - 2026-12-13: The bundled-plugin filter rule became the `filter match` host service instead of a helper header. Out-of-tree plugins get only the ABI header and would otherwise repeat the rule. `unicode` gains a `mode: name` setting for a second instance that searches names and control aliases. At about 3 ms for a full ICU name scan, it needs no name table.
 
