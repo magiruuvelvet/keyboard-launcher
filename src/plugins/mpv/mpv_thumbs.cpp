@@ -34,6 +34,7 @@ namespace {
 constexpr u32 THREAD_COUNT = 2;
 constexpr int THUMBNAIL_SIZE = 512;
 constexpr int SEEK_PERCENTAGE = 10;
+constexpr int JPEG_QUALITY = 8; // on the thumbnailer's 0 to 10 scale
 
 struct wanted_thumb final {
     u64 generation; // the latest one that showed the key
@@ -65,7 +66,7 @@ void log_line(const mpv_thumbs &thumbs, const std::string &message) {
     thumbs.host->log(thumbs.instance, str_from(message));
 }
 
-// 64-bit FNV-1a of the path as 16 lowercase hex digits, plus ".png"
+// 64-bit FNV-1a of the path as 16 lowercase hex digits, plus ".jpg"
 std::string thumbnail_name(std::string_view source) {
     constexpr u64 OFFSET_BASIS = 0xcbf29ce484222325ull;
     constexpr u64 PRIME = 0x100000001b3ull;
@@ -84,7 +85,7 @@ std::string thumbnail_name(std::string_view source) {
         hash >>= 4;
     }
 
-    return name + ".png";
+    return name + ".jpg";
 }
 
 bool same_mtime(const struct stat &a, const struct stat &b) {
@@ -138,7 +139,8 @@ void run_thread(mpv_thumbs *thumbs) {
     video_thumbnailer *thumbnailer = video_thumbnailer_create();
     video_thumbnailer_set_size(thumbnailer, THUMBNAIL_SIZE, THUMBNAIL_SIZE);
     thumbnailer->seek_percentage = SEEK_PERCENTAGE;
-    thumbnailer->thumbnail_image_type = Png;
+    thumbnailer->thumbnail_image_type = Jpeg;
+    thumbnailer->thumbnail_image_quality = JPEG_QUALITY;
     thumbnailer->maintain_aspect_ratio = 1;
 
     video_thumbnailer_set_log_callback(

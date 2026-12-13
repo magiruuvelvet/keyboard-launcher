@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 19, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 20, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -108,8 +108,8 @@ A random item's completion is the current query unchanged. Tab therefore re-runs
 Thumbnails are a build option. Without it, every video item keeps the icon theme name `video-x-generic`.
 
 - Items are pushed at once with `video-x-generic` and receive their thumbnail through `set image`. Thumbnails are generated on plugin-owned threads, the latest visibility set first, and only for keys that became visible.
-- A thumbnail is a PNG of the frame at 10 % of the video's duration, fitted within 512 by 512 pixels.
-- Thumbnails live in the private directory under a name that depends only on the source file: the 16 lowercase hex digits of the 64-bit FNV-1a hash of the absolute path, plus `.png`. A persistent private directory (0001 section 6.2) keeps them across reloads and restarts.
+- A thumbnail is a JPEG of the frame at 10 % of the video's duration, fitted within 512 by 512 pixels.
+- Thumbnails live in the private directory under a name that depends only on the source file: the 16 lowercase hex digits of the 64-bit FNV-1a hash of the absolute path, plus `.jpg`. A persistent private directory (0001 section 6.2) keeps them across reloads and restarts.
 - A thumbnail is valid while its modification time equals that of the source file. The plugin writes a new one under a temporary name in the same directory, sets its modification time and renames it into place.
 - A failed generation is logged and not retried during the instance's lifetime. The item keeps its icon.
 

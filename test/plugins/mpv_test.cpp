@@ -579,7 +579,7 @@ TEST_CASE("mpv: add to playlist", "[plugins][mpv]") {
 
 namespace {
 
-// 64-bit FNV-1a of the absolute path in 16 lowercase hex digits, plus ".png"
+// 64-bit FNV-1a of the absolute path in 16 lowercase hex digits, plus ".jpg"
 std::string expected_thumbnail_name(std::string_view source) {
     u64 hash = 0xcbf29ce484222325ull;
     for (const char c : source) {
@@ -588,7 +588,7 @@ std::string expected_thumbnail_name(std::string_view source) {
     }
     char name[17];
     std::snprintf(name, sizeof(name), "%016llx", static_cast<unsigned long long>(hash));
-    return std::string{name} + ".png";
+    return std::string{name} + ".jpg";
 }
 
 timespec mtime_of(const std::string &path) {
@@ -672,9 +672,9 @@ TEST_CASE("mpv: a generated thumbnail carries the video's modification time", "[
     const std::vector<image_update> images = test_recorded_images(f.rec);
     REQUIRE(images.size() == 1);
     CHECK(images[0].image == item_image{image_kind::file, thumbnail});
-    const std::optional<std::string> png = test_read_file(thumbnail);
-    REQUIRE(png.has_value());
-    CHECK(png->starts_with("\x89PNG"));
+    const std::optional<std::string> jpeg = test_read_file(thumbnail);
+    REQUIRE(jpeg.has_value());
+    CHECK(jpeg->starts_with("\xff\xd8\xff"));
     const timespec mtime = mtime_of(thumbnail);
     CHECK(mtime.tv_sec == 1700000000);
     CHECK(mtime.tv_nsec == 123456789);
