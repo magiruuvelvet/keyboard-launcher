@@ -335,6 +335,33 @@ TEST_CASE("config: strings must be UTF-8 without NUL", "[config]") {
     CHECK(has(p, 7, "instances[0].settings.\xfe: invalid UTF-8"));
 }
 
+TEST_CASE("config: only regex triggers take a completion", "[config]") {
+    const parsed p = parse(R"yaml(instances:
+  - name: "a"
+    plugin: "p"
+    triggers:
+      - match: regex
+        pattern: "u\\+(.*)"
+        completion: "U+"
+      - match: prefix
+        pattern: "u:"
+        completion: "u:"
+      - match: any
+        completion: "x"
+      - match: regex
+        pattern: "v(.*)"
+        completion: ""
+)yaml");
+
+    INFO(dump(p));
+    REQUIRE(p.cfg.instances.size() == 1);
+    CHECK(p.cfg.instances[0].triggers[0].completion == "U+");
+    CHECK(has(p, 10, "instances[0].triggers[1].completion: not allowed for match 'prefix'"));
+    CHECK(has(p, 12, "instances[0].triggers[2].completion: not allowed for match 'any'"));
+    CHECK(has(p, 15, "instances[0].triggers[3].completion: must not be empty"));
+    CHECK(p.diagnostics.size() == 3);
+}
+
 TEST_CASE("config: builtin.help accepts only prefix triggers", "[config]") {
     const parsed p = parse(R"yaml(instances:
   - name: "help"

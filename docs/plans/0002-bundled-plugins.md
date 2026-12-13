@@ -243,7 +243,7 @@ The title is the first of these that exists:
 
 - Surrogates have no UTF-8 encoding, and `U+0000` would end the text for most clipboard readers. Neither gets "Copy character", which leaves "Copy name" as the default.
 
-Example trigger: regex `(?i)u\+([0-9a-f]*)`.
+Example trigger: regex `(?i)u\+([0-9a-f]*)` with completion `U+`.
 
 ## 10. desktop-entries
 

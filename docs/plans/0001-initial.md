@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 32, 2026-12-13. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 33, 2026-12-13. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -253,6 +253,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | `instances[].max_items` | int | `limits.items_per_section` | Item cap for this instance's section. |
 | `instances[].private_dir` | `temporary` or `persistent` | `temporary` | Kind of the instance's private directory (section 6.2). |
 | `instances[].triggers` | list | required | Each entry has `match` (`any`, `prefix`, `regex`) and `pattern` (required unless `any`). |
+| `instances[].triggers[].completion` | string | none | Query that `builtin.help` offers for a `regex` trigger (section 9). |
 | `instances[].settings` | mapping | empty | Opaque to the host. Values are strings or lists of strings. Nested mappings are errors. |
 
 - Every `int` is a decimal integer from 1 to 2147483647. A `number` is written as decimal digits with an optional fraction, such as `0.25`, without sign or exponent. A `bool` is the plain scalar `true` or `false`.
@@ -261,6 +262,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 - `name`, `title` and `plugin` are non-empty. Names are unique across instances.
 - A plugin base name contains no `/`. `builtin.` must be followed by a non-empty id.
 - `pattern` is a non-empty string for `prefix` and `regex`, and an error for `any`. An invalid regex is an error on the `pattern` line that reports the PCRE2 error offset. `\C` is invalid, since it could split a UTF-8 sequence in a capture.
+- `completion` is a non-empty string on a `regex` trigger and an error on any other, whose pattern already serves as its completion or which has none. It is not checked against the pattern and may lead to another trigger of the instance. Routing ignores it.
 
 Example:
 
@@ -340,14 +342,15 @@ Built-in sources are host-internal instances addressed as `builtin.<id>` and pla
 |---|---|---|
 | `quit` | "Quit keyboard-launcher" | Terminate host, same as IPC `quit`. |
 | `reload` | "Reload keyboard-launcher" | Hide window, then reload, same as IPC `reload` (section 8.3). Diagnostics become host diagnostics (section 7.6). |
-| `help` | One per configured instance | `set_query` to the instance's first `prefix` pattern. Without a `prefix` trigger, copy the instance name. |
+| `help` | One per configured instance | `set_query` to the instance's help completion. Without one, copy the instance name. |
 
 - A `help` instance accepts only `prefix` triggers. Any other match type is a configuration error. Help therefore appears only for queries starting with its prefix.
-- Every `help` item has the actions "Use prefix" (`set_query` to the instance's first `prefix` pattern), when the instance has a `prefix` trigger, and "Copy name" (`copy` of the instance name), in this order.
+- An instance's help completion comes from its first trigger, in declared order, that offers one: a `prefix` trigger offers its pattern, a `regex` trigger its `completion` (section 8.2).
+- Every `help` item has the actions "Use prefix" (`set_query` to the instance's help completion), when the instance has one, and "Copy name" (`copy` of the instance name), in this order.
 - `help` lists every configured instance in configuration order, including itself and disabled instances. The title is the instance title. The subtitle holds the plugin name, its description and the instance's triggers, with a disabled instance's failure reason in place of the description. Empty parts are left out and the rest are joined by ` · `.
 - The plugin name is the descriptor's name, or the configured `plugin` value when there is no descriptor or its name is empty.
 - Triggers are shown as `any`, the literal prefix pattern, or `/pattern/` for `regex`, joined by `, `.
-- The completion is the instance's first `prefix` pattern, or none.
+- The completion is the instance's help completion, or none.
 - `help` filters the list with the text after its prefix (capture 1), matched against instance name, title and plugin name, following the bundled-plugin filter rule in [`0002-bundled-plugins.md`](0002-bundled-plugins.md).
 
 ## 10. Plugin ABI
@@ -501,6 +504,8 @@ The bundled `desktop-entries` plugin ([`0002-bundled-plugins.md`](0002-bundled-p
 - A build-time or executable-relative `plugin_paths` value in the example configuration was rejected until install rules exist, since neither location is defined yet.
 - Listing plugins not compiled into the binary in the example configuration was rejected because their instances would fail to load in a fresh configuration.
 - Writing the example configuration into the config directory was rejected because overwriting an existing file needs a policy, and a redirect leaves that choice to the user.
+- An instance-level help completion key was rejected because it could conflict with the instance's own `prefix` triggers.
+- Help completions as a setting of the `help` instance were rejected because they sit far from the trigger they start, and renaming an instance would break them silently.
 - A fatal exit on an invalid startup configuration was rejected because the error would only reach stderr, which a compositor-started host rarely shows.
 - A debounce delay declared in the plugin descriptor was rejected because it delays every trigger of an instance, including ones that should answer instantly.
 - An action menu drawn inside the result area was rejected because a window with one or two rows can't hold the menu below its item.

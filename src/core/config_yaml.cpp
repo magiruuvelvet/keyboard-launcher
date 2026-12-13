@@ -582,7 +582,7 @@ constexpr std::string_view LIMITS_KEYS[] = {"items_per_section"};
 constexpr std::string_view CLIPBOARD_KEYS[] = {"sensitive_clear_seconds"};
 constexpr std::string_view INSTANCE_KEYS[] = {
     "name", "title", "plugin", "max_items", "private_dir", "triggers", "settings"};
-constexpr std::string_view TRIGGER_KEYS[] = {"match", "pattern"};
+constexpr std::string_view TRIGGER_KEYS[] = {"match", "pattern", "completion"};
 
 // in enum order of trigger_match and private_dir_kind
 constexpr std::string_view MATCH_NAMES[] = {"any", "prefix", "regex"};
@@ -625,6 +625,7 @@ void convert_trigger(converter *c, id_type node, std::string_view where, config_
         report_missing(c, node, where, "match");
     }
     const id_type pattern = find(*c, node, "pattern");
+    const id_type completion = find(*c, node, "completion");
     if (match != NO_CHOICE) {
         trigger.match = static_cast<trigger_match>(match);
         if (trigger.match == trigger_match::any) {
@@ -636,6 +637,15 @@ void convert_trigger(converter *c, id_type node, std::string_view where, config_
         } else {
             trigger.pattern_line = node_line(*c->src, pattern);
             read_text(c, pattern, field(where, "pattern"), &trigger.pattern);
+        }
+
+        // a prefix trigger's pattern already is its completion
+        if (completion != NO_NODE && trigger.match != trigger_match::regex) {
+            report(
+                c, completion, field(where, "completion"),
+                fmt::format("not allowed for match '{}'", MATCH_NAMES[match]));
+        } else if (completion != NO_NODE) {
+            read_text(c, completion, field(where, "completion"), &trigger.completion);
         }
     }
     instance->triggers.push_back(std::move(trigger));

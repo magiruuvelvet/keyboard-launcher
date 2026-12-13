@@ -22,6 +22,7 @@ enum class private_dir_kind {
 struct config_trigger final {
     trigger_match match = trigger_match::any;
     std::string pattern;
+    std::string completion; // regex only, the query builtin.help offers for the trigger
     u32 line = 0;
     u32 pattern_line = 0;
 };

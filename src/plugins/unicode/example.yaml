@@ -6,3 +6,5 @@
     triggers:
       - match: "regex"
         pattern: "(?i)u\\+([0-9a-f]*)"
+        # what Tab and Enter put into the query on the help entry
+        completion: "U+"

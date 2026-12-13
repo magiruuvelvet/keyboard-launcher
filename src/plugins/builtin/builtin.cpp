@@ -209,10 +209,15 @@ std::string help_subtitle(const catalog_entry &entry) {
     return out;
 }
 
-std::string_view first_prefix(const std::vector<config_trigger> &triggers) {
+// the first trigger's completion in declared order: a prefix pattern, or a regex trigger's
+// configured completion
+std::string_view help_completion(const std::vector<config_trigger> &triggers) {
     for (const config_trigger &t : triggers) {
         if (t.match == trigger_match::prefix) {
             return t.pattern;
+        }
+        if (t.match == trigger_match::regex && !t.completion.empty()) {
+            return t.completion;
         }
     }
     return {};
@@ -251,7 +256,7 @@ void help_query(void *state, u64 generation, const kbl_match *match) {
     for (std::size_t i = 0; i < listed.size(); ++i) {
         const catalog_entry &entry = *listed[i];
         subtitles[i] = help_subtitle(entry);
-        const std::string_view prefix = first_prefix(entry.triggers);
+        const std::string_view prefix = help_completion(entry.triggers);
 
         kbl_item &item = items[i];
         item.key = str_from(entry.name);

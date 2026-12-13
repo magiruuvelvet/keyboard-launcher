@@ -951,7 +951,13 @@ TEST_CASE("builtins: help lists every configured instance", "[host][builtin]") {
             {make_trigger(trigger_match::prefix, "e:"), make_trigger(trigger_match::regex, "x(.*)")}),
         make_instance("refused", "builtin.refuse", {make_trigger(trigger_match::any, "")}),
         make_instance("missing", "nolib", {make_trigger(trigger_match::any, "")}),
+        make_instance(
+            "regexed", "builtin.visible",
+            {make_trigger(trigger_match::regex, "u\\+(.*)"), make_trigger(trigger_match::prefix, "uni:")}),
     };
+    // the prefix comes first on echo, the regex on regexed
+    cfg.instances[1].triggers[1].completion = "x";
+    cfg.instances[4].triggers[0].completion = "U+";
     host_ptr h = start_host(scratch, std::move(cfg), &sink);
     REQUIRE(pump(h.get(), [&h] {
         return host_diagnostics(h.get()).size() == 2;
@@ -960,10 +966,12 @@ TEST_CASE("builtins: help lists every configured instance", "[host][builtin]") {
 
     host_set_query(h.get(), "?");
     REQUIRE(pump(h.get(), [&h] {
-        return host_section(h.get(), 0).items.size() == 4;
+        return host_section(h.get(), 0).items.size() == 5;
     }));
     const std::vector<result_item> &items = host_section(h.get(), 0).items;
-    CHECK(titles(h.get(), 0) == std::vector<std::string>{"help title", "echo title", "refused title", "missing title"});
+    CHECK(
+        titles(h.get(), 0) ==
+        std::vector<std::string>{"help title", "echo title", "refused title", "missing title", "regexed title"});
 
     // descriptor names fall back to the configured plugin, failures replace descriptions
     CHECK(items[1].subtitle == "builtin.echo · e:, /x(.*)/");
@@ -981,6 +989,11 @@ TEST_CASE("builtins: help lists every configured instance", "[host][builtin]") {
     REQUIRE(items[2].actions.size() == 1);
     CHECK(items[2].actions[0].kind == action_kind::copy);
     CHECK(items[2].actions[0].args == std::vector<std::string>{"refused"});
+    // a regex trigger's completion serves like a prefix
+    CHECK(items[4].completion == "U+");
+    REQUIRE(items[4].actions.size() == 2);
+    CHECK(items[4].actions[0].kind == action_kind::set_query);
+    CHECK(items[4].actions[0].args == std::vector<std::string>{"U+"});
 
     // terms fold ASCII case and may each match another field
     host_set_query(h.get(), "? title NOLIB");
