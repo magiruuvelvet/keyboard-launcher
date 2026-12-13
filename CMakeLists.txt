@@ -25,6 +25,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/platform.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/feature_pkg.cmake")
 
 set(_kbd_launcher_x11_default OFF)
 if(KBD_LAUNCHER_PLATFORM STREQUAL "LINUX" OR KBD_LAUNCHER_PLATFORM_BSD)
@@ -32,6 +33,10 @@ if(KBD_LAUNCHER_PLATFORM STREQUAL "LINUX" OR KBD_LAUNCHER_PLATFORM_BSD)
 endif()
 option(KBD_LAUNCHER_X11 "Run as an X11 client through Qt's xcb platform, which allows placing and activating the window" ${_kbd_launcher_x11_default})
 unset(_kbd_launcher_x11_default)
+
+# bundled plugin options
+set(KBD_LAUNCHER_PLUGIN_UNICODE "AUTO" CACHE STRING "Build the unicode plugin")
+set_property(CACHE KBD_LAUNCHER_PLUGIN_UNICODE PROPERTY STRINGS AUTO ON OFF)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fingerprint.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/compiler_flags.cmake")
@@ -46,6 +51,7 @@ add_subdirectory(libs)
 # system packages
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_qt.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_pcre2.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_icu.cmake")
 
 # set after the dependencies, which keep their own output layout
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
@@ -54,6 +60,11 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 add_subdirectory(src/core)
 add_subdirectory(src/plugins/builtin)
 add_subdirectory(src/plugins/foo)
+
+if(KBD_LAUNCHER_BUILD_PLUGIN_UNICODE)
+    add_subdirectory(src/plugins/unicode)
+endif()
+
 add_subdirectory(src/ui)
 
 if(KBD_LAUNCHER_BUILD_TESTS)

@@ -1,0 +1,338 @@
+#include "core/plugin_abi.h"
+#include "core/str.h"
+#include "core/types.h"
+
+#include <unicode/uchar.h>
+#include <unicode/umachine.h>
+#include <unicode/utf8.h>
+#include <unicode/utypes.h>
+
+#include <cstddef>
+#include <new>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace {
+
+constexpr u32 MAX_CODE_POINT = 0x10ffff;
+constexpr std::size_t MAX_DIGITS = 6;
+constexpr UChar32 DOTTED_CIRCLE = 0x25cc;
+
+struct control_alias final {
+    UChar32 code_point;
+    std::string_view alias;
+};
+
+// the first alias of type control per code point in NameAliases.txt, which ICU4C doesn't contain by default
+// https://www.unicode.org/Public/UCD/latest/ucd/NameAliases.txt
+constexpr control_alias CONTROL_ALIASES[] = {
+    {0x0000, "NULL"},
+    {0x0001, "START OF HEADING"},
+    {0x0002, "START OF TEXT"},
+    {0x0003, "END OF TEXT"},
+    {0x0004, "END OF TRANSMISSION"},
+    {0x0005, "ENQUIRY"},
+    {0x0006, "ACKNOWLEDGE"},
+    {0x0007, "ALERT"},
+    {0x0008, "BACKSPACE"},
+    {0x0009, "CHARACTER TABULATION"},
+    {0x000a, "LINE FEED"},
+    {0x000b, "LINE TABULATION"},
+    {0x000c, "FORM FEED"},
+    {0x000d, "CARRIAGE RETURN"},
+    {0x000e, "SHIFT OUT"},
+    {0x000f, "SHIFT IN"},
+    {0x0010, "DATA LINK ESCAPE"},
+    {0x0011, "DEVICE CONTROL ONE"},
+    {0x0012, "DEVICE CONTROL TWO"},
+    {0x0013, "DEVICE CONTROL THREE"},
+    {0x0014, "DEVICE CONTROL FOUR"},
+    {0x0015, "NEGATIVE ACKNOWLEDGE"},
+    {0x0016, "SYNCHRONOUS IDLE"},
+    {0x0017, "END OF TRANSMISSION BLOCK"},
+    {0x0018, "CANCEL"},
+    {0x0019, "END OF MEDIUM"},
+    {0x001a, "SUBSTITUTE"},
+    {0x001b, "ESCAPE"},
+    {0x001c, "INFORMATION SEPARATOR FOUR"},
+    {0x001d, "INFORMATION SEPARATOR THREE"},
+    {0x001e, "INFORMATION SEPARATOR TWO"},
+    {0x001f, "INFORMATION SEPARATOR ONE"},
+    {0x007f, "DELETE"},
+    {0x0082, "BREAK PERMITTED HERE"},
+    {0x0083, "NO BREAK HERE"},
+    {0x0084, "INDEX"},
+    {0x0085, "NEXT LINE"},
+    {0x0086, "START OF SELECTED AREA"},
+    {0x0087, "END OF SELECTED AREA"},
+    {0x0088, "CHARACTER TABULATION SET"},
+    {0x0089, "CHARACTER TABULATION WITH JUSTIFICATION"},
+    {0x008a, "LINE TABULATION SET"},
+    {0x008b, "PARTIAL LINE FORWARD"},
+    {0x008c, "PARTIAL LINE BACKWARD"},
+    {0x008d, "REVERSE LINE FEED"},
+    {0x008e, "SINGLE SHIFT TWO"},
+    {0x008f, "SINGLE SHIFT THREE"},
+    {0x0090, "DEVICE CONTROL STRING"},
+    {0x0091, "PRIVATE USE ONE"},
+    {0x0092, "PRIVATE USE TWO"},
+    {0x0093, "SET TRANSMIT STATE"},
+    {0x0094, "CANCEL CHARACTER"},
+    {0x0095, "MESSAGE WAITING"},
+    {0x0096, "START OF GUARDED AREA"},
+    {0x0097, "END OF GUARDED AREA"},
+    {0x0098, "START OF STRING"},
+    {0x009a, "SINGLE CHARACTER INTRODUCER"},
+    {0x009b, "CONTROL SEQUENCE INTRODUCER"},
+    {0x009c, "STRING TERMINATOR"},
+    {0x009d, "OPERATING SYSTEM COMMAND"},
+    {0x009e, "PRIVACY MESSAGE"},
+    {0x009f, "APPLICATION PROGRAM COMMAND"},
+};
+
+struct unicode_state final {
+    const kbl_host *host;
+    kbl_instance *instance;
+};
+
+// an empty result where the host refuses the message
+std::string translate(const unicode_state &s, std::string_view text, std::span<const kbl_arg> args = {}) {
+    kbl_message message{};
+    message.singular = str_from(text);
+    message.args = args.data();
+    message.arg_count = static_cast<u32>(args.size());
+    const std::size_t len = s.host->translate(s.instance, &message, nullptr, 0);
+    std::string out(len, '\0');
+    if (len > 0) {
+        // the NUL lands on the terminator std::string keeps past its size
+        s.host->translate(s.instance, &message, out.data(), len + 1);
+    }
+    return out;
+}
+
+enum class parse_status {
+    ok,
+    empty,
+    not_hex,
+    too_long,
+    too_large,
+};
+
+s32 hex_digit(char c) {
+    if (c >= '0' && c <= '9') {
+        return c - '0';
+    }
+    if (c >= 'a' && c <= 'f') {
+        return c - 'a' + 10;
+    }
+    if (c >= 'A' && c <= 'F') {
+        return c - 'A' + 10;
+    }
+    return -1;
+}
+
+parse_status parse_code_point(std::string_view digits, u32 *out) {
+    if (digits.empty()) {
+        return parse_status::empty;
+    }
+    u32 value = 0;
+    for (const char c : digits) {
+        const s32 digit = hex_digit(c);
+        if (digit < 0) {
+            return parse_status::not_hex;
+        }
+        value = (value << 4) | static_cast<u32>(digit);
+    }
+    // the value only means something once every character is known to be a digit
+    if (digits.size() > MAX_DIGITS) {
+        return parse_status::too_long;
+    }
+    if (value > MAX_CODE_POINT) {
+        return parse_status::too_large;
+    }
+    *out = value;
+    return parse_status::ok;
+}
+
+// uppercase, padded with zeros to four digits
+std::string hex4(UChar32 c) {
+    constexpr std::string_view DIGITS = "0123456789ABCDEF";
+    std::string out;
+    u32 value = static_cast<u32>(c);
+    do {
+        out.insert(out.begin(), DIGITS[value & 0xf]);
+        value >>= 4;
+    } while (value != 0);
+    if (out.size() < 4) {
+        out.insert(0, 4 - out.size(), '0');
+    }
+    return out;
+}
+
+// the Unicode Standard's code point label kinds, for code points without a name
+std::string_view label_kind(UChar32 c) {
+    switch (u_charType(c)) {
+        case U_CONTROL_CHAR:
+            return "control";
+        case U_PRIVATE_USE_CHAR:
+            return "private-use";
+        case U_SURROGATE:
+            return "surrogate";
+        case U_UNASSIGNED:
+            return u_hasBinaryProperty(c, UCHAR_NONCHARACTER_CODE_POINT) ? "noncharacter" : "reserved";
+        default:
+            return "reserved"; // every other category has a name
+    }
+}
+
+// ICU's extended names spell some labels differently, such as <lead surrogate-D800> and
+// <unassigned-0378>, which leaves only the Name property to ICU
+std::string code_point_title(UChar32 c) {
+    char name[256];
+    UErrorCode status = U_ZERO_ERROR;
+    const s32 len = u_charName(c, U_UNICODE_CHAR_NAME, name, static_cast<s32>(sizeof(name)), &status);
+    if (U_SUCCESS(status) && len > 0 && len < static_cast<s32>(sizeof(name))) {
+        return std::string{name, static_cast<std::size_t>(len)};
+    }
+    for (const control_alias &entry : CONTROL_ALIASES) {
+        if (entry.code_point == c) {
+            return std::string{entry.alias};
+        }
+    }
+
+    std::string label = "<";
+    label += label_kind(c);
+    label += '-';
+    label += hex4(c);
+    label += '>';
+    return label;
+}
+
+// c is no surrogate
+void append_utf8(std::string *out, UChar32 c) {
+    char buffer[U8_MAX_LENGTH];
+    s32 len = 0;
+    U8_APPEND_UNSAFE(buffer, len, c);
+    out->append(buffer, static_cast<std::size_t>(len));
+}
+
+// the text image: printable code points only, a mark on a dotted circle
+std::string code_point_image(UChar32 c) {
+    constexpr u32 PRINTABLE = U_GC_L_MASK | U_GC_M_MASK | U_GC_N_MASK | U_GC_P_MASK | U_GC_S_MASK;
+    const u32 category = U_GET_GC_MASK(c);
+    std::string image;
+    if ((category & PRINTABLE) == 0) {
+        return image;
+    }
+    if ((category & U_GC_M_MASK) != 0) {
+        append_utf8(&image, DOTTED_CIRCLE);
+    }
+    append_utf8(&image, c);
+    return image;
+}
+
+void push_code_point(const unicode_state &s, u64 generation, UChar32 c) {
+    const std::string notation = "U+" + hex4(c);
+    const std::string title = code_point_title(c);
+    const std::string image = code_point_image(c);
+    // surrogates have no UTF-8 encoding, and a NUL ends the text for most clipboard readers
+    std::string character;
+    if (c != 0 && !U_IS_SURROGATE(c)) {
+        append_utf8(&character, c);
+    }
+    const std::string copy_character = translate(s, "Copy character");
+    const std::string copy_name = translate(s, "Copy name");
+
+    const kbl_str payloads[] = {str_from(character), str_from(title)};
+    kbl_action actions[2] = {};
+    u32 action_count = 0;
+    const auto add_action = [&actions, &action_count](std::string_view label, const kbl_str *payload) {
+        kbl_action &action = actions[action_count++];
+        action.label = str_from(label);
+        action.kind = KBL_ACTION_COPY;
+        action.args = payload;
+        action.arg_count = 1;
+    };
+    if (!character.empty()) {
+        add_action(copy_character, &payloads[0]);
+    }
+    add_action(copy_name, &payloads[1]);
+
+    kbl_item item{};
+    item.key = str_from(notation);
+    item.title = str_from(title);
+    item.subtitle = str_from(notation);
+    item.image = str_from(image);
+    item.image_kind = KBL_IMAGE_TEXT;
+    item.actions = actions;
+    item.action_count = action_count;
+    s.host->push_items(s.instance, generation, &item, 1);
+}
+
+void report(const unicode_state &s, u64 generation, std::string_view text, std::string_view digits) {
+    const kbl_arg args[] = {{str_from("digits"), str_from(digits)}};
+    const std::string message = translate(s, text, args);
+    s.host->diagnostic(s.instance, generation, str_from(message));
+}
+
+bool unicode_create(const kbl_host *host, kbl_instance *instance, void **state) {
+    *state = new (std::nothrow) unicode_state{host, instance};
+    if (*state == nullptr) {
+        host->log(instance, str_from("out of memory"));
+        return false;
+    }
+    return true;
+}
+
+void unicode_destroy(void *state) {
+    delete static_cast<unicode_state *>(state);
+}
+
+void unicode_query(void *state, u64 generation, const kbl_match *match) {
+    const unicode_state &s = *static_cast<const unicode_state *>(state);
+    const bool captured = match->capture_count > 1 && match->capture_set[1];
+    const std::string_view digits = captured ? str_view(match->captures[1]) : std::string_view{};
+
+    u32 value = 0;
+    switch (parse_code_point(digits, &value)) {
+        case parse_status::ok:
+            push_code_point(s, generation, static_cast<UChar32>(value));
+            break;
+        case parse_status::not_hex:
+            report(s, generation, "U+{digits} holds a character that is not a hexadecimal digit", digits);
+            break;
+        case parse_status::too_long:
+            report(s, generation, "U+{digits} has more than six hexadecimal digits", digits);
+            break;
+        case parse_status::too_large:
+            report(s, generation, "U+{digits} lies beyond U+10FFFF, the last code point", digits);
+            break;
+        case parse_status::empty:
+        default:
+            break;
+    }
+}
+
+u32 unicode_invoke(void *, kbl_str, kbl_str) {
+    return KBL_INVOKE_HIDE;
+}
+
+constexpr kbl_plugin UNICODE_PLUGIN = [] {
+    kbl_plugin plugin{};
+    plugin.abi_version = KBL_ABI_VERSION;
+    plugin.id = str_from("unicode");
+    plugin.name = str_from("Unicode");
+    plugin.description = str_from("Look up a code point by its U+ notation");
+    plugin.create = unicode_create;
+    plugin.destroy = unicode_destroy;
+    plugin.query = unicode_query;
+    plugin.invoke = unicode_invoke;
+    return plugin;
+}();
+
+} // namespace
+
+const kbl_plugin *kbl_plugin_entry() {
+    return &UNICODE_PLUGIN;
+}

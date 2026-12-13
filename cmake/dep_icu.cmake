@@ -1,0 +1,1 @@
+kbd_launcher_feature_pkg(KBD_LAUNCHER_BUILD_PLUGIN_UNICODE KBD_LAUNCHER_PLUGIN_UNICODE "unicode plugin" ICU icu-uc)
