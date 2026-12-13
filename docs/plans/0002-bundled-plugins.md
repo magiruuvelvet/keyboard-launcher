@@ -1,8 +1,8 @@
 # keyboard-launcher: bundled plugins
 
-Revision 11, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 12, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
-> **Partly a draft.** Sections 3 (`mpv`), 8 (`calc`), 9 (`unicode`) and 10 (`desktop-entries`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
+> **Partly a draft.** Sections 3 (`mpv`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`) and 11 (`http-status`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
 ## 1. Scope
 
@@ -17,6 +17,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 | `pass` | Credentials from one Secret Service collection. |
 | `calc` | Inline evaluation of arithmetic expressions and unit conversion. |
 | `unicode` | Code points by `U+` notation or by name. |
+| `http-status` | HTTP status codes by number or by name. |
 | `desktop-entries` | Applications from desktop entry files in configured directories. |
 
 ## 2. Common rules
@@ -495,7 +496,19 @@ Example settings: `launcher: ["gio", "launch", "{desktop}"]`, or `launcher: ["de
 
 Example trigger: regex `\.(.*)`. The query `.` lists every entry, and `.fire` filters by capture 1.
 
-## 11. Rejected alternatives
+## 11. http-status
+
+Lists HTTP status codes from a static built-in table. The plugin has no settings.
+
+- The table holds every permanent entry of the IANA HTTP Status Code Registry, named as registered. Entries marked `(Unused)` (306, 418) and temporary registrations are left out. 510 is listed as `Not Extended`, without the registry's obsolescence remark.
+- Capture 1, without leading and trailing ASCII whitespace, is the filter. When it is non-empty and consists only of ASCII digits, an entry matches when its code starts with it. Otherwise the filter (section 2.1) runs over the name alone, and an empty filter lists every entry.
+- Items appear in ascending code order. The layout is `list`.
+- The key and title are the three-digit code, the subtitle is the name. Items carry no image and no completion.
+- The only action, "Copy", is a `copy` of the code, a space and the name, such as `404 Not Found`.
+
+Example trigger: prefix `http `.
+
+## 12. Rejected alternatives
 
 - A separate `video-random` plugin was rejected because it duplicated the library scan, filter and actions of `mpv`.
 - A single random pick per activation was rejected because a grid of picks offers a choice, and Tab draws again.
@@ -526,3 +539,4 @@ Example trigger: regex `\.(.*)`. The query `.` lists every entry, and `.fire` fi
 - A `.<file name>` completion for desktop entries was rejected because the filter reads only `Name` values, which the file name need not match.
 - Launching desktop entries through `xdg-open` was rejected because it opens a file by its MIME type, which many desktops map to a text editor rather than the application.
 - A launcher by default was rejected because what starts would then depend on the desktop environment, and desktop actions would still need the plugin's own `Exec` handling.
+- Listing `418 I'm a teapot` in `http-status` was rejected because HTTP only reserves the code against reuse and defines no meaning for it.

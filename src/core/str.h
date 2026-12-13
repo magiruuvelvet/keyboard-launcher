@@ -16,6 +16,25 @@ constexpr std::string_view str_view(kbl_str str) {
     return std::string_view{str.ptr, str.len};
 }
 
+constexpr bool str_ascii_space(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r';
+}
+
+constexpr bool str_ascii_digit(char c) {
+    return c >= '0' && c <= '9';
+}
+
+// without leading and trailing ASCII whitespace
+constexpr std::string_view str_trim(std::string_view text) {
+    while (!text.empty() && str_ascii_space(text.front())) {
+        text.remove_prefix(1);
+    }
+    while (!text.empty() && str_ascii_space(text.back())) {
+        text.remove_suffix(1);
+    }
+    return text;
+}
+
 // a plugin's single-form message through the host's translate service. empty where the host
 // refuses the message
 inline std::string str_translate(

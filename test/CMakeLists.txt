@@ -69,7 +69,7 @@ add_dependencies(kbd_launcher_tests
 
 # bundled plugins share one output directory, the first built one gives it
 set(bundled_plugin_dir "")
-foreach(plugin IN ITEMS unicode calc)
+foreach(plugin IN ITEMS unicode calc http_status)
     if(TARGET kbd_launcher_plugin_${plugin})
         target_sources(kbd_launcher_tests PRIVATE plugins/${plugin}_test.cpp)
         add_dependencies(kbd_launcher_tests kbd_launcher_plugin_${plugin})

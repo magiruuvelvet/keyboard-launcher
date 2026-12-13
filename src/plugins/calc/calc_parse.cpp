@@ -1,5 +1,6 @@
 #include "plugins/calc/calc_parse.h"
 
+#include "core/str.h"
 #include "core/types.h"
 #include "plugins/calc/calc_value.h"
 
@@ -43,10 +44,6 @@ struct parser final {
     std::string_view function;
 };
 
-bool is_digit(char c) {
-    return c >= '0' && c <= '9';
-}
-
 bool is_lower(char c) {
     return c >= 'a' && c <= 'z';
 }
@@ -56,7 +53,7 @@ bool is_letter(char c) {
 }
 
 bool is_hex_digit(char c) {
-    return is_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    return str_ascii_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 }
 
 char peek(const parser &p, std::size_t ahead = 0) {
@@ -112,20 +109,20 @@ bool parse_number(parser *p, calc_value *out) {
         return parse_based(p, out);
     }
     const std::size_t start = p->pos;
-    while (is_digit(peek(*p))) {
+    while (str_ascii_digit(peek(*p))) {
         ++p->pos;
     }
     if (peek(*p) == '.') {
         ++p->pos;
-        while (is_digit(peek(*p))) {
+        while (str_ascii_digit(peek(*p))) {
             ++p->pos;
         }
     }
     if (peek(*p) == 'e') {
         const bool sign = peek(*p, 1) == '+' || peek(*p, 1) == '-';
-        if (is_digit(peek(*p, sign ? 2 : 1))) {
+        if (str_ascii_digit(peek(*p, sign ? 2 : 1))) {
             p->pos += sign ? 2 : 1;
-            while (is_digit(peek(*p))) {
+            while (str_ascii_digit(peek(*p))) {
                 ++p->pos;
             }
         }
@@ -192,7 +189,7 @@ bool parse_primary(parser *p, calc_value *out, u32 depth) {
         ++p->pos;
         return true;
     }
-    if (is_digit(c) || c == '.') {
+    if (str_ascii_digit(c) || c == '.') {
         return parse_number(p, out);
     }
     if (is_lower(c)) {

@@ -1,5 +1,6 @@
 #include "plugins/calc/calc_value.h"
 
+#include "core/str.h"
 #include "core/types.h"
 
 #include <gmp.h>
@@ -61,10 +62,6 @@ struct approx_operand final {
     approx_operand(const approx_operand &) = delete;
     approx_operand &operator=(const approx_operand &) = delete;
 };
-
-bool is_digit(char c) {
-    return c >= '0' && c <= '9';
-}
 
 void to_approx(calc_value *v) {
     if (v->exact) {
@@ -348,15 +345,15 @@ bool calc_set_decimal(calc_value *out, std::string_view literal, calc_error *err
     std::string mantissa;
     s64 fraction_digits = 0;
     std::size_t i = 0;
-    while (i < literal.size() && is_digit(literal[i])) {
+    while (i < literal.size() && str_ascii_digit(literal[i])) {
         mantissa += literal[i++];
     }
     if (i < literal.size() && literal[i] == '.') {
         ++i;
-        if (i == literal.size() || !is_digit(literal[i])) {
+        if (i == literal.size() || !str_ascii_digit(literal[i])) {
             return false;
         }
-        while (i < literal.size() && is_digit(literal[i])) {
+        while (i < literal.size() && str_ascii_digit(literal[i])) {
             mantissa += literal[i++];
             ++fraction_digits;
         }
@@ -372,10 +369,10 @@ bool calc_set_decimal(calc_value *out, std::string_view literal, calc_error *err
         if (i < literal.size() && (literal[i] == '+' || literal[i] == '-')) {
             negative = literal[i++] == '-';
         }
-        if (i == literal.size() || !is_digit(literal[i])) {
+        if (i == literal.size() || !str_ascii_digit(literal[i])) {
             return false;
         }
-        while (i < literal.size() && is_digit(literal[i])) {
+        while (i < literal.size() && str_ascii_digit(literal[i])) {
             exponent = std::min(exponent * 10 + (literal[i++] - '0'), MAX_LITERAL_EXPONENT);
         }
         if (negative) {
@@ -423,7 +420,7 @@ bool calc_set_integer(calc_value *out, std::string_view digits, int radix) {
     }
     for (const char c : digits) {
         s32 d = -1;
-        if (is_digit(c)) {
+        if (str_ascii_digit(c)) {
             d = c - '0';
         } else if (c >= 'a' && c <= 'f') {
             d = c - 'a' + 10;

@@ -65,29 +65,15 @@ void report_error(const calc_state &s, u64 generation, calc_error error, std::st
     }
 }
 
-bool is_space(char c) {
-    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
-}
-
-std::string_view trim(std::string_view text) {
-    while (!text.empty() && is_space(text.front())) {
-        text.remove_prefix(1);
-    }
-    while (!text.empty() && is_space(text.back())) {
-        text.remove_suffix(1);
-    }
-    return text;
-}
-
 std::vector<std::string_view> split_words(std::string_view text) {
     std::vector<std::string_view> words;
     std::size_t i = 0;
     while (i < text.size()) {
-        while (i < text.size() && is_space(text[i])) {
+        while (i < text.size() && str_ascii_space(text[i])) {
             ++i;
         }
         const std::size_t start = i;
-        while (i < text.size() && !is_space(text[i])) {
+        while (i < text.size() && !str_ascii_space(text[i])) {
             ++i;
         }
         if (i > start) {
@@ -143,7 +129,7 @@ void push_item(
 void push_result(const calc_state &s, u64 generation, calc_value *v, std::string_view query) {
     calc_settle(v);
     std::string title;
-    std::string subtitle{trim(query)};
+    std::string subtitle{str_trim(query)};
     std::string approximation; // set where the subtitle shows it
     if (v->exact) {
         title = calc_exact_text(*v);

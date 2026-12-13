@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `calc` with GMP, MPFR, units and bases. Next: host diagnostics as message templates. Plan 0001 is at spec revision 34 and impl revision 29; 0002 is at revision 11 with only `mpv`, `calc`, `unicode` and `desktop-entries` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 143 test cases. Other 0002 plugins still need their revision.
+Last landed: `http-status` with a static IANA table. Next: host diagnostics as message templates. Plan 0001 is at spec revision 34 and impl revision 29; 0002 is at revision 12 with only `mpv`, `calc`, `unicode`, `desktop-entries` and `http-status` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 147 test cases. Other 0002 plugins still need their revision.
 
 ## References
 
@@ -61,7 +61,8 @@ The order is the intended implementation order and may be resorted.
 33. [ ] 0002 plugins: freerdp
 34. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
 35. [ ] 0002 plugins: dns, virsh, pass
-36. [ ] 0004: resize flash while typing (low priority)
+36. [x] 0002 plugins: http-status, static IANA table
+37. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
 
