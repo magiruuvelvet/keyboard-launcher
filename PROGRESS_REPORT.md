@@ -1,6 +1,6 @@
 # Progress report
 
-Last updated 2026-12-13.
+Last updated 2026-12-14.
 
 This report tracks where the implementation stands relative to the plan. It is updated as items land, following these rules.
 
@@ -12,14 +12,14 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `uuid`. Next: host diagnostics as message templates. Plan 0001 is at spec revision 37 and impl revision 30; 0002 is at revision 20 with only `mpv`, `freerdp`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 3 with only catalogs and language selection left as drafts, and 0004 is a draft at revision 1. The suite has 178 test cases. `mpv` and `freerdp` are untested against a real player or client.
+Last landed: `uuid`. Next: host diagnostics as message templates. Plan 0001 is at spec revision 38 and impl revision 30; 0002 is at revision 23 with only `mpv`, `freerdp`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 4 with only catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 178 test cases. `mpv` and `freerdp` are untested against a real player or client.
 
 ## References
 
 - [`docs/plans/0001-initial.md`](docs/plans/0001-initial.md) is the initial plan's specification, referred to as 0001 below.
 - [`docs/plans/0001-initial-impl.md`](docs/plans/0001-initial-impl.md) is its implementation part.
 - [`docs/plans/0002-bundled-plugins.md`](docs/plans/0002-bundled-plugins.md) specifies the bundled plugins, referred to as 0002 below; [`0002-bundled-plugins-impl.md`](docs/plans/0002-bundled-plugins-impl.md) is its implementation part.
-- [`docs/plans/0003-i18n.md`](docs/plans/0003-i18n.md) specifies internationalization, referred to as 0003 below. Its catalogs and language selection are drafts until the catalog format is chosen.
+- [`docs/plans/0003-i18n.md`](docs/plans/0003-i18n.md) specifies internationalization, referred to as 0003 below; [`0003-i18n-impl.md`](docs/plans/0003-i18n-impl.md) is its implementation part. Its catalogs are a draft until the catalog format is chosen.
 - [`docs/plans/0004-resize-flash.md`](docs/plans/0004-resize-flash.md) covers the window flashing while typing, referred to as 0004 below; [`0004-resize-flash-impl.md`](docs/plans/0004-resize-flash-impl.md) is its implementation part. It is a low-priority draft until investigated.
 
 ## TODO
@@ -65,8 +65,11 @@ The order is the intended implementation order and may be resorted.
 37. [x] 0002 plugins: http-status, static IANA table
 38. [x] 0002 plugins: uuid, UUIDv7 and UUIDv4 by argument, version suggestions, Tab regenerates
 39. [ ] 0004: resize flash while typing (low priority)
+40. [ ] 0003: `language` key, Qt-detected languages, `language` host service
 
 ## Changelog
+
+- 2026-12-14: Language selection is fixed. The host takes the preferred languages Qt derives from the session, or the single tag of the new `language` key, whose default `auto` keeps the example configuration showing every top-level key. Plugins read the list through a `language` host service, and `desktop-entries` uses it for `Name` and `GenericName` right away, while catalogs remain undecided.
 
 - 2026-12-14: `desktop-entries` gains an optional `terminal` argv that runs `Terminal=true` entries, with the command's argv in a `{argv}` slot or appended. Detecting a terminal per desktop environment or through `$TERMINAL` was dropped, as each desktop answers differently. Without the setting, those entries stay skipped.
 

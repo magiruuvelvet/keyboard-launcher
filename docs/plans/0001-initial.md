@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 37, 2026-12-13. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 38, 2026-12-14. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -246,6 +246,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | `window.width` | int px | 810 | Fixed window width. |
 | `window.max_height` | int px | 640 | Height cap before scrolling. The default fits a section header and three grid rows at the default width. |
 | `window.top` | number in [0, 1] | 1/3 | Top edge position as a fraction of the screen's available height. |
+| `language` | `auto` or language tag | `auto` | Language of the window text and of localized plugin data. `auto` follows the desktop session ([`0003-i18n.md`](0003-i18n.md) section 2). |
 | `mouse.middle_click_paste` | bool | false | A middle click pastes the primary selection into the query (section 7.4). |
 | `limits.items_per_section` | int | 100 | Default item cap per section. |
 | `clipboard.sensitive_clear_seconds` | int | 45 | Delay before a `sensitive` copy is cleared (section 6.3). |
@@ -401,6 +402,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | free YAML | any thread | Release a document (section 10.9). |
 | translate | any thread | Translate a message with plural selection and placeholders into a plugin buffer ([`0003-i18n.md`](0003-i18n.md) sections 3 and 4). |
 | filter match | any thread | Tell whether a filter text matches a list of fields. |
+| language | any thread | Preferred language tag at an index, in order, or the end of the list ([`0003-i18n.md`](0003-i18n.md) sections 2 and 4). |
 
 - Every generation-scoped service takes the instance token and a generation number.
 - Calls for superseded generations are accepted and discarded. Plugins never need to synchronize with the host to avoid stale updates.

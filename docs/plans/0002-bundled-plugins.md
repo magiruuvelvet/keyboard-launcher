@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 22, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 23, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -465,7 +465,7 @@ Files follow the Desktop Entry Specification's basic format, with these rules:
 - Only the `[Desktop Entry]` group and the `[Desktop Action <id>]` groups are read. Keys that this section doesn't use, such as `NoDisplay`, `OnlyShowIn` or `TryExec`, are ignored.
 - String values undo the escapes `\s`, `\n`, `\t`, `\r` and `\\`.
 - An entry is listed when `Type` is `Application` and `Name` and `Exec` are present. `Hidden=true` skips it silently, and so does `Terminal=true` while `terminal` is unset. Any other skipped entry is logged.
-- A localized key such as `Name` is looked up through the preferred languages of [`0003-i18n.md`](0003-i18n.md) section 2. A tag `ll-CC` tries `Name[ll_CC]`, then `Name[ll]`, and the next language follows. Without a match, the unlocalized key applies. Keys carrying an `@modifier` or an encoding suffix never match.
+- A localized key such as `Name` or `GenericName` is looked up through the instance's preferred languages ([`0003-i18n.md`](0003-i18n.md) section 2). A tag with a region tries `Name[ll_CC]`, then `Name[ll]`, a tag without one only `Name[ll]`, and the next language follows. A script subtag is ignored, since desktop entry locales carry none. Without a match, the unlocalized key applies. Keys carrying an `@modifier` or an encoding suffix never match.
 
 ### 10.3 Queries and items
 

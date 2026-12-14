@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins implementation
 
-Revision 13, 2026-12-14. Specification: [`0002-bundled-plugins.md`](0002-bundled-plugins.md).
+Revision 14, 2026-12-14. Specification: [`0002-bundled-plugins.md`](0002-bundled-plugins.md).
 
 - Each plugin is a `MODULE` library under `src/plugins/<name>`.
 - Each plugin adds an `example.yaml` instance snippet and registers it with `kbd_launcher_example_snippet` at the rank listed in `cmake/example_config.cmake`.
@@ -15,7 +15,7 @@ Revision 13, 2026-12-14. Specification: [`0002-bundled-plugins.md`](0002-bundled
 - The `Exec` tokenizer and field code expansion are a free function from value, title, icon and file path to argv or failure, testable without files.
 - `launcher` is read and validated in `create` into a template argv plus the index of the placeholder slot, or none. "Launch" then substitutes `{desktop}` per item with a plain non-rescanning replace.
 - `terminal` goes through the same template reader as `launcher`, parameterized by placeholder and by whether the placeholder may sit inside other text, instead of a second copy of the validation. Wrapping is a free function from template and command argv to the final argv, applied wherever an `Exec` argv becomes a `spawn` for a `Terminal=true` entry.
-- No ABI service delivers the preferred languages yet. Until one exists, localized keys fall back to the unlocalized key, and the filter reads `Name` alone.
+- `create` reads the preferred languages once through the `language` host service and turns them into the ordered list of locale suffixes to try (`ll_CC`, `ll`, duplicates removed), which the entry parser matches against.
 - The `Exec` tokenizer gets a comprehensive table-driven test from value to argv or failure, covering simple, complex and every edge case of section 10.6:
   - simple lines: a bare program, plain arguments, runs of spaces, tabs and newlines, leading and trailing separators
   - each quoting form alone and joined within one word: double quotes, single quotes, backslash outside quotes, empty `""` and `''`, a quoted program
@@ -25,7 +25,7 @@ Revision 13, 2026-12-14. Specification: [`0002-bundled-plugins.md`](0002-bundled
   - string escapes before unquoting: `\\\\` in and outside quotes, `\s` as a quoted and as a separating space
   - every field code alone, inside a word and inside quotes, `%%` next to other codes, replacements with spaces, quotes, backslashes or `%` staying one argument without rescanning, `%i` with and without `Icon`, arguments of only removed codes dropped while `""` stays
   - every failure: unterminated double and single quote, trailing backslash, trailing `%`, an unknown code, two file codes, `%i` inside a word, an empty program after expansion
-- Tests cover the `Hidden` skip, `Terminal=true` skipped without `terminal` (with and without `launcher`) and listed with it, `Type` other than `Application`, first-directory precedence, the `Actions` order with a missing group, the localized lookup order, a filter term that matches only the unlocalized `Name`, the selected `Name[...]` or a non-selected `Name[...]` (the last one matching nothing), the icon kinds including `~` and a relative path, a relative `Path` with and without `launcher`, and the launcher argv (path appended, `{desktop}` alone and inside a slot, twice in one slot, and each `create` failure), and the terminal argv (command appended, `{argv}` as a middle and as the last slot, a multi-argument command and one with an empty argument, desktop actions wrapped too, "Launch" left to `launcher` while actions are wrapped, `cwd` kept, and each `create` failure including `{argv}` inside other text).
+- Tests cover the `Hidden` skip, `Terminal=true` skipped without `terminal` (with and without `launcher`) and listed with it, `Type` other than `Application`, first-directory precedence, the `Actions` order with a missing group, the localized lookup order for `Name` and `GenericName` (a region tag, a tag without region, a script tag, two languages sharing a base, no language at all), a filter term that matches only the unlocalized `Name`, the selected `Name[...]` or a non-selected `Name[...]` (the last one matching nothing), the icon kinds including `~` and a relative path, a relative `Path` with and without `launcher`, and the launcher argv (path appended, `{desktop}` alone and inside a slot, twice in one slot, and each `create` failure), and the terminal argv (command appended, `{argv}` as a middle and as the last slot, a multi-argument command and one with an empty argument, desktop actions wrapped too, "Launch" left to `launcher` while actions are wrapped, `cwd` kept, and each `create` failure including `{argv}` inside other text).
 
 ## dns
 
