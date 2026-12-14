@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `virsh` plugin. Next: host diagnostics as message templates. Plan 0001 is at spec revision 41 and impl revision 33; 0002 is at revision 34 with every section but `dns` ready, 0003 is at revision 4 with catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 215 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass` and `virsh` are untested against a real player, client, Secret Service or libvirt daemon.
+Last landed: `virsh` plugin. Next: host diagnostics as message templates. Plan 0001 is at spec revision 41 and impl revision 33; 0002 is at revision 35 with every section ready, 0003 is at revision 4 with catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 215 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass` and `virsh` are untested against a real player, client, Secret Service or libvirt daemon.
 
 ## References
 
@@ -62,7 +62,7 @@ The order is the intended implementation order and may be resorted.
 34. [x] Plugins: desktop entries, `setting count` service
 35. [x] 0002 plugins: freerdp, YAML connection file, `icon` setting, copy command
 36. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
-37. [ ] 0002 plugins: dns
+37. [ ] 0002 plugins: dns, c-ares, `KBD_LAUNCHER_PLUGIN_DNS`, response code items, follow-up lookups, zone lines, `icon` setting, `KBD_LAUNCHER_DNS_ICU` IDN
 38. [x] 0002 plugins: pass, libsecret, `KBD_LAUNCHER_PLUGIN_PASS`, shared image setting reader
 39. [x] 0002 plugins: http-status, static IANA table
 40. [x] 0002 plugins: uuid, UUIDv7 and UUIDv4 by argument, version suggestions, Tab regenerates

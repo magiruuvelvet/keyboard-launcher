@@ -1,8 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 34, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
-
-> **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 6 (`virsh`), 7 (`pass`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
+Revision 35, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 ## 1. Scope
 
@@ -175,20 +173,102 @@ Example trigger: regex `rdp(?:\s+(.*))?`.
 
 ## 5. dns
 
-Looks up records with the syntax `dns <type> <domain>`.
+Looks up DNS records with the syntax `dns <type> <domain>`.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `debounce_ms` | 300 | Wait before a lookup starts. |
-| `timeout_ms` | 2000 | Deadline for one lookup. |
+| `timeout_ms` | 2000 | Deadline for one lookup, retries included. |
+| `icon` | `internet-services` | Image of every item, an icon theme name or a path, with the rules of section 4.2. |
 
-- The instance has two triggers. The lookup trigger captures type (1) and domain (2). The suggestion trigger captures an optional partial type (1), which must end the query.
-- Supported types are `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV` and `TXT`, matched case-insensitively. For `PTR`, an IPv4 or IPv6 literal is converted to its reverse name.
-- On the suggestion trigger, the plugin lists the supported types whose name starts with the partial type. Each completion is the query with the partial type replaced by the full type plus a trailing space.
-- Lookups go to the system's configured recursive resolvers. The hosts file and other name service sources are not consulted.
-- On the lookup trigger, `query` first calls the host's `wait` service with `debounce_ms` (0001 section 10.3) and returns without a lookup if the generation was canceled meanwhile. Only the latest query of a typing burst therefore reaches the network. Type suggestions are pushed without waiting. A lookup still in flight when canceled is abandoned.
-- Each answer record becomes one item in answer order. The title is the record data in presentation format, with TXT strings concatenated unquoted. The subtitle is type, TTL and owner name. The only action is `copy` of the title.
-- An unknown type, a non-success response code (such as `NXDOMAIN` or `SERVFAIL`), an empty answer or a timeout yields one action-less item stating the outcome.
+- The default `internet-services` is not part of the Icon Naming Specification. A theme without it leaves the host's fallback image.
+
+### 5.1 Triggers and types
+
+- The instance has two triggers. The lookup trigger captures type (1) and domain (2). The domain ends the query, and only ASCII whitespace separates it from the type. The suggestion trigger captures an optional partial type (1), which ends the query.
+- The supported types are `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV` and `TXT`, in this order. They match ASCII case-insensitively, and the plugin always writes them in uppercase.
+- The layout is `list` on both triggers. Every item, suggestions and outcome items included, has the same image from `icon`.
+
+### 5.2 Type suggestions
+
+- On the suggestion trigger, the plugin pushes the supported types whose name starts with the partial type, ASCII case-insensitively, in the order of section 5.1. An unset or empty partial type lists all of them. Suggestions are pushed without waiting.
+- A suggestion's title is the type. It has no subtitle and no actions.
+- Its completion is the query with the partial type replaced by the type and a space, such as `dns MX ` for `dns m`. With an unset partial type, it is the query without trailing whitespace, a space, the type and a space.
+
+### 5.3 Lookups
+
+- On the lookup trigger, `query` first calls the host's `wait` service with `debounce_ms` (0001 section 10.3) and returns without a lookup if the generation was canceled meanwhile. Only the latest query of a typing burst therefore reaches the network. A lookup still in flight when canceled is abandoned.
+- The domain is looked up as an absolute name, a trailing dot accepted. Resolver search domains are never appended.
+- A domain with a non-ASCII character goes out in its ACE form (section 5.7). A conversion error, or such a domain in a build without IDN support, counts as a domain that is no valid name. An ASCII domain goes out unchanged.
+- For `PTR`, an IPv4 or IPv6 literal is converted to its reverse name under `in-addr.arpa` or `ip6.arpa`. Any other domain goes out unchanged. The queried name is the name actually sent.
+- Lookups use class `IN` and go to the system's configured recursive resolvers. The hosts file and other name service sources are not consulted.
+- A failure without a usable response reports a plugin diagnostic that states the problem and yields no items. This covers an unknown type, a domain that is no valid name, no configured resolver, unreachable resolvers, the `timeout_ms` deadline and a malformed response. The cause is logged.
+
+### 5.4 Response items
+
+A response yields, in this order:
+
+1. One outcome item when the response code is not `NOERROR`, or when it is `NOERROR` and the answer holds no record of the queried type.
+2. One record item per answer record, in answer order. Records of a CNAME chain are included.
+
+- The outcome item's title is the response code's mnemonic from the IANA DNS RCODE registry, shown verbatim and never translated, such as `NXDOMAIN`, `SERVFAIL` or `REFUSED`. An unregistered code shows as `RCODE` followed by its decimal value. A `NOERROR` response without records of the queried type shows `NODATA` (RFC 2308).
+- The outcome item's key is its title. It has no subtitle, actions or completion.
+
+### 5.5 Record items
+
+- The key is the record's position in the answer, in decimal. Items carry no completion.
+- The title is the record data in the clean form of section 5.6.
+- The subtitle joins up to three parts with ` · `. It is empty when none applies.
+  1. The type, when it differs from the queried type or the owner differs from the queried name. Owner and queried name compare in ACE form, ASCII case-insensitively and ignoring a trailing dot.
+  2. The owner in clean form, under the same condition as the type.
+  3. The ACE title, when it differs from the title (section 5.7).
+- Examples are `CNAME · www.example.com`, `10 xn--bcher-kva.example` for the title `10 bücher.example`, and `CNAME · www.bücher.example · shop.xn--bcher-kva.example`.
+
+Actions in order, each present only for the listed types:
+
+| Label | Kind | Types | Payload |
+|---|---|---|---|
+| Copy | `copy` | all | The title. |
+| Copy as punycode | `copy` | all | The ACE title. Present only when it differs from the title. |
+| Look up A | `set_query` | `CNAME`, `NS`, `MX`, `SRV`, `PTR` | The lookup query for type `A` and the target name in clean form. |
+| Look up AAAA | `set_query` | `CNAME`, `NS`, `MX`, `SRV`, `PTR` | The lookup query for type `AAAA` and the target name in clean form. |
+| Look up PTR | `set_query` | `A`, `AAAA` | The lookup query for type `PTR` and the address. |
+| Copy as zone line | `copy` | all | The record as a zone file line (section 5.6). |
+
+- A lookup query is the current query with the type and domain of section 5.1 replaced, which keeps the configured trigger text in front. A target name goes in as shown in the title, and the lookup converts it back (section 5.3).
+- A target of `.`, which marks a null MX (RFC 7505) or an SRV service that is not available, gets neither "Look up A" nor "Look up AAAA".
+
+### 5.6 Record text
+
+Record data has two text forms: the clean form for titles and the zone form for zone lines. Both list the fields below, joined by single spaces, with integers in decimal.
+
+| Type | Fields |
+|---|---|
+| `A` | Address in dotted decimal. |
+| `AAAA` | Address in RFC 5952 form. |
+| `CNAME`, `NS`, `PTR` | Name. |
+| `MX` | Preference, exchange. |
+| `SRV` | Priority, weight, port, target. |
+| `SOA` | Primary name server, responsible mailbox, serial, refresh, retry, expire, minimum. |
+| `CAA` | Flags, tag, value as a quoted string. |
+| `TXT` | Character strings. |
+| other | The RFC 3597 generic form `\# <length> <hex>`. |
+
+- Names keep the escapes `\.` for a dot inside a label and `\\` for a backslash. The clean form drops the trailing dot, except for the root name `.`, and shows names in Unicode where section 5.7 allows. The zone form writes every name absolute, with its trailing dot, and always in ACE form as received.
+- The clean form concatenates TXT strings without quotes or separators, which reassembles values split into 255-byte strings, such as DKIM keys. A `\` inside them stays literal. The zone form quotes each string, escapes `"` and `\` with a backslash and separates the strings by spaces.
+- In both forms, ASCII control bytes, DEL and bytes outside valid UTF-8 become `\DDD`, the three-digit decimal byte value (RFC 1035). Valid UTF-8 stays literal. Every text therefore stays one line of valid UTF-8.
+- A zone line is the owner, the TTL in seconds, `IN`, the type and the record data in zone form, joined by single spaces, such as `www.example.com. 300 IN CNAME example.net.`.
+- A type without a supported name, wherever the plugin writes it, is its IANA mnemonic, or `TYPE` followed by its decimal value when it has none (RFC 3597).
+
+### 5.7 Internationalized names
+
+IDN support is a build option. Without it, names always show in ACE form, and the ACE title equals the title.
+
+- Conversion in either direction follows UTS #46 with nontransitional processing, CheckBidi and CheckJoiners, and without the STD3 rules, which would refuse `_` labels such as `_dmarc`.
+- A name in the clean form shows in Unicode when it holds a label starting with `xn--`, ASCII case-insensitively, and converts without error. A name with an escape (section 5.6) or a conversion error shows as received, in whole.
+- This covers names in record data and owners in the subtitle. TXT strings and CAA values are never converted.
+- The ACE title is the title with every converted name back in its received ACE form.
+- Showing the ACE title in the subtitle keeps lookalike names recognizable, since Unicode titles may hide a homograph.
 
 Example triggers: regex `dns\s+(\S+)\s+(\S+)` (lookup), regex `dns(?:\s+(\S*))?` (suggestion).
 
@@ -674,6 +754,11 @@ Example trigger: regex `uuidgen(?:\s+(.*))?` with the help completion `uuidgen`.
 - A free-form connection description was rejected because user and host already identify the target.
 - A suffix match on `argv[0]` was rejected because it refuses the `3`-suffixed FreeRDP 3 binaries and accepts unrelated names that end in a client name.
 - Masking `/p:` in the copied command was rejected because the connection file stores it in plain text anyway, and a masked command no longer runs when pasted.
+- Describing `NXDOMAIN`, `SERVFAIL` and other response codes in prose was rejected because the codes are what DNS tools print and what users search for.
+- Presentation format in `dns` titles was rejected because quotes and split strings break pasted TXT values. The zone line action keeps the exact form available.
+- Copying punycode by default in `dns` was rejected because "Copy" copies the title in every plugin. "Copy as punycode" covers configurations that refuse Unicode.
+- A second Unicode library such as libidn2 for `dns` was rejected because ICU already serves `unicode` and `mpv`.
+- Appending resolver search domains in `dns` was rejected because the answer would then depend on the network the machine is attached to.
 - Driving libvirt through the `virsh` CLI was rejected because it means parsing output and starting helper processes from a multithreaded host.
 - A booting state in `virsh` was rejected because libvirt reports a started domain as running right away, and only a guest agent could tell when the boot finishes.
 - A shutting-down state in `virsh` was rejected because libvirt keeps a domain running after a shutdown request, and tracking the plugin's own requests misses those from other clients and the guest.
