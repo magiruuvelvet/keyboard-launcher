@@ -95,8 +95,8 @@ enum {
 };
 
 /* kbl_plugin.invoke return value. keep shown re-runs the current query as a new generation, keep
- * results keeps the current generation, its selection and its view as they are. any other value
- * hides */
+ * results keeps the current generation, its selection and its view as they are, and shows the
+ * diagnostics reported during invoke. any other value hides */
 enum {
     KBL_INVOKE_HIDE = 0,
     KBL_INVOKE_KEEP_SHOWN = 1,
@@ -198,7 +198,9 @@ typedef struct kbl_host {
     /* an image that would make the item invalid is discarded and logged */
     void (*set_image)(kbl_instance *instance, uint64_t generation, kbl_str key, uint32_t image_kind, kbl_str image);
     /* a non-selectable row at the top of the generation's section. an empty or invalid UTF-8
-     * message, or one beyond KBL_MAX_DIAGNOSTICS, is discarded */
+     * message, or one beyond KBL_MAX_DIAGNOSTICS, is discarded. during invoke, those for the
+     * generation of the latest query are held until invoke returns, and are shown only when it
+     * returns KBL_INVOKE_KEEP_RESULTS without a follow-up */
     void (*diagnostic)(kbl_instance *instance, uint64_t generation, kbl_str message);
     /* both return null on failure and fill error unless it is null. duplicate keys, invalid
      * UTF-8 and NUL bytes are errors, anchors, aliases and merge keys are resolved. the plugin

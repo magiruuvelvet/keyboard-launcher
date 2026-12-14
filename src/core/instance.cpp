@@ -56,7 +56,11 @@ struct instance_staging final {
     // which lets instance_resume reopen it
     u64 suspended = 0;
     u32 accepted = 0;
-    u32 diagnostic_count = 0;
+    u32 diagnostic_count = 0; // held ones included
+    // while invoke runs, diagnostics for the suspended generation collect in held instead of
+    // being discarded
+    bool invoking = false;
+    std::vector<std::string> held;
     std::unordered_set<std::string> keys;
     instance_updates updates;
     bool pending = false;
@@ -210,6 +214,13 @@ void set_query_generation(kbl_instance *instance, u64 generation) {
     instance->staging.query_generation = generation;
 }
 
+// returns the diagnostics held since the previous call
+std::vector<std::string> set_invoking(kbl_instance *instance, bool invoking) {
+    const std::lock_guard<std::mutex> lock{instance->state_mutex};
+    instance->staging.invoking = invoking;
+    return std::exchange(instance->staging.held, {});
+}
+
 std::vector<kbl_str> str_list(const std::vector<std::string> &strings) {
     std::vector<kbl_str> out;
     out.reserve(strings.size());
@@ -255,8 +266,10 @@ void run_task(kbl_instance *instance, instance_task *task) {
             instance->follow_up.reset();
             instance->request = host_request::none;
             invoking = instance;
+            set_invoking(instance, true);
             const u32 disposition =
                 plugin->invoke(instance->plugin_state, str_from(task->action_id), str_from(task->item_key));
+            std::vector<std::string> held = set_invoking(instance, false);
             invoking = nullptr;
 
             invoke_result result;
@@ -274,6 +287,7 @@ void run_task(kbl_instance *instance, instance_task *task) {
             }
             result.follow_up = std::move(instance->follow_up);
             result.request = instance->request;
+            result.diagnostics = std::move(held);
             instance->follow_up.reset();
             stage(instance, [&result](instance_staging &staging) {
                 staging.updates.invokes.push_back(std::move(result));
@@ -498,7 +512,10 @@ void host_diagnostic(kbl_instance *instance, u64 generation, kbl_str message) {
 
     bool over_limit = false;
     stage(instance, [generation, &text, &over_limit](instance_staging &staging) {
-        if (!staging_open(staging, generation)) {
+        // a generation started meanwhile resets suspended, which ends holding
+        const bool hold =
+            staging.invoking && generation != 0 && staging.generation == 0 && staging.suspended == generation;
+        if (!hold && !staging_open(staging, generation)) {
             return false;
         }
         if (staging.diagnostic_count >= KBL_MAX_DIAGNOSTICS) {
@@ -506,6 +523,10 @@ void host_diagnostic(kbl_instance *instance, u64 generation, kbl_str message) {
             return false;
         }
         ++staging.diagnostic_count;
+        if (hold) {
+            staging.held.push_back(std::move(text));
+            return false; // travels with the invoke result, nothing to drain
+        }
         staging.updates.section.diagnostics.push_back(std::move(text));
         return true;
     });

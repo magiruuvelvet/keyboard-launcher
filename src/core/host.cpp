@@ -410,13 +410,21 @@ void reply_when_loaded(host *h) {
     }
 }
 
-// reopens the section's generation the invoke canceled. images delivered meanwhile were dropped,
-// and repeating the visibility hint lets the plugin deliver them again
-void resume_generation(host *h, u32 index) {
+// reopens the section's generation the invoke canceled and appends the diagnostics the invoke
+// reported. images delivered meanwhile were dropped, and repeating the visibility hint lets the
+// plugin deliver them again
+void resume_generation(host *h, u32 index, std::vector<std::string> diagnostics) {
     host_instance &hi = h->instances[index];
     const u64 generation = hi.results.generation;
     if (hi.instance == nullptr || !instance_resume(hi.instance.get(), generation)) {
         return;
+    }
+    section_updates updates;
+    updates.generation = generation;
+    updates.diagnostics = std::move(diagnostics);
+    section_change change;
+    if (results_apply(&hi.results, &updates, &change)) {
+        h->sink->section_changed(index, change);
     }
     if (hi.visible_generation == generation && !hi.visible_keys.empty()) {
         instance_visible(hi.instance.get(), generation, hi.visible_keys);
@@ -424,8 +432,8 @@ void resume_generation(host *h, u32 index) {
 }
 
 // false once the instance list is gone or going, which voids the remaining finished invokes
-bool finish_invoke(host *h, const finished_invoke &finished) {
-    const invoke_result &result = finished.result;
+bool finish_invoke(host *h, finished_invoke *finished) {
+    invoke_result &result = finished->result;
     switch (result.request) {
         case host_request::quit:
             h->sink->quit_requested();
@@ -440,7 +448,7 @@ bool finish_invoke(host *h, const finished_invoke &finished) {
     }
 
     if (result.follow_up.has_value()) {
-        run_action(h, finished.instance, *result.follow_up, {});
+        run_action(h, finished->instance, *result.follow_up, {});
         return true;
     }
     switch (result.disposition) {
@@ -448,7 +456,7 @@ bool finish_invoke(host *h, const finished_invoke &finished) {
             start_generation(h);
             break;
         case invoke_disposition::keep_results:
-            resume_generation(h, finished.instance);
+            resume_generation(h, finished->instance, std::move(result.diagnostics));
             break;
         case invoke_disposition::hide:
         default:
@@ -585,8 +593,8 @@ void host_on_wake(host *h) {
     report_selection(h, before);
     reply_when_loaded(h);
 
-    for (const finished_invoke &finished : invokes) {
-        if (!finish_invoke(h, finished)) {
+    for (finished_invoke &finished : invokes) {
+        if (!finish_invoke(h, &finished)) {
             break;
         }
     }

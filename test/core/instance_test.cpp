@@ -437,6 +437,42 @@ TEST_CASE("instance: plugin diagnostics are limited per generation", "[instance]
     CHECK(drain(instance.get()).section.diagnostics.size() == KBL_MAX_DIAGNOSTICS);
 }
 
+TEST_CASE("instance: diagnostics from invoke travel with its result within the limit", "[instance]") {
+    probe p;
+    p.on_query = [](probe *self, u64 generation, const kbl_match *) {
+        for (u32 i = 0; i + 1 < KBL_MAX_DIAGNOSTICS; ++i) {
+            const std::string text = fmt::format("d{}", i);
+            self->host->diagnostic(self->instance, generation, str_from(text));
+        }
+    };
+    p.on_invoke = [](probe *self, kbl_str, kbl_str) -> u32 {
+        self->host->diagnostic(self->instance, 2, str_from("other generation"));
+        self->host->diagnostic(self->instance, 1, str_from("i0"));
+        self->host->diagnostic(self->instance, 1, str_from("i1"));
+        return KBL_INVOKE_KEEP_RESULTS;
+    };
+    instance_ptr instance = start(&p, make_params(&p));
+    drain(instance.get());
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_calls(&p, 2));
+    drain(instance.get());
+    const u32 notified = [&p] {
+        const std::lock_guard<std::mutex> lock{p.mutex};
+        return p.notifications;
+    }();
+    instance_invoke(instance.get(), "x", "k");
+    // the result's staging notifies, the recorded call alone may precede it
+    REQUIRE(wait_until(&p, [&p, notified] {
+        return p.notifications > notified;
+    }));
+
+    const instance_updates updates = drain(instance.get());
+    CHECK(updates.section.diagnostics.empty());
+    REQUIRE(updates.invokes.size() == 1);
+    CHECK(updates.invokes[0].diagnostics == std::vector<std::string>{"i0"});
+}
+
 TEST_CASE("instance: task deque replacement rules", "[instance]") {
     probe p;
     p.on_query = [](probe *self, u64 generation, const kbl_match *match) {

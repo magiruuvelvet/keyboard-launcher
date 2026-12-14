@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: language selection and the `language` host service. Next: host diagnostics as message templates. Plan 0001 is at spec revision 39 and impl revision 31; 0002 is at revision 26 with only `mpv`, `freerdp`, `pass`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 4 with only catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 183 test cases. `mpv` and `freerdp` are untested against a real player or client.
+Last landed: diagnostics from `invoke` shown on keep results. Next: host diagnostics as message templates. Plan 0001 is at spec revision 39 and impl revision 32; 0002 is at revision 26 with only `mpv`, `freerdp`, `pass`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 4 with only catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 184 test cases. `mpv` and `freerdp` are untested against a real player or client.
 
 ## References
 
@@ -54,7 +54,7 @@ The order is the intended implementation order and may be resorted.
 26. [x] ABI: `filter match` service
 27. [x] ABI: image kinds, `text` images drawn in the icon slot
 28. [x] ABI: `expand path` service
-29. [ ] ABI: diagnostics from `invoke` held, shown on keep results
+29. [x] ABI: diagnostics from `invoke` held, shown on keep results
 30. [x] Plugins: unicode, ICU, name mode
 31. [x] CLI: `--print-example-config`, per-plugin snippets
 32. [x] Config: regex trigger `completion` for help entries

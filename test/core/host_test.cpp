@@ -87,10 +87,11 @@ public:
 struct echo_state final {
     const kbl_host *host;
     kbl_instance *instance;
+    u64 generation; // of the latest query
 };
 
 bool echo_create(const kbl_host *host, kbl_instance *instance, void **state) {
-    *state = new (std::nothrow) echo_state{host, instance};
+    *state = new (std::nothrow) echo_state{host, instance, 0};
     return *state != nullptr;
 }
 
@@ -213,7 +214,8 @@ enum {
 
 // one item "k" with an action of every kind
 void act_query(void *state, u64 generation, const kbl_match *) {
-    const echo_state *act = static_cast<const echo_state *>(state);
+    echo_state *act = static_cast<echo_state *>(state);
+    act->generation = generation;
     const kbl_str copy_args[] = {str_from("secret")};
     const kbl_str query_args[] = {str_from("a next")};
     const kbl_str keep_args[] = {str_from("keep")};
@@ -249,6 +251,7 @@ u32 act_invoke(void *state, kbl_str action_id, kbl_str item_key) {
         const std::lock_guard<std::mutex> lock{act_invokes_mutex};
         act_invokes.push_back(fmt::format("{} {}", id, str_view(item_key)));
     }
+    act->host->diagnostic(act->instance, act->generation, str_from("invoked"));
     if (id == "follow") {
         const kbl_str args[] = {str_from("followed")};
         const kbl_action action = make_action(KBL_ACTION_SET_QUERY, args);
@@ -758,7 +761,7 @@ TEST_CASE("host: activation runs every action kind", "[host]") {
         CHECK(take_act_invokes() == std::vector<std::string>{"keep k"});
     }
 
-    SECTION("invoke with keep results resumes the generation and repeats the visible items") {
+    SECTION("invoke with keep results resumes the generation, shows its diagnostics and repeats the visible items") {
         const u32 shown_items[] = {0};
         host_visible(h.get(), 0, shown_items);
         REQUIRE(pump(h.get(), [&h] {
@@ -770,11 +773,11 @@ TEST_CASE("host: activation runs every action kind", "[host]") {
         CHECK(host_activate(h.get(), ACT_KEEP_RESULTS));
         // the repeated hint is reported into the section only once the generation is open again
         REQUIRE(pump(h.get(), [&h] {
-            return host_section(h.get(), 0).diagnostics.size() == 2;
+            return host_section(h.get(), 0).diagnostics.size() == 3;
         }));
         CHECK(host_shown(h.get()));
         CHECK(host_section(h.get(), 0).generation == 1);
-        CHECK(host_section(h.get(), 0).diagnostics == std::vector<std::string>{"1: k", "1: k"});
+        CHECK(host_section(h.get(), 0).diagnostics == std::vector<std::string>{"1: k", "invoked", "1: k"});
         CHECK(host_section(h.get(), 0).items.size() == 1);
         CHECK(selection_same_position(before, host_selection(h.get())));
         CHECK_FALSE(has_event(sink, "reset 0"));

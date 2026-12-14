@@ -49,6 +49,8 @@ struct invoke_result final {
     invoke_disposition disposition = invoke_disposition::hide;
     std::optional<result_action> follow_up;
     host_request request = host_request::none;
+    // reported during invoke for the generation it canceled, shown only on keep results
+    std::vector<std::string> diagnostics;
 };
 
 // everything staged since the previous drain
@@ -97,7 +99,8 @@ void instance_invoke(kbl_instance *instance, std::string action_id, std::string 
 
 // makes the generation an invoke canceled current again, as long as no other generation started
 // since. pushes stay closed, images and diagnostics are accepted again, and those staged while it
-// was canceled are lost. false when generation isn't the canceled one
+// was canceled are lost, except the ones invoke_result carries. false when generation isn't the
+// canceled one
 bool instance_resume(kbl_instance *instance, u64 generation);
 
 // 0 when none is current

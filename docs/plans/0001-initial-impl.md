@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 31, 2026-12-14. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 32, 2026-12-14. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -70,7 +70,7 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 ## Routing and results
 
 - Activation and `host_on_wake` share one action dispatch: `spawn` and `open` go to the spawn module, `copy` to `HostSink::clipboard_copy`, `set_query` to `host_set_query` plus `HostSink::query_replaced`, and `invoke` to `instance_invoke`. A drained `invoke_result` runs its follow-up through it, or else forces a new generation for the unchanged query on keep shown, which `host_set_query` skips, calls `instance_resume` and repeats the last visible keys on keep results, or hides through the sink.
-- While `invoke` runs, `kbl_host::diagnostic` calls for the canceled generation go to a per-instance buffer instead of being discarded. `instance_resume` delivers the buffer on keep results, and every other outcome, a follow-up included, clears it. The `plugin_abi.h` comments on `diagnostic` and the invoke dispositions state the rule.
+- While `invoke` runs, `kbl_host::diagnostic` calls for the suspended generation are held in the instance staging, counted against the same limit, and travel in `invoke_result::diagnostics`. Only `resume_generation` in `host.cpp` applies them, through `results_apply` after a successful `instance_resume`.
 - `src/ui` derives the grid column count for `host_navigate` from the window width and `Theme` cell metrics, and passes Left and Right to the `TextInput` when `host_navigate` returns false.
 - `src/ui` flattens sections into header, list and grid rows. A grid row exposes its cells as a `QVariantList` of maps, which a `Repeater` consumes through plain references. An image update emits `dataChanged` for the affected row only.
 - After every scroll, resize or row change, `src/ui` computes the visible keys of each instance from `contentY`, with a margin of one viewport height. Core enqueues `visible` only when an instance's key set actually changed.
