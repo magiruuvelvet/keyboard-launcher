@@ -1,0 +1,1 @@
+kbd_launcher_feature_pkg(KBD_LAUNCHER_BUILD_PLUGIN_PASS KBD_LAUNCHER_PLUGIN_PASS "pass plugin" SECRET libsecret-1)

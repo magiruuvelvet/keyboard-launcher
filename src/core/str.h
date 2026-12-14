@@ -173,6 +173,50 @@ inline std::string str_setting_path(const kbl_host *host, kbl_instance *instance
     return path;
 }
 
+// false for a value other than "true" or "false". an absent setting keeps out unchanged
+inline bool str_setting_bool(const kbl_host *host, kbl_instance *instance, std::string_view key, bool *out) {
+    kbl_str value{};
+    if (!host->setting(instance, str_from(key), 0, &value)) {
+        return true;
+    }
+    const std::string_view text = str_view(value);
+    if (text != "true" && text != "false") {
+        return false;
+    }
+    *out = text == "true";
+    return true;
+}
+
+// an image setting: a value containing '/' is a path setting and a file image, any other value an
+// icon theme name. default_name when the setting is absent. false with the reason for an empty
+// value or an invalid path
+inline bool str_setting_image(
+    const kbl_host *host, kbl_instance *instance, std::string_view key, std::string_view default_name,
+    std::string *image, u32 *kind, std::string *error) {
+    kbl_str value{};
+    if (!host->setting(instance, str_from(key), 0, &value)) {
+        *image = default_name;
+        *kind = KBL_IMAGE_ICON;
+        return true;
+    }
+    if (value.len == 0) {
+        *error = std::string{key} + " is empty";
+        return false;
+    }
+    if (str_view(value).find('/') == std::string_view::npos) {
+        *image = str_view(value);
+        *kind = KBL_IMAGE_ICON;
+        return true;
+    }
+    *image = str_setting_path(host, instance, key);
+    *kind = KBL_IMAGE_FILE;
+    if (image->empty()) {
+        *error = std::string{key} + " is no valid path";
+        return false;
+    }
+    return true;
+}
+
 enum class str_status {
     ok,
     null_with_length,

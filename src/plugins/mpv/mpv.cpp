@@ -119,20 +119,6 @@ bool read_int(const kbl_host *host, kbl_instance *instance, std::string_view key
     return true;
 }
 
-// false for a value other than "true" or "false". an absent setting keeps out unchanged
-bool read_bool(const kbl_host *host, kbl_instance *instance, std::string_view key, bool *out) {
-    kbl_str value{};
-    if (!host->setting(instance, str_from(key), 0, &value)) {
-        return true;
-    }
-    const std::string_view text = str_view(value);
-    if (text != "true" && text != "false") {
-        return false;
-    }
-    *out = text == "true";
-    return true;
-}
-
 std::vector<std::string> read_words(
     const kbl_host *host, kbl_instance *instance, std::string_view key, std::string_view fallback) {
     kbl_str value{};
@@ -216,7 +202,7 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, s
     }
 
     s->scan.extensions = setting_list(host, instance, "extensions");
-    if (!read_bool(host, instance, "hide_dot_directories", &s->scan.hide_dot_directories)) {
+    if (!str_setting_bool(host, instance, "hide_dot_directories", &s->scan.hide_dot_directories)) {
         *error = "hide_dot_directories is neither \"true\" nor \"false\"";
         return false;
     }
@@ -248,7 +234,7 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, s
         return false;
     }
 
-    if (!read_bool(host, instance, "append_keeps_shown", &s->append_keeps_shown)) {
+    if (!str_setting_bool(host, instance, "append_keeps_shown", &s->append_keeps_shown)) {
         *error = "append_keeps_shown is neither \"true\" nor \"false\"";
         return false;
     }

@@ -69,7 +69,7 @@ add_dependencies(kbd_launcher_tests
 
 # bundled plugins share one output directory, the first built one gives it
 set(bundled_plugin_dir "")
-foreach(plugin IN ITEMS mpv unicode calc http_status freerdp uuid desktop_entries)
+foreach(plugin IN ITEMS mpv unicode calc http_status freerdp uuid desktop_entries pass)
     if(TARGET kbd_launcher_plugin_${plugin})
         target_sources(kbd_launcher_tests PRIVATE plugins/${plugin}_test.cpp)
         add_dependencies(kbd_launcher_tests kbd_launcher_plugin_${plugin})
@@ -84,6 +84,11 @@ target_sources(kbd_launcher_tests PRIVATE
     plugins/desktop_exec_test.cpp
     "${PROJECT_SOURCE_DIR}/src/plugins/desktop-entries/desktop_exec.cpp"
 )
+
+# item titles, usernames and order are tested without a Secret Service
+if(TARGET kbd_launcher_plugin_pass)
+    target_sources(kbd_launcher_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/plugins/pass/pass_entry.cpp")
+endif()
 
 if(KBD_LAUNCHER_BUILD_MPV_THUMBNAILS)
     target_compile_definitions(kbd_launcher_tests PRIVATE KBD_LAUNCHER_MPV_THUMBNAILS)

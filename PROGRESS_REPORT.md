@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `mpv` `order` setting with ICU collation. Next: host diagnostics as message templates. Plan 0001 is at spec revision 40 and impl revision 32; 0002 is at revision 30 with only `mpv`, `freerdp`, `virsh`, `pass`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 4 with catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 209 tests. `mpv` and `freerdp` are untested against a real player or client.
+Last landed: `pass` over libsecret. Next: host diagnostics as message templates. Plan 0001 is at spec revision 40 and impl revision 32; 0002 is at revision 33 with every section but `dns` ready, 0003 is at revision 4 with catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 214 tests. `mpv`, `freerdp` and `pass` are untested against a real player, client or Secret Service.
 
 ## References
 
@@ -62,13 +62,20 @@ The order is the intended implementation order and may be resorted.
 34. [x] Plugins: desktop entries, `setting count` service
 35. [x] 0002 plugins: freerdp, YAML connection file, `icon` setting, copy command
 36. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
-37. [ ] 0002 plugins: dns, virsh, pass
-38. [x] 0002 plugins: http-status, static IANA table
-39. [x] 0002 plugins: uuid, UUIDv7 and UUIDv4 by argument, version suggestions, Tab regenerates
-40. [ ] 0004: resize flash while typing (low priority)
-41. [x] 0003: `language` key, Qt-detected languages, `language` host service
+37. [ ] 0002 plugins: dns, virsh
+38. [x] 0002 plugins: pass, libsecret, `KBD_LAUNCHER_PLUGIN_PASS`, shared image setting reader
+39. [x] 0002 plugins: http-status, static IANA table
+40. [x] 0002 plugins: uuid, UUIDv7 and UUIDv4 by argument, version suggestions, Tab regenerates
+41. [ ] 0004: resize flash while typing (low priority)
+42. [x] 0003: `language` key, Qt-detected languages, `language` host service
 
 ## Changelog
+
+- 2026-12-14: `pass` links with `-z nodelete` and stays loaded across reloads. Unloading it on glibc took libsecret along while GObject kept its types registered. The next load then failed to register them again, which left the service unavailable or hung the host. Non-ELF systems fail the configure step for the plugin.
+
+- 2026-12-14: `pass` gains an opt-in `username_skip_label_name` setting. KWallet has no usernames and fills the username attributes with the last component of the label, which repeated the title as a subtitle. Skipping by default would hide real usernames that happen to equal an entry's name.
+
+- 2026-12-14: `pass` runs every libsecret call under a private thread-default GLib main context and opens the service per query and per invoke. Proxies otherwise subscribe to signals on the global default context, which Qt's GLib event dispatcher iterates on the GUI thread while the worker uses the same non-thread-safe objects.
 
 - 2026-12-14: `mpv` gains an `order` setting: `bytewise` by default, `filesystem` for the directory walk order the former Albert plugin showed, and `collate` through ICU with numeric digit runs, one path component at a time. The collation comes from a BCP 47 tag, never the process locale, and ICU is optional through `KBD_LAUNCHER_MPV_ICU`. Natural sorting was dropped, since collation covers it.
 

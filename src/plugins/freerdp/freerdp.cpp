@@ -222,21 +222,8 @@ bool read_connections(file_reader *r, std::vector<connection> *out) {
 
 // false with the reason in error
 bool read_settings(const kbl_host *host, kbl_instance *instance, freerdp_state *s, std::string *error) {
-    kbl_str icon{};
-    if (!host->setting(instance, str_from("icon"), 0, &icon)) {
-        s->image = DEFAULT_ICON;
-    } else if (icon.len == 0) {
-        *error = "icon is empty";
+    if (!str_setting_image(host, instance, "icon", DEFAULT_ICON, &s->image, &s->image_kind, error)) {
         return false;
-    } else if (str_view(icon).find('/') == std::string_view::npos) {
-        s->image = str_view(icon);
-    } else {
-        s->image = str_setting_path(host, instance, "icon");
-        s->image_kind = KBL_IMAGE_FILE;
-        if (s->image.empty()) {
-            *error = "icon is no valid path";
-            return false;
-        }
     }
 
     file_reader reader{host, nullptr, str_setting_path(host, instance, "file"), {}};

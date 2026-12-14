@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 30, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 33, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 6 (`virsh`), 7 (`pass`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -263,6 +263,7 @@ Reads credentials from exactly one Secret Service collection on the session bus 
 |---|---|---|
 | `collection` | required | Collection label, or a D-Bus object path when the value starts with `/`. |
 | `username_attributes` | `[UserName, username, user]` | Attribute names tried in order for the username. |
+| `username_skip_label_name` | `false` | Pass over a username value equal to the label's name (section 7.1). |
 | `icon` | `password-copy` | Image of every item, an icon theme name or a path, as in section 4.2. |
 
 - Only the configured collection is ever accessed.
@@ -272,8 +273,9 @@ Reads credentials from exactly one Secret Service collection on the session bus 
 
 - A query lists the collection's items without retrieving any secret. The layout is `list`, and items carry no completion.
 - The key is the item's D-Bus object path, which the service keeps unique.
-- The title is the item's `Path` attribute without its leading `/` when the attribute is present and non-empty, such as `nas/samba`. KeePassXC exposes this attribute, relative to its exposed group. Otherwise the title is the item label, shown verbatim, which already carries a folder path with services that render folders into it, such as KWallet.
+- The title is the item's `Path` attribute without its leading `/` when that is non-empty, such as `nas/samba`. KeePassXC exposes this attribute, relative to its exposed group. Otherwise the title is the item label, shown verbatim, which already carries a folder path with services that render folders into it, such as KWallet. An item without either shows its object path, since an item needs a title.
 - The username is the value of the first attribute in `username_attributes` that is present with a non-empty value. Without one, the item has no username.
+- With `username_skip_label_name`, a value equal to the label's name counts as absent, and the next attribute is tried. The label's name is the text after its last `/`, or the whole label without one. The comparison is bytewise and uses the label even where the title comes from `Path`. KWallet has no username and fills username attributes with the label's name, which would otherwise repeat the title.
 - The subtitle is the username, or empty.
 - Every item has the same image from `icon`, with the rules of section 4.2: a value containing `/` is a path setting (section 2.2) and becomes a `file` image, any other value an `icon` image, and an empty value fails `create` with a diagnostic.
 - The default `password-copy` is not part of the Icon Naming Specification. A theme without it leaves the host's fallback image.
@@ -677,6 +679,7 @@ Example trigger: regex `uuidgen(?:\s+(.*))?` with the help completion `uuidgen`.
 - A shutting-down state in `virsh` was rejected because libvirt keeps a domain running after a shutdown request, and tracking the plugin's own requests misses those from other clients and the guest.
 - An autostart toggle in `virsh` was rejected in favor of showing the flag in the subtitle.
 - Fetching secrets at query time was rejected because it keeps secrets in memory on every keystroke.
+- Skipping a username equal to the label's name by default was rejected because a real username can equal an entry's name, which only the user can rule out.
 - The DH Secret Service session was rejected because it adds a crypto dependency to protect a bus that only the user's own processes can read.
 - Implicit multiplication in `calc` (`2pi`) was rejected because it makes `2e5` ambiguous between an exponent and a product with `e`.
 - Hardware binary floating point in `calc` was rejected because base 2 fractions can't represent most decimal inputs, so results like `0.1+0.2` come out wrong.
