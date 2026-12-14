@@ -24,6 +24,16 @@ Window {
         property: "content_y"
         value: list.contentY
     }
+    Binding {
+        target: root.results
+        property: "view_origin_y"
+        value: list.originY
+    }
+    Binding {
+        target: root.results
+        property: "view_content_height"
+        value: list.contentHeight
+    }
 
     MultiEffect {
         source: frame_background
@@ -119,6 +129,18 @@ Window {
                     GridRow {}
                 }
             }
+        }
+
+        // indicator only, pointer events go to the window's event filter
+        Rectangle {
+            anchors.top: list.top
+            anchors.topMargin: root.results.scroll_thumb_y
+            anchors.right: list.right
+            anchors.rightMargin: Theme.scroll_thumb_inset
+            width: Theme.scroll_thumb_width
+            height: root.results.scroll_thumb_height
+            visible: root.results.scroll_thumb_visible
+            color: Theme.scroll_thumb
         }
 
         Footer {

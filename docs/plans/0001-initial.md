@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 40, 2026-12-14. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 41, 2026-12-14. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -69,6 +69,7 @@ Client exit codes are `0` for success, `1` when no host is running, `2` for usag
 - On show, the window is centered horizontally on the screen containing the pointer and takes keyboard focus. Its top edge sits at the configured fraction of that screen's available height (`window.top`, section 8.2), and it stays there while the height follows the content.
 - The window hides on focus loss.
 - The window has a fixed width. Its height follows the content up to a configured maximum, beyond which the result area scrolls.
+- While the result area's content is taller than the area, a scroll indicator sits at its right edge. Its length relative to its track is the visible fraction of the content, never below a minimum length, and its position follows the scroll offset, touching the track's top and bottom at the first and last scroll position. It takes no pointer input.
 - All text uses the font family that the system font configuration picks as the default. The font families in the mockup are only placeholders.
 - No cosmetic animation exists anywhere: no fades, slides, smooth scrolling or animated transitions. State changes render in the next frame.
 
@@ -525,4 +526,6 @@ The bundled `desktop-entries` plugin ([`0002-bundled-plugins.md`](0002-bundled-p
 - A detail line above the footer for elided text was rejected because it either resizes the window while navigating or reserves an empty strip.
 - Expanding the selected cell in place was rejected because the result area clips it in the last shown row.
 - Scrolling elided text as a marquee was rejected because it is animation and slow to read.
+- A draggable scroll thumb with a clickable track was rejected because pointer dragging does not scroll, and the wheel and keyboard already reach every row.
+- A scroll indicator that hides after a pause in scrolling was rejected because the idle window would no longer show that more results exist.
 - Letting the click that closes the action menu also act on what it hits was rejected because Wayland compositors may swallow the click that dismisses a grabbing popup, and the behavior would differ between platforms.

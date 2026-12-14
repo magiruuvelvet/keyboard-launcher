@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 32, 2026-12-14. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 33, 2026-12-14. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -94,6 +94,7 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 - A right click anchors the menu at the event's window position, mapped to global coordinates, and stores its offset to the item for following it. On Wayland, Qt places the `xdg_popup` relative to the parent surface, which keeps the anchor exact without any global cursor query.
 - Middle-click paste inserts `QClipboard::Selection` at the `TextInput` cursor, which Qt serves from the primary selection on xcb and from the primary selection protocol on Wayland.
 - A press outside the menu window is consumed, and the menu closes, on both platforms. Qt sends the window's pointer events to the active popup first, where the filter sees that press. It swallows the matching release on either window.
+- The scroll indicator is a plain `Rectangle` in the right row margin, without `QtQuick.Controls`. `main.qml` binds the view's `originY` and `contentHeight` to the model next to `contentY`. Whether it shows comes from the model's exact content height, its place from the view's estimated extents, to which wheel scrolling also clamps.
 - Navigation scrolls the selected row into view with `ListView.positionViewAtIndex(Contain)`, first for its section's header when it is the section's first item.
 - The menu anchor comes from the selected delegate's scene geometry (`ListView.itemAtIndex`), mapped to global coordinates. `main.qml` binds `ListView.contentY` to the model's `content_y` with a `Binding`, whose change repositions the menu.
 - C++ behavior types declared in QML (for example `QueryBinder { target: input }`) connect to item signals through the meta-object system, replacing signal handlers.

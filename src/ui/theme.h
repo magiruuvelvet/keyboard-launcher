@@ -27,6 +27,7 @@ class Theme final : public QObject {
     Q_PROPERTY(QColor border MEMBER border CONSTANT)
     Q_PROPERTY(QColor problem_bar MEMBER problem_bar CONSTANT)
     Q_PROPERTY(QColor shadow MEMBER shadow CONSTANT)
+    Q_PROPERTY(QColor scroll_thumb MEMBER scroll_thumb CONSTANT)
 
     Q_PROPERTY(QFont font_input MEMBER font_input CONSTANT)
     Q_PROPERTY(QFont font_title MEMBER font_title CONSTANT)
@@ -50,6 +51,8 @@ class Theme final : public QObject {
     Q_PROPERTY(int header_padding_h MEMBER header_padding_h CONSTANT)
     Q_PROPERTY(int header_padding_top MEMBER header_padding_top CONSTANT)
     Q_PROPERTY(int row_margin MEMBER row_margin CONSTANT)
+    Q_PROPERTY(int scroll_thumb_width MEMBER scroll_thumb_width CONSTANT)
+    Q_PROPERTY(int scroll_thumb_inset MEMBER scroll_thumb_inset CONSTANT)
     Q_PROPERTY(int row_padding_h MEMBER row_padding_h CONSTANT)
     Q_PROPERTY(int row_spacing MEMBER row_spacing CONSTANT)
     Q_PROPERTY(int icon_size MEMBER icon_size CONSTANT)
@@ -90,6 +93,7 @@ public:
     QColor border;
     QColor problem_bar;
     QColor shadow;
+    QColor scroll_thumb;
 
     QFont font_input;
     QFont font_title;
@@ -113,6 +117,8 @@ public:
     int header_padding_h = 0;
     int header_padding_top = 0;
     int row_margin = 0;
+    int scroll_thumb_width = 0;
+    int scroll_thumb_inset = 0; // from the right edge
     int row_padding_h = 0;
     int row_spacing = 0;
     int icon_size = 0;
@@ -152,8 +158,10 @@ public:
     int cell_text_height = 0; // a grid cell without its thumbnail
     int footer_height = 0;
     int grid_icon_size = 0;
-    QColor fallback;          // of the image fallback glyph
-    qreal fallback_scale = 0; // glyph size as a fraction of the fallback image's side
+    int scroll_track_inset = 0; // from the top and bottom of the result area
+    int scroll_thumb_min = 0;   // length
+    QColor fallback;            // of the image fallback glyph
+    qreal fallback_scale = 0;   // glyph size as a fraction of the fallback image's side
     qreal fallback_stroke = 0;
 
     // reads the default application font, which needs the QGuiApplication

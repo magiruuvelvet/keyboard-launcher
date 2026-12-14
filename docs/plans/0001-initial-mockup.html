@@ -103,6 +103,21 @@
     padding: 6px 0;
   }
 
+  .results.overflowing {
+    position: relative;
+    height: 190px;
+    overflow: hidden;
+  }
+
+  .scroll_thumb {
+    position: absolute;
+    top: 3px;
+    right: 1px;
+    width: 4px;
+    height: 84px;
+    background: rgba(107, 114, 128, 0.5);
+  }
+
   .section_header {
     padding: 8px 14px 4px;
     color: var(--fg_header);
@@ -588,12 +603,13 @@
 
 <!-- frame 6 -->
 <div class="frame">
-  <p class="frame_caption"><b>Bare dot.</b> Query "." lists every entry in the configured directory, in plugin order.</p>
+  <p class="frame_caption"><b>Bare dot.</b> Query "." lists every entry in the configured directory, in plugin order. They don't fit under the height cap, and the scroll indicator at the right edge shows the visible part of the list.</p>
   <div class="window">
     <div class="input_row">
       <span class="input_text">.<span class="cursor"></span></span>
     </div>
-    <div class="results">
+    <div class="results overflowing">
+      <div class="scroll_thumb"></div>
       <div class="section_header">Games</div>
       <div class="row selected">
         <div class="icon i_lutris">Lu</div>

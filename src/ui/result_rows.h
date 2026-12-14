@@ -60,3 +60,15 @@ bool rows_item_at(const result_row &row, const rows_hit_layout &layout, f64 x, f
 
 // grid columns that fit inner_width with cells of at least min_cell_width, at least 1
 u32 rows_grid_columns(u32 inner_width, u32 min_cell_width, u32 gap);
+
+// the scroll indicator's thumb, in track coordinates
+struct rows_thumb final {
+    s32 y = 0;
+    s32 length = 0;
+
+    bool operator==(const rows_thumb &) const = default;
+};
+
+// the thumb for a viewport scrolled offset down from the top of taller content, on a track that
+// long. false when the content fits the viewport or the track is empty
+bool rows_scroll_thumb(f64 content, f64 viewport, f64 offset, s32 track, s32 min_length, rows_thumb *out);

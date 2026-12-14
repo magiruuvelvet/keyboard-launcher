@@ -361,6 +361,28 @@ void ResultModel::refresh_layout() {
         this->viewport = viewport;
         emit this->layout_changed();
     }
+    this->refresh_scroll_thumb();
+}
+
+// the exact content height decides whether the thumb shows, the view's extents where it sits:
+// the view clamps its scrolling to them, which keeps the thumb on the track's ends at the ends
+void ResultModel::refresh_scroll_thumb() {
+    const Theme &t = *this->theme;
+    const f64 content = this->view_extent + 2 * t.results_padding;
+    const f64 offset = this->scroll_y - this->view_origin + t.results_padding;
+    const s32 track = this->viewport - 2 * t.scroll_track_inset;
+
+    rows_thumb next;
+    const bool shown = this->content_height > this->viewport &&
+                       rows_scroll_thumb(content, this->viewport, offset, track, t.scroll_thumb_min, &next);
+    if (!shown) {
+        next = rows_thumb{};
+    }
+    if (shown != this->scroll_thumb_shown || next != this->scroll_thumb) {
+        this->scroll_thumb_shown = shown;
+        this->scroll_thumb = next;
+        emit this->scroll_thumb_changed();
+    }
 }
 
 bool ResultModel::row_selected(const result_row &row, u32 item) const {
@@ -454,8 +476,43 @@ qreal ResultModel::content_y() const {
 void ResultModel::set_content_y(qreal y) {
     if (y != this->scroll_y) {
         this->scroll_y = y;
+        this->refresh_scroll_thumb();
         emit this->content_y_changed();
     }
+}
+
+qreal ResultModel::view_origin_y() const {
+    return this->view_origin;
+}
+
+void ResultModel::set_view_origin_y(qreal y) {
+    if (y != this->view_origin) {
+        this->view_origin = y;
+        this->refresh_scroll_thumb();
+    }
+}
+
+qreal ResultModel::view_content_height() const {
+    return this->view_extent;
+}
+
+void ResultModel::set_view_content_height(qreal height) {
+    if (height != this->view_extent) {
+        this->view_extent = height;
+        this->refresh_scroll_thumb();
+    }
+}
+
+bool ResultModel::scroll_thumb_visible() const {
+    return this->scroll_thumb_shown;
+}
+
+int ResultModel::scroll_thumb_y() const {
+    return this->theme->scroll_track_inset + this->scroll_thumb.y;
+}
+
+int ResultModel::scroll_thumb_height() const {
+    return this->scroll_thumb.length;
 }
 
 int ResultModel::grid_cell_width() const {

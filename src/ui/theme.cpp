@@ -27,6 +27,7 @@ constexpr QRgb BORDER = 0xffd5d9e0;
 constexpr QRgb PROBLEM_BAR = 0xffc44545;
 constexpr QRgb SHADOW = 0x4d1e283c;
 constexpr QRgb FALLBACK = 0x806b7280; // the image fallback glyph
+constexpr QRgb SCROLL_THUMB = 0x806b7280;
 
 // font sizes as factors of the default application font
 constexpr qreal SCALE_INPUT = 1.30;
@@ -54,6 +55,11 @@ constexpr int HEADER_PADDING_H = 14;
 constexpr int HEADER_PADDING_TOP = 8;
 constexpr int HEADER_PADDING_BOTTOM = 4;
 constexpr int ROW_MARGIN = 6; // between the window edge and a row's background
+// the scroll indicator sits in the row margin, clear of the row backgrounds
+constexpr int SCROLL_THUMB_WIDTH = 4;
+constexpr int SCROLL_THUMB_INSET = 1; // from the right edge
+constexpr int SCROLL_TRACK_INSET = 3; // from the top and bottom of the result area
+constexpr int SCROLL_THUMB_MIN = 24;
 constexpr int ROW_PADDING_H = 8;
 constexpr int ROW_PADDING_V = 6;
 constexpr int ROW_SPACING = 12; // between icon, text and hint
@@ -124,6 +130,7 @@ Theme::Theme(QObject *parent) : QObject(parent) {
     this->problem_bar = QColor::fromRgba(PROBLEM_BAR);
     this->shadow = QColor::fromRgba(SHADOW);
     this->fallback = QColor::fromRgba(FALLBACK);
+    this->scroll_thumb = QColor::fromRgba(SCROLL_THUMB);
 
     const QFont base = QGuiApplication::font();
     this->font_input = scaled(base, SCALE_INPUT);
@@ -150,6 +157,10 @@ Theme::Theme(QObject *parent) : QObject(parent) {
     this->header_padding_h = HEADER_PADDING_H;
     this->header_padding_top = HEADER_PADDING_TOP;
     this->row_margin = ROW_MARGIN;
+    this->scroll_thumb_width = SCROLL_THUMB_WIDTH;
+    this->scroll_thumb_inset = SCROLL_THUMB_INSET;
+    this->scroll_track_inset = SCROLL_TRACK_INSET;
+    this->scroll_thumb_min = SCROLL_THUMB_MIN;
     this->row_padding_h = ROW_PADDING_H;
     this->row_spacing = ROW_SPACING;
     this->icon_size = ICON_SIZE;

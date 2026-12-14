@@ -116,3 +116,17 @@ u32 rows_grid_columns(u32 inner_width, u32 min_cell_width, u32 gap) {
     const u64 step = static_cast<u64>(std::max(min_cell_width, 1u)) + gap;
     return static_cast<u32>(std::max<u64>((static_cast<u64>(inner_width) + gap) / step, 1));
 }
+
+bool rows_scroll_thumb(f64 content, f64 viewport, f64 offset, s32 track, s32 min_length, rows_thumb *out) {
+    if (!(content > viewport) || !(viewport > 0) || track <= 0) {
+        return false;
+    }
+    const f64 fitted = std::round(static_cast<f64>(track) * viewport / content);
+    const s32 length = std::clamp(static_cast<s32>(fitted), std::min(std::max(min_length, 1), track), track);
+    // an offset past either end, as the view reports while it relayouts, pins the thumb there
+    const f64 ratio = offset / (content - viewport);
+    const f64 at = ratio > 0 ? std::min(ratio, 1.0) : 0.0;
+    out->length = length;
+    out->y = static_cast<s32>(std::round(at * static_cast<f64>(track - length)));
+    return true;
+}

@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `pass` over libsecret. Next: host diagnostics as message templates. Plan 0001 is at spec revision 40 and impl revision 32; 0002 is at revision 33 with every section but `dns` ready, 0003 is at revision 4 with catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 214 tests. `mpv`, `freerdp` and `pass` are untested against a real player, client or Secret Service.
+Last landed: result area scroll indicator. Next: host diagnostics as message templates. Plan 0001 is at spec revision 41 and impl revision 33; 0002 is at revision 33 with every section but `dns` ready, 0003 is at revision 4 with catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 215 tests. `mpv`, `freerdp` and `pass` are untested against a real player, client or Secret Service.
 
 ## References
 
@@ -68,6 +68,7 @@ The order is the intended implementation order and may be resorted.
 40. [x] 0002 plugins: uuid, UUIDv7 and UUIDv4 by argument, version suggestions, Tab regenerates
 41. [ ] 0004: resize flash while typing (low priority)
 42. [x] 0003: `language` key, Qt-detected languages, `language` host service
+43. [x] UI: scroll indicator, shown while the result area overflows, no pointer input
 
 ## Changelog
 

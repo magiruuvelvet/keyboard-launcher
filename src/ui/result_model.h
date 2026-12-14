@@ -39,6 +39,14 @@ class ResultModel final : public QAbstractListModel {
     Q_PROPERTY(QVariantList footer READ footer NOTIFY footer_changed)
     // the view's scroll position, bound from QML
     Q_PROPERTY(qreal content_y READ content_y WRITE set_content_y NOTIFY content_y_changed)
+    // the view's originY and contentHeight, bound from QML. the view estimates both for rows it
+    // hasn't laid out, its scroll range follows them
+    Q_PROPERTY(qreal view_origin_y READ view_origin_y WRITE set_view_origin_y)
+    Q_PROPERTY(qreal view_content_height READ view_content_height WRITE set_view_content_height)
+    // the scroll indicator's thumb in the result area's coordinates
+    Q_PROPERTY(bool scroll_thumb_visible READ scroll_thumb_visible NOTIFY scroll_thumb_changed)
+    Q_PROPERTY(int scroll_thumb_y READ scroll_thumb_y NOTIFY scroll_thumb_changed)
+    Q_PROPERTY(int scroll_thumb_height READ scroll_thumb_height NOTIFY scroll_thumb_changed)
 
     const Theme *theme;
     ImageCache *images;
@@ -57,6 +65,10 @@ class ResultModel final : public QAbstractListModel {
     QVariantList hints;
     bool menu_open = false;
     qreal scroll_y = 0;
+    qreal view_origin = 0;
+    qreal view_extent = 0;
+    rows_thumb scroll_thumb;
+    bool scroll_thumb_shown = false;
 
     qreal opacity(bool selected) const;
 
@@ -66,6 +78,7 @@ class ResultModel final : public QAbstractListModel {
     void repaint_selection(const selection &old);
     void refresh_footer();
     void refresh_layout();
+    void refresh_scroll_thumb();
     void row_changed(u32 row);
     void all_rows_changed();
     void images_ready();
@@ -125,6 +138,14 @@ public:
 
     qreal content_y() const;
     void set_content_y(qreal y);
+    qreal view_origin_y() const;
+    void set_view_origin_y(qreal y);
+    qreal view_content_height() const;
+    void set_view_content_height(qreal height);
+
+    bool scroll_thumb_visible() const;
+    int scroll_thumb_y() const;
+    int scroll_thumb_height() const;
 
     u32 grid_columns() const;
     int grid_cell_width() const;
@@ -148,4 +169,5 @@ signals:
     void layout_changed();
     void footer_changed();
     void content_y_changed();
+    void scroll_thumb_changed();
 };

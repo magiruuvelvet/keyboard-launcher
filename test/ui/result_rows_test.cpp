@@ -143,3 +143,28 @@ TEST_CASE("result rows: a click hits an item, never a header, a diagnostic or em
     CHECK(hit(grid, 250, 20) == -1);
     CHECK(hit(grid, 50, 44) == -1);
 }
+
+TEST_CASE("result rows: the scroll thumb shows only on overflow and spans the track's ends", "[result_rows]") {
+    const auto thumb = [](f64 content, f64 viewport, f64 offset, s32 track, s32 min_length) -> rows_thumb {
+        rows_thumb out{-1, -1};
+        return rows_scroll_thumb(content, viewport, offset, track, min_length, &out) ? out : rows_thumb{-1, -1};
+    };
+
+    CHECK(thumb(100, 100, 0, 100, 10) == rows_thumb{-1, -1});
+    CHECK(thumb(50, 100, 0, 100, 10) == rows_thumb{-1, -1});
+    CHECK(thumb(400, 100, 0, 0, 10) == rows_thumb{-1, -1});
+
+    // a quarter of the content in view takes a quarter of the track
+    CHECK(thumb(400, 100, 0, 100, 10) == rows_thumb{0, 25});
+    CHECK(thumb(400, 100, 150, 100, 10) == rows_thumb{38, 25});
+    CHECK(thumb(400, 100, 300, 100, 10) == rows_thumb{75, 25});
+
+    // the minimum length still reaches the bottom at the last offset, and never exceeds the track
+    CHECK(thumb(10000, 100, 0, 100, 20) == rows_thumb{0, 20});
+    CHECK(thumb(10000, 100, 9900, 100, 20) == rows_thumb{80, 20});
+    CHECK(thumb(10000, 100, 0, 10, 20) == rows_thumb{0, 10});
+
+    // offsets past either end pin the thumb there
+    CHECK(thumb(400, 100, -30, 100, 10) == rows_thumb{0, 25});
+    CHECK(thumb(400, 100, 900, 100, 10) == rows_thumb{75, 25});
+}
