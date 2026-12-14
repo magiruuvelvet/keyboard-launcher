@@ -293,6 +293,67 @@ TEST_CASE("mpv: search matches words anywhere in the relative path without exten
     }
 }
 
+TEST_CASE("mpv: the filesystem order walks each directory's files before its subdirectories", "[plugins][mpv]") {
+    mpv_fixture f{"z.mkv", "a/y.mkv", "a/s/x.mkv", "b/w.mkv"};
+    f.rec.settings.emplace_back("order", "filesystem");
+    test_plugin_session session{&f.rec};
+    test_session_query(&session, " ");
+
+    // the listing order of a and b is the filesystem's
+    const std::vector<std::string> keys = keys_of(f.rec);
+    CHECK(
+        (keys == std::vector<std::string>{"z.mkv", "a/y.mkv", "a/s/x.mkv", "b/w.mkv"} ||
+            keys == std::vector<std::string>{"z.mkv", "b/w.mkv", "a/y.mkv", "a/s/x.mkv"}));
+
+    for (const result_item &item : f.rec.items) {
+        f.rec.follow_ups.clear();
+        invoke(&session, item, "Play");
+        REQUIRE(f.rec.follow_ups.size() == 1);
+        CHECK(f.rec.follow_ups[0].args.back() == paths_join(f.root, item.key));
+    }
+}
+
+#ifdef KBD_LAUNCHER_MPV_ICU
+
+TEST_CASE("mpv: the collate order", "[plugins][mpv]") {
+    SECTION("compares numbers by value and keeps each directory's subtree together") {
+        mpv_fixture f{
+            "ep 10.mkv",
+            "ep 2.mkv",
+            "apple.mkv",
+            "Zebra.mkv",
+            "Show/x.mkv",
+            "Show - Extras/y.mkv",
+            "あえ.mkv",
+            "アう.mkv",
+            "あい.mkv",
+        };
+        f.rec.settings.emplace_back("order", "collate");
+        CHECK(
+            keys_for(&f, " ") == std::vector<std::string>{
+                                     "apple.mkv",
+                                     "ep 2.mkv",
+                                     "ep 10.mkv",
+                                     "Show/x.mkv",
+                                     "Show - Extras/y.mkv",
+                                     "Zebra.mkv",
+                                     "あい.mkv",
+                                     "アう.mkv",
+                                     "あえ.mkv",
+                                 });
+    }
+    SECTION("follows the preferred language unless collation names one") {
+        mpv_fixture f{"安.mkv", "愛.mkv", "亜.mkv"};
+        f.rec.settings.emplace_back("order", "collate");
+        f.rec.languages = {"ja"};
+        CHECK(keys_for(&f, " ") == std::vector<std::string>{"亜.mkv", "愛.mkv", "安.mkv"});
+        f.rec.settings.emplace_back("collation", "en");
+        CHECK(keys_for(&f, " ") == std::vector<std::string>{"亜.mkv", "安.mkv", "愛.mkv"});
+    }
+}
+
+#endif
+
 TEST_CASE("mpv: the library follows file symlinks but not directory symlinks", "[plugins][mpv]") {
     mpv_fixture f{"real/clip.mkv"};
     REQUIRE(::symlink(paths_join(f.root, "real/clip.mkv").c_str(), paths_join(f.root, "linked.mkv").c_str()) == 0);
@@ -417,6 +478,15 @@ TEST_CASE("mpv: settings that fail create", "[plugins][mpv]") {
     CHECK_FALSE(create_fails(with("hide_dot_directories", "true")));
     CHECK(create_fails(with("hide_dot_directories", "yes")));
     CHECK(create_fails(with("append_keeps_shown", "1")));
+    CHECK_FALSE(create_fails(with("order", "filesystem")));
+    CHECK(create_fails(with("order", "natural")));
+#ifdef KBD_LAUNCHER_MPV_ICU
+    CHECK_FALSE(create_fails(with("order", "collate")));
+    CHECK(
+        create_fails({{"root", "/videos"}, {"socket", "/tmp/mpv.sock"}, {"order", "collate"}, {"collation", "ja_JP"}}));
+#else
+    CHECK(create_fails(with("order", "collate")));
+#endif
     CHECK(create_fails({{"socket", "/tmp/mpv.sock"}}));
     CHECK(create_fails({{"root", "/videos"}}));
 }

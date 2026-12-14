@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `desktop-entries` with `launcher`, `terminal` and Copy command. Next: host diagnostics as message templates. Plan 0001 is at spec revision 40 and impl revision 32; 0002 is at revision 29 with only `mpv`, `freerdp`, `virsh`, `pass`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 4 with catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 207 tests. `mpv` and `freerdp` are untested against a real player or client.
+Last landed: `mpv` `order` setting with ICU collation. Next: host diagnostics as message templates. Plan 0001 is at spec revision 40 and impl revision 32; 0002 is at revision 30 with only `mpv`, `freerdp`, `virsh`, `pass`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 4 with catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 209 tests. `mpv` and `freerdp` are untested against a real player or client.
 
 ## References
 
@@ -58,7 +58,7 @@ The order is the intended implementation order and may be resorted.
 30. [x] Plugins: unicode, ICU, name mode
 31. [x] CLI: `--print-example-config`, per-plugin snippets
 32. [x] Config: regex trigger `completion` for help entries
-33. [x] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`
+33. [x] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, `order` setting, `KBD_LAUNCHER_MPV_ICU`
 34. [x] Plugins: desktop entries, `setting count` service
 35. [x] 0002 plugins: freerdp, YAML connection file, `icon` setting, copy command
 36. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
@@ -69,6 +69,8 @@ The order is the intended implementation order and may be resorted.
 41. [x] 0003: `language` key, Qt-detected languages, `language` host service
 
 ## Changelog
+
+- 2026-12-14: `mpv` gains an `order` setting: `bytewise` by default, `filesystem` for the directory walk order the former Albert plugin showed, and `collate` through ICU with numeric digit runs, one path component at a time. The collation comes from a BCP 47 tag, never the process locale, and ICU is optional through `KBD_LAUNCHER_MPV_ICU`. Natural sorting was dropped, since collation covers it.
 
 - 2026-12-14: The ABI gains a `setting count` service, and a null setting is now absent instead of an empty list. `desktop-entries` must refuse `launcher: []` and `terminal: []`, which the `setting` service couldn't tell from an unset key.
 

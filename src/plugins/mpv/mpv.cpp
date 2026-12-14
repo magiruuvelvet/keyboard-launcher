@@ -8,6 +8,10 @@
 #include "plugins/mpv/mpv_thumbs.h"
 #endif
 
+#ifdef KBD_LAUNCHER_MPV_ICU
+#include "plugins/mpv/mpv_collate.h"
+#endif
+
 #include <algorithm>
 #include <cstddef>
 #include <new>
@@ -36,10 +40,17 @@ constexpr u32 MAX_SETTING_INT = 2147483647;
 constexpr std::size_t PUSH_BATCH = 64;
 constexpr u32 VIDEO_ACTIONS = 4;
 
+enum class library_order {
+    bytewise,
+    filesystem,
+    collate,
+};
+
 struct mpv_state final {
     const kbl_host *host;
     kbl_instance *instance;
     mpv_scan_rules scan;
+    library_order order = library_order::bytewise;
     std::string socket;
     std::vector<std::string> player;
     std::vector<std::string> random_prefix; // words
@@ -49,8 +60,12 @@ struct mpv_state final {
     bool append_keeps_shown = true;
 
     bool scanned = false;
-    std::vector<mpv_video> library; // sorted by relative path
+    std::vector<mpv_video> library; // in the configured order
+    std::vector<u32> library_index; // mpv_library_index of library
     std::mt19937_64 random;
+#ifdef KBD_LAUNCHER_MPV_ICU
+    mpv_collator *collator = nullptr; // with the collate order only
+#endif
 #ifdef KBD_LAUNCHER_MPV_THUMBNAILS
     mpv_thumbs *thumbs = nullptr;
 #endif
@@ -132,6 +147,61 @@ std::vector<std::string> read_words(
 }
 
 // false with the reason in error
+bool read_order(const kbl_host *host, kbl_instance *instance, mpv_state *s, std::string *error) {
+    kbl_str value{};
+    if (!host->setting(instance, str_from("order"), 0, &value)) {
+        return true;
+    }
+
+    const std::string_view text = str_view(value);
+    if (text == "bytewise") {
+        s->order = library_order::bytewise;
+        return true;
+    }
+    if (text == "filesystem") {
+        s->order = library_order::filesystem;
+        return true;
+    }
+    if (text != "collate") {
+        *error = "order is neither \"bytewise\", \"filesystem\" nor \"collate\"";
+        return false;
+    }
+
+#ifdef KBD_LAUNCHER_MPV_ICU
+    s->order = library_order::collate;
+    std::string tag;
+    std::string_view source = "no preferred language";
+    if (host->setting(instance, str_from("collation"), 0, &value)) {
+        tag = str_view(value);
+        source = "the collation setting";
+    } else if (host->language(instance, 0, &value)) {
+        tag = str_view(value);
+        source = "the preferred languages";
+    }
+
+    std::string data_locale;
+    s->collator = mpv_collator_open(tag, &data_locale, error);
+    if (s->collator == nullptr) {
+        return false;
+    }
+
+    // ICU falls back silently, the logged data locale is the only sign of a missing tailoring
+    log_line(
+        *s, "collate order: tag \"" +
+                tag +
+                "\" from " +
+                std::string{source} +
+                ", ICU collation data \"" +
+                data_locale +
+                "\"");
+    return true;
+#else
+    *error = "order \"collate\" needs ICU, which this build lacks";
+    return false;
+#endif
+}
+
+// false with the reason in error
 bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, std::string *error) {
     s->scan.root = str_setting_path(host, instance, "root");
     if (s->scan.root.empty()) {
@@ -148,6 +218,10 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, s
     s->scan.extensions = setting_list(host, instance, "extensions");
     if (!read_bool(host, instance, "hide_dot_directories", &s->scan.hide_dot_directories)) {
         *error = "hide_dot_directories is neither \"true\" nor \"false\"";
+        return false;
+    }
+
+    if (!read_order(host, instance, s, error)) {
         return false;
     }
 
@@ -206,17 +280,33 @@ bool ensure_library(mpv_state *s, u64 generation) {
         log_line(*s, "skipped: " + reason);
     }
 
+    switch (s->order) {
+        case library_order::filesystem:
+            break;
+#ifdef KBD_LAUNCHER_MPV_ICU
+        case library_order::collate: {
+            std::string sort_cause;
+            if (mpv_collator_sort(s->collator, &s->library, &sort_cause)) {
+                break;
+            }
+            log_line(*s, sort_cause + ", ordering bytewise");
+            mpv_library_sort_paths(&s->library);
+            break;
+        }
+#endif
+        case library_order::bytewise:
+        default:
+            mpv_library_sort_paths(&s->library);
+            break;
+    }
+
+    s->library_index = mpv_library_index(s->library);
     s->scanned = true;
     return true;
 }
 
 const mpv_video *find_video(const mpv_state &s, std::string_view key) {
-    const auto found =
-        std::lower_bound(s.library.begin(), s.library.end(), key, [](const mpv_video &video, std::string_view k) {
-            return std::string_view{video.path} < k;
-        });
-
-    return found != s.library.end() && found->path == key ? &*found : nullptr;
+    return mpv_library_find(s.library, s.library_index, key);
 }
 
 std::string source_path(const mpv_state &s, const mpv_video &video) {
@@ -466,6 +556,9 @@ void toggle_pause(const mpv_state &s) {
 void destroy_state(mpv_state *s) {
 #ifdef KBD_LAUNCHER_MPV_THUMBNAILS
     mpv_thumbs_stop(s->thumbs);
+#endif
+#ifdef KBD_LAUNCHER_MPV_ICU
+    mpv_collator_close(s->collator);
 #endif
     delete s;
 }

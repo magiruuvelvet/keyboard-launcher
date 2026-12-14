@@ -29,8 +29,16 @@ struct mpv_scan_rules final {
     bool hide_dot_directories = true;    // directories below root whose name starts with '.'
 };
 
-// the regular files below the root whose extension is listed, sorted bytewise by relative path.
-// symbolic links to files are followed, those to directories are not. false with cause when the
-// root can't be read. every other unreadable directory is skipped and described in skipped
+// the regular files below the root whose extension is listed, in walk order: a directory's files in
+// listing order, then each subdirectory's walk in listing order. symbolic links to files are
+// followed, those to directories are not. false with cause when the root can't be read. every
+// other unreadable directory is skipped and described in skipped
 bool mpv_library_scan(
     const mpv_scan_rules &rules, std::vector<mpv_video> *out, std::string *cause, std::vector<std::string> *skipped);
+
+void mpv_library_sort_paths(std::vector<mpv_video> *videos);
+
+// positions into videos ordered bytewise by relative path, the index mpv_library_find searches
+std::vector<u32> mpv_library_index(std::span<const mpv_video> videos);
+
+const mpv_video *mpv_library_find(std::span<const mpv_video> videos, std::span<const u32> index, std::string_view path);

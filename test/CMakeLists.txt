@@ -88,6 +88,9 @@ target_sources(kbd_launcher_tests PRIVATE
 if(KBD_LAUNCHER_BUILD_MPV_THUMBNAILS)
     target_compile_definitions(kbd_launcher_tests PRIVATE KBD_LAUNCHER_MPV_THUMBNAILS)
 endif()
+if(KBD_LAUNCHER_BUILD_MPV_ICU)
+    target_compile_definitions(kbd_launcher_tests PRIVATE KBD_LAUNCHER_MPV_ICU)
+endif()
 
 if(NOT bundled_plugin_dir STREQUAL "")
     target_compile_definitions(kbd_launcher_tests PRIVATE

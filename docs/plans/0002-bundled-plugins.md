@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 29, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 30, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 6 (`virsh`), 7 (`pass`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -53,6 +53,8 @@ Searches a video library, draws random picks from it and plays videos in mpv, wh
 | `root` | required | Library directory, scanned recursively. |
 | `extensions` | none | File extensions considered, without the dot, ASCII case-insensitive. |
 | `hide_dot_directories` | `true` | Skip directories below `root` whose name starts with `.`. |
+| `order` | `bytewise` | Search order of the library: `bytewise`, `filesystem` or `collate` (section 3.2). |
+| `collation` | first preferred language | BCP 47 language tag of the `collate` order, empty for the root collation. Read only with `collate`. |
 | `socket` | required | Path of mpv's IPC socket. |
 | `player` | `mpv` | Player argv prefix. |
 | `random_prefix` | `mpv random` | Leading words that select random mode. |
@@ -75,7 +77,10 @@ The instance triggers on `any`. The plugin splits the query on ASCII whitespace 
 
 - Status mode applies when the words equal the words of `status_query`. A status item comes first, followed by the search results for the same words. When mpv is unreachable, the status item is replaced by a plugin diagnostic (section 2.4).
 - Random mode applies when the leading words equal the words of `random_prefix`. The remaining words filter the candidates. Each generation draws `random_count` distinct items uniformly among the matching files, or all of them when fewer match, and pushes them in draw order.
-- Search mode applies otherwise. Every word filters the library, and results are ordered bytewise by relative path.
+- Search mode applies otherwise. Every word filters the library, and results follow `order`.
+- `bytewise` orders by relative path bytewise.
+- `filesystem` keeps the walk order. A directory's files come in the order the filesystem lists them, then each subdirectory's walk in listing order. The order may change whenever the directory contents change.
+- `collate` orders by relative path, one path component at a time, so each directory's subtree stays contiguous. Components compare under the Unicode Collation Algorithm with the CLDR tailoring for `collation`, digit runs by numeric value. Ill-formed UTF-8 compares as U+FFFD, and paths that collate equal fall back to `bytewise`. A tag without collation data falls back to the root collation. `create` logs the tag, where it came from and the collation data that applies. A malformed tag fails `create`, as does `collate` in a build without collation support.
 - The filter (section 2.1) runs over the relative path without extension. A word only has to occur somewhere in it, across punctuation and word boundaries. `encore`, `remaster live` and `2019 par` match `Concerts/[Live 2019]-Encore (Remastered) part 2`, while `remastered3` doesn't.
 - The layout is `grid` in every mode.
 - Only status mode contacts mpv. The plugin connects per query and per invoke and keeps no connection open in between.

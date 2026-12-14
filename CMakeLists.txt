@@ -42,6 +42,8 @@ set(KBD_LAUNCHER_PLUGIN_CALC "AUTO" CACHE STRING "Build the calc plugin")
 set_property(CACHE KBD_LAUNCHER_PLUGIN_CALC PROPERTY STRINGS AUTO ON OFF)
 set(KBD_LAUNCHER_MPV_THUMBNAILS "AUTO" CACHE STRING "Build the mpv plugin with thumbnails through libffmpegthumbnailer")
 set_property(CACHE KBD_LAUNCHER_MPV_THUMBNAILS PROPERTY STRINGS AUTO ON OFF)
+set(KBD_LAUNCHER_MPV_ICU "AUTO" CACHE STRING "Build the mpv plugin with the ICU collate order")
+set_property(CACHE KBD_LAUNCHER_MPV_ICU PROPERTY STRINGS AUTO ON OFF)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fingerprint.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/compiler_flags.cmake")

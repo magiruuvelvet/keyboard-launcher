@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstddef>
 #include <cstring>
 #include <span>
 #include <string>
@@ -91,6 +92,16 @@ bool scan_dir(
     return true;
 }
 
+// scan_dir with the new subdirectories reversed on the stack, which pops them in listing order
+bool scan_dir_in_order(
+    const mpv_scan_rules &rules, const std::string &relative, std::vector<mpv_video> *out,
+    std::vector<std::string> *pending, std::string *cause) {
+    const std::size_t first = pending->size();
+    const bool ok = scan_dir(rules, relative, out, pending, cause);
+    std::reverse(pending->begin() + static_cast<std::ptrdiff_t>(first), pending->end());
+    return ok;
+}
+
 } // namespace
 
 bool mpv_library_scan(
@@ -100,7 +111,7 @@ bool mpv_library_scan(
 
     // directories still to read, an explicit stack keeps deep trees off the call stack
     std::vector<std::string> pending;
-    if (!scan_dir(rules, {}, out, &pending, cause)) {
+    if (!scan_dir_in_order(rules, {}, out, &pending, cause)) {
         return false;
     }
 
@@ -108,14 +119,38 @@ bool mpv_library_scan(
         const std::string relative = std::move(pending.back());
         pending.pop_back();
         std::string dir_cause;
-        if (!scan_dir(rules, relative, out, &pending, &dir_cause)) {
+        if (!scan_dir_in_order(rules, relative, out, &pending, &dir_cause)) {
             skipped->push_back(std::move(dir_cause));
         }
     }
 
-    std::sort(out->begin(), out->end(), [](const mpv_video &a, const mpv_video &b) {
+    return true;
+}
+
+void mpv_library_sort_paths(std::vector<mpv_video> *videos) {
+    std::sort(videos->begin(), videos->end(), [](const mpv_video &a, const mpv_video &b) {
         return a.path < b.path;
     });
+}
 
-    return true;
+std::vector<u32> mpv_library_index(std::span<const mpv_video> videos) {
+    std::vector<u32> index(videos.size());
+    for (std::size_t i = 0; i < index.size(); ++i) {
+        index[i] = static_cast<u32>(i);
+    }
+
+    std::sort(index.begin(), index.end(), [videos](u32 a, u32 b) {
+        return videos[a].path < videos[b].path;
+    });
+
+    return index;
+}
+
+const mpv_video *mpv_library_find(
+    std::span<const mpv_video> videos, std::span<const u32> index, std::string_view path) {
+    const auto found = std::lower_bound(index.begin(), index.end(), path, [videos](u32 i, std::string_view p) {
+        return std::string_view{videos[i].path} < p;
+    });
+
+    return found != index.end() && videos[*found].path == path ? &videos[*found] : nullptr;
 }

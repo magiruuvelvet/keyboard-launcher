@@ -10,5 +10,8 @@
     settings:
       root: "~/Videos"
       extensions: ["mkv", "mp4", "webm"]
+      # "filesystem" keeps the directory listing order, "collate" sorts by language rules and
+      # numbers by value when built with ICU, the "collation" tag defaulting to the preferred language
+      order: "bytewise"
       # the player is started with --input-ipc-server set to this path
       socket: "~/.cache/mpv-socket"
