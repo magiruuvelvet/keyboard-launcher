@@ -72,6 +72,14 @@ std::vector<std::string> calls(probe *p) {
     return p->calls;
 }
 
+// the probe records a call before the worker finishes its task: an invoke's result is staged and
+// a query's pushes are closed only after the call returns. a visible task queued behind them runs
+// once every earlier task is finished, and its recorded call makes count
+bool wait_tasks_finished(kbl_instance *instance, probe *p, std::size_t count) {
+    instance_visible(instance, 0, {});
+    return wait_calls(p, count);
+}
+
 std::string joined(const kbl_str *strings, u32 count) {
     std::string out;
     for (u32 i = 0; i < count; ++i) {
@@ -359,7 +367,7 @@ TEST_CASE("instance: after query returns only pushes are discarded", "[instance]
     instance_ptr instance = start(&p, make_params(&p));
 
     run_query(instance.get(), 1, {"q"});
-    REQUIRE(wait_calls(&p, 2));
+    REQUIRE(wait_tasks_finished(instance.get(), &p, 3));
     drain(instance.get());
 
     // a plugin-owned thread delivering late
@@ -462,15 +470,8 @@ TEST_CASE("instance: diagnostics from invoke travel with its result within the l
     run_query(instance.get(), 1, {"q"});
     REQUIRE(wait_calls(&p, 2));
     drain(instance.get());
-    const u32 notified = [&p] {
-        const std::lock_guard<std::mutex> lock{p.mutex};
-        return p.notifications;
-    }();
     instance_invoke(instance.get(), "x", "k");
-    // the result's staging notifies, the recorded call alone may precede it
-    REQUIRE(wait_until(&p, [&p, notified] {
-        return p.notifications > notified;
-    }));
+    REQUIRE(wait_tasks_finished(instance.get(), &p, 4));
 
     const instance_updates updates = drain(instance.get());
     CHECK(updates.section.diagnostics.empty());
@@ -554,7 +555,7 @@ TEST_CASE("instance: invoke cancels the generation and hands over a follow-up", 
     instance_invoke(instance.get(), "keep", "k");
     instance_invoke(instance.get(), "keep results", "k");
     instance_invoke(instance.get(), "unknown", "k");
-    REQUIRE(wait_calls(&p, 6));
+    REQUIRE(wait_tasks_finished(instance.get(), &p, 7));
 
     // outside invoke, from the test thread
     const kbl_action stray = [&text] {
@@ -596,7 +597,7 @@ TEST_CASE("instance: resume reopens the generation an invoke canceled", "[instan
     REQUIRE(wait_calls(&p, 2));
     drain(instance.get());
     instance_invoke(instance.get(), "x", "a");
-    REQUIRE(wait_calls(&p, 3));
+    REQUIRE(wait_tasks_finished(instance.get(), &p, 4));
     drain(instance.get());
 
     CHECK_FALSE(instance_resume(instance.get(), 2));
