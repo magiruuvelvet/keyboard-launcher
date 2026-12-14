@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: language selection and the `language` host service. Next: host diagnostics as message templates. Plan 0001 is at spec revision 38 and impl revision 30; 0002 is at revision 23 with only `mpv`, `freerdp`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 4 with only catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 183 test cases. `mpv` and `freerdp` are untested against a real player or client.
+Last landed: language selection and the `language` host service. Next: host diagnostics as message templates. Plan 0001 is at spec revision 39 and impl revision 31; 0002 is at revision 26 with only `mpv`, `freerdp`, `pass`, `calc`, `unicode`, `desktop-entries`, `http-status` and `uuid` ready, 0003 is at revision 4 with only catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 183 test cases. `mpv` and `freerdp` are untested against a real player or client.
 
 ## References
 
@@ -54,20 +54,25 @@ The order is the intended implementation order and may be resorted.
 26. [x] ABI: `filter match` service
 27. [x] ABI: image kinds, `text` images drawn in the icon slot
 28. [x] ABI: `expand path` service
-29. [x] Plugins: unicode, ICU, name mode
-30. [x] CLI: `--print-example-config`, per-plugin snippets
-31. [x] Config: regex trigger `completion` for help entries
-32. [x] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`
-33. [ ] Plugins: desktop entries
-34. [x] 0002 plugins: freerdp, YAML connection file, `icon` setting, copy command
-35. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
-36. [ ] 0002 plugins: dns, virsh, pass
-37. [x] 0002 plugins: http-status, static IANA table
-38. [x] 0002 plugins: uuid, UUIDv7 and UUIDv4 by argument, version suggestions, Tab regenerates
-39. [ ] 0004: resize flash while typing (low priority)
-40. [x] 0003: `language` key, Qt-detected languages, `language` host service
+29. [ ] ABI: diagnostics from `invoke` held, shown on keep results
+30. [x] Plugins: unicode, ICU, name mode
+31. [x] CLI: `--print-example-config`, per-plugin snippets
+32. [x] Config: regex trigger `completion` for help entries
+33. [x] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`
+34. [ ] Plugins: desktop entries
+35. [x] 0002 plugins: freerdp, YAML connection file, `icon` setting, copy command
+36. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
+37. [ ] 0002 plugins: dns, virsh, pass
+38. [x] 0002 plugins: http-status, static IANA table
+39. [x] 0002 plugins: uuid, UUIDv7 and UUIDv4 by argument, version suggestions, Tab regenerates
+40. [ ] 0004: resize flash while typing (low priority)
+41. [x] 0003: `language` key, Qt-detected languages, `language` host service
 
 ## Changelog
+
+- 2026-12-14: Plugin diagnostics reported during `invoke` are held and shown when results are kept, instead of being lost with the canceled generation. A failed lazy action, such as `pass` fetching a secret, otherwise had no way to tell the user why, short of re-running the query.
+
+- 2026-12-14: `pass` will use libsecret, linked dynamically, for all Secret Service work. A client written over libdbus-1 would be large and untested against the prompt behavior of the various services. GLib therefore becomes a direct dependency of the plugin, released through scope guards instead of `g_autoptr`, which relies on a GNU extension.
 
 - 2026-12-14: Language selection is fixed. The host takes the preferred languages Qt derives from the session, or the single tag of the new `language` key, whose default `auto` keeps the example configuration showing every top-level key. Plugins read the list through a `language` host service, and `desktop-entries` uses it for `Name` and `GenericName` right away, while catalogs remain undecided.
 

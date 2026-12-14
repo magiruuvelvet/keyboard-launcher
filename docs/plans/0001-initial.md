@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 38, 2026-12-14. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 39, 2026-12-14. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -433,7 +433,8 @@ The host passes a service table to `create`, plus an opaque instance token valid
 ### 10.6 Invoke
 
 - Activating an `invoke` action marks the instance's current generation canceled and enqueues `invoke(action id, item key)` on the instance's worker.
-- `invoke` returns a disposition: hide the window, keep it shown or keep its results. Any other value hides. When kept shown, the host re-runs the current query as a new generation. When results are kept, the generation the activation canceled becomes current again, unless another generation started meanwhile. Its section, selection and view stay as they were. Item pushes stay closed, images and plugin diagnostics are accepted again, and those sent while it was canceled are lost. The host then repeats the section's last visibility hint, which lets the plugin deliver images again.
+- `invoke` returns a disposition: hide the window, keep it shown or keep its results. Any other value hides. When kept shown, the host re-runs the current query as a new generation. When results are kept, the generation the activation canceled becomes current again, unless another generation started meanwhile. Its section, selection and view stay as they were. Item pushes stay closed, images and plugin diagnostics are accepted again, and those sent while it was canceled are lost, except as below. The host then repeats the section's last visibility hint, which lets the plugin deliver images again.
+- Diagnostics the plugin reports during `invoke` for the generation the activation canceled are held. That generation is the one of the plugin's latest `query`. When results are kept, they appear after the generation's earlier diagnostics, within the same limit. Under any other disposition, or when a follow-up runs, they are discarded. This lets an `invoke` that fails report why without re-running the query.
 - During `invoke`, the plugin may hand the host one follow-up action of any kind except `invoke` through a host service. The host copies the action at that point (section 10.1). Once `invoke` returns, the host runs the follow-up as if the user had activated it, ignores the disposition, and the window behaves as the action's kind requires. This allows lazy payloads, such as a secret fetched only on activation.
 - Plugins never start processes or touch the clipboard on behalf of the host. Effects that need those use declarative actions.
 

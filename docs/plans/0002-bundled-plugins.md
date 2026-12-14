@@ -1,8 +1,8 @@
 # keyboard-launcher: bundled plugins
 
-Revision 23, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 26, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
-> **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
+> **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 7 (`pass`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
 ## 1. Scope
 
@@ -211,14 +211,45 @@ Reads credentials from exactly one Secret Service collection on the session bus 
 | Setting | Default | Meaning |
 |---|---|---|
 | `collection` | required | Collection label, or a D-Bus object path when the value starts with `/`. |
-| `subtitle_attribute` | `username` | Attribute shown as subtitle. |
+| `username_attributes` | `[UserName, username, user]` | Attribute names tried in order for the username. |
+| `icon` | `password-copy` | Image of every item, an icon theme name or a path, as in section 4.2. |
 
-- Only the configured collection is ever accessed. A label that matches no collection or several collections yields one action-less item describing the problem.
-- A query lists the collection's items by label and attributes, without retrieving any secret. The order is bytewise by label, filtered by capture 1 over the label and attribute values.
-- The default action "Copy secret" is an `invoke` that fetches the secret and hands over a follow-up `copy` with `sensitive` set (0001 sections 6.3 and 10.6). If the item has the subtitle attribute, a declarative `copy` of that attribute follows as a second action.
-- If the item or collection is locked, `invoke` requests an unlock and waits for the service's prompt to complete. A dismissed prompt returns "hide" without a follow-up.
-- The session uses the `plain` algorithm and is closed after each retrieval. The plugin overwrites its copy of the secret once it has handed over the follow-up, before `invoke` returns.
-- A secret whose content is not valid UTF-8 is not copied. The plugin logs this.
+- Only the configured collection is ever accessed.
+- `username_attributes` is a list of strings. An empty list or an empty name fails `create` with a diagnostic.
+
+### 7.1 Items
+
+- A query lists the collection's items without retrieving any secret. The layout is `list`, and items carry no completion.
+- The key is the item's D-Bus object path, which the service keeps unique.
+- The title is the item's `Path` attribute without its leading `/` when the attribute is present and non-empty, such as `nas/samba`. KeePassXC exposes this attribute, relative to its exposed group. Otherwise the title is the item label, shown verbatim, which already carries a folder path with services that render folders into it, such as KWallet.
+- The username is the value of the first attribute in `username_attributes` that is present with a non-empty value. Without one, the item has no username.
+- The subtitle is the username, or empty.
+- Every item has the same image from `icon`, with the rules of section 4.2: a value containing `/` is a path setting (section 2.2) and becomes a `file` image, any other value an `icon` image, and an empty value fails `create` with a diagnostic.
+- The default `password-copy` is not part of the Icon Naming Specification. A theme without it leaves the host's fallback image.
+- The order is bytewise by title. Capture 1 filters (section 2.1) over the title and the username.
+
+### 7.2 Actions
+
+| Label | Kind | Effect |
+|---|---|---|
+| Copy secret | `invoke` | Fetches the secret and hands over a follow-up `copy` with `sensitive` set (0001 sections 6.3 and 10.6). |
+| Copy username | `copy` | The username. Present only when the item has one. |
+
+- The secret is fetched only on activation, never during a query. The plugin keeps no copy of it after `invoke` returns.
+- If the item is locked, "Copy secret" requests an unlock and waits for the service's prompt to complete. A dismissed prompt returns "hide" without a follow-up.
+- A failed retrieval, such as a lost service, a failed unlock, an item that no longer exists or a secret that is not valid UTF-8, reports a plugin diagnostic that states the problem and returns "keep results", which shows it (0001 section 10.6). The cause is logged.
+
+### 7.3 Locked collection
+
+- While the collection is locked, a query lists a single item instead of the collection's items. Its title asks to unlock the collection by its label, and its only action, "Unlock", is an `invoke`.
+- "Unlock" requests an unlock and waits for the service's prompt to complete. On success it returns "keep shown", and the re-run query lists the items. A dismissed prompt returns "keep results". A failure reports a plugin diagnostic and returns "keep results".
+- A query never requests an unlock itself, which keeps prompts from opening while typing.
+
+### 7.4 Errors
+
+- An unreachable service follows section 2.4.
+- A label that matches no collection or several collections, and a path that names no collection, report a plugin diagnostic that states the problem.
+- The transport encryption of the session is whatever the plugin and the service negotiate, an encrypted algorithm preferred and `plain` accepted.
 
 Example trigger: regex `pass(?:\s+(.*))?`.
 
