@@ -173,6 +173,16 @@ inline std::string str_setting_path(const kbl_host *host, kbl_instance *instance
     return path;
 }
 
+// every value of a setting, a scalar counting as a list of one
+inline std::vector<std::string> str_setting_list(const kbl_host *host, kbl_instance *instance, std::string_view key) {
+    std::vector<std::string> values;
+    kbl_str value{};
+    while (host->setting(instance, str_from(key), static_cast<u32>(values.size()), &value)) {
+        values.emplace_back(str_view(value));
+    }
+    return values;
+}
+
 // false for a value other than "true" or "false". an absent setting keeps out unchanged
 inline bool str_setting_bool(const kbl_host *host, kbl_instance *instance, std::string_view key, bool *out) {
     kbl_str value{};

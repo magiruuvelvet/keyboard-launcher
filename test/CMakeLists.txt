@@ -69,7 +69,7 @@ add_dependencies(kbd_launcher_tests
 
 # bundled plugins share one output directory, the first built one gives it
 set(bundled_plugin_dir "")
-foreach(plugin IN ITEMS mpv unicode calc http_status freerdp uuid desktop_entries pass)
+foreach(plugin IN ITEMS mpv unicode calc http_status freerdp uuid desktop_entries pass virsh)
     if(TARGET kbd_launcher_plugin_${plugin})
         target_sources(kbd_launcher_tests PRIVATE plugins/${plugin}_test.cpp)
         add_dependencies(kbd_launcher_tests kbd_launcher_plugin_${plugin})
@@ -88,6 +88,12 @@ target_sources(kbd_launcher_tests PRIVATE
 # item titles, usernames and order are tested without a Secret Service
 if(TARGET kbd_launcher_plugin_pass)
     target_sources(kbd_launcher_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/plugins/pass/pass_entry.cpp")
+endif()
+
+# the test driver keeps test:///default's state only while a connection is open, which the tests
+# hold themselves to see what invoke changed
+if(TARGET kbd_launcher_plugin_virsh)
+    target_link_libraries(kbd_launcher_tests PRIVATE PkgConfig::VIRT)
 endif()
 
 if(KBD_LAUNCHER_BUILD_MPV_THUMBNAILS)

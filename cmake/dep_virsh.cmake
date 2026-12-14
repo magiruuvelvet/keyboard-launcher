@@ -1,0 +1,1 @@
+kbd_launcher_feature_pkg(KBD_LAUNCHER_BUILD_PLUGIN_VIRSH KBD_LAUNCHER_PLUGIN_VIRSH "virsh plugin" VIRT libvirt)

@@ -15,7 +15,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace {
@@ -37,20 +36,6 @@ struct pass_state final {
     std::string image;
     u32 image_kind = KBL_IMAGE_ICON;
     u64 generation = 0; // of the latest query, which diagnostics during invoke belong to
-};
-
-template<typename F>
-struct scope_guard final {
-    F fn;
-
-    explicit scope_guard(F &&f) : fn(std::move(f)) {}
-
-    ~scope_guard() {
-        this->fn();
-    }
-
-    scope_guard(const scope_guard &) = delete;
-    scope_guard &operator=(const scope_guard &) = delete;
 };
 
 // hands slot to release at scope exit unless it is null by then. a slot emptied with std::exchange

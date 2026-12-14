@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 33, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 34, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 6 (`virsh`), 7 (`pass`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -199,7 +199,7 @@ Lists, boots and shuts down libvirt domains through the libvirt C API and opens 
 | Setting | Default | Meaning |
 |---|---|---|
 | `uri` | `qemu:///system` | libvirt connection URI. An empty value fails `create` with a diagnostic. |
-| `viewer` | `virt-viewer` | Viewer argv prefix. |
+| `viewer` | `virt-viewer` | Viewer argv prefix. An empty list or an empty first element fails `create` with a diagnostic. |
 | `icon_running` | `media-playback-playing` | Image of running domains. |
 | `icon_paused` | `media-playback-paused` | Image of paused domains. |
 | `icon_suspended` | `system-suspend` | Image of domains suspended by guest power management. |

@@ -84,16 +84,6 @@ void report(const mpv_state &s, u64 generation, std::string_view text, std::span
     s.host->diagnostic(s.instance, generation, str_from(message));
 }
 
-// every value of a setting, a scalar counting as a list of one
-std::vector<std::string> setting_list(const kbl_host *host, kbl_instance *instance, std::string_view key) {
-    std::vector<std::string> values;
-    kbl_str value{};
-    while (host->setting(instance, str_from(key), static_cast<u32>(values.size()), &value)) {
-        values.emplace_back(str_view(value));
-    }
-    return values;
-}
-
 // false for a value that is not a decimal integer from 1 to MAX_SETTING_INT. an absent setting
 // keeps out unchanged
 bool read_int(const kbl_host *host, kbl_instance *instance, std::string_view key, u32 *out) {
@@ -201,7 +191,7 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, s
         return false;
     }
 
-    s->scan.extensions = setting_list(host, instance, "extensions");
+    s->scan.extensions = str_setting_list(host, instance, "extensions");
     if (!str_setting_bool(host, instance, "hide_dot_directories", &s->scan.hide_dot_directories)) {
         *error = "hide_dot_directories is neither \"true\" nor \"false\"";
         return false;
@@ -211,7 +201,7 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, s
         return false;
     }
 
-    s->player = setting_list(host, instance, "player");
+    s->player = str_setting_list(host, instance, "player");
     if (s->player.empty()) {
         s->player.emplace_back("mpv");
     }

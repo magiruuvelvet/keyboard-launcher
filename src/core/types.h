@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <utility>
 
 using s8 = std::int8_t;
 using s16 = std::int16_t;
@@ -19,3 +20,17 @@ using sword = std::intptr_t;
 using uword = std::uintptr_t;
 
 static_assert(sizeof(f32) == 4 && sizeof(f64) == 8);
+
+template<typename F>
+struct scope_guard final {
+    F fn;
+
+    explicit scope_guard(F &&f) : fn(std::move(f)) {}
+
+    ~scope_guard() {
+        this->fn();
+    }
+
+    scope_guard(const scope_guard &) = delete;
+    scope_guard &operator=(const scope_guard &) = delete;
+};
