@@ -77,16 +77,38 @@ int press_slot(Qt::MouseButton button) {
     }
 }
 
+void scroll(KeyTarget *target, const QEvent *event) {
+    const QWheelEvent *wheel = static_cast<const QWheelEvent *>(event);
+    target->wheel(wheel->angleDelta().y(), wheel->pixelDelta().y());
+}
+
 } // namespace
 
-KeyFilter::KeyFilter(QWindow *window, QWindow *menu, KeyTarget *target) : window(window), menu(menu), target(target) {
+KeyFilter::KeyFilter(QWindow *window, QWindow *menu, QWindow *label, KeyTarget *target)
+    : window(window),
+      menu(menu),
+      label(label),
+      target(target) {
     this->window->installEventFilter(this);
     if (this->menu != nullptr) {
         this->menu->installEventFilter(this);
     }
+    if (this->label != nullptr) {
+        this->label->installEventFilter(this);
+    }
 }
 
 bool KeyFilter::eventFilter(QObject *watched, QEvent *event) {
+    // the label is transparent for input, yet some window systems still deliver the wheel to it.
+    // it shows while the pointer rests, which may be in the middle of scrolling
+    if (this->label != nullptr && watched == this->label) {
+        if (event->type() != QEvent::Wheel) {
+            return false;
+        }
+        scroll(this->target, event);
+        return true;
+    }
+
     if (watched != this->window && (this->menu == nullptr || watched != this->menu)) {
         return false;
     }
@@ -96,14 +118,12 @@ bool KeyFilter::eventFilter(QObject *watched, QEvent *event) {
             return this->handle_press(watched, event);
         case QEvent::KeyRelease:
             return this->handle_release(watched, event);
-        case QEvent::Wheel: {
+        case QEvent::Wheel:
             if (watched != this->window) {
                 return false;
             }
-            const QWheelEvent *wheel = static_cast<const QWheelEvent *>(event);
-            this->target->wheel(wheel->angleDelta().y(), wheel->pixelDelta().y());
+            scroll(this->target, event);
             return true;
-        }
         case QEvent::MouseButtonPress:
         case QEvent::MouseButtonDblClick:
         case QEvent::MouseButtonRelease:

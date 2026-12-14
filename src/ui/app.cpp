@@ -98,7 +98,7 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
       menu(window_part<QWindow>(window, "action_menu")),
       label(window_part<QWindow>(window, "full_text")),
       list(window_part<QQuickItem>(window, "result_list")),
-      key_filter(window, this->menu, this) {
+      key_filter(window, this->menu, this->label, this) {
     this->window->setTitle(QStringLiteral("keyboard-launcher"));
     this->window->setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
 

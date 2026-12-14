@@ -42,10 +42,11 @@ public:
 
 // handles every key, wheel and mouse button event of the window and every key and mouse event of
 // the menu window before their items see it. only left presses, drags and releases that start
-// over the query input reach it
+// over the query input reach it. wheel turns over the full-text label scroll the window
 class KeyFilter final : public QObject {
     QWindow *window;
-    QWindow *menu; // nullptr without a menu window
+    QWindow *menu;  // nullptr without a menu window
+    QWindow *label; // nullptr without a full-text label
     KeyTarget *target;
     key_state state;
     bool forwarding = false; // a key the menu passed on to the window
@@ -63,7 +64,7 @@ class KeyFilter final : public QObject {
     void dismiss_menu(Qt::MouseButton button);
 
 public:
-    explicit KeyFilter(QWindow *window, QWindow *menu, KeyTarget *target);
+    explicit KeyFilter(QWindow *window, QWindow *menu, QWindow *label, KeyTarget *target);
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 
