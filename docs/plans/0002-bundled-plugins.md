@@ -1,8 +1,8 @@
 # keyboard-launcher: bundled plugins
 
-Revision 26, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 28, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
-> **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 7 (`pass`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
+> **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 6 (`virsh`), 7 (`pass`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
 ## 1. Scope
 
@@ -13,7 +13,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 | `mpv` | Search, random picks and playback of a video library in mpv. |
 | `freerdp` | Launch preconfigured FreeRDP connections. |
 | `dns` | DNS lookup by record type. |
-| `virsh` | List, start and stop libvirt domains and open their console. |
+| `virsh` | List, boot and shut down libvirt domains and open them in a viewer. |
 | `pass` | Credentials from one Secret Service collection. |
 | `calc` | Inline evaluation of arithmetic expressions and unit conversion. |
 | `unicode` | Code points by `U+` notation or by name. |
@@ -189,20 +189,66 @@ Example triggers: regex `dns\s+(\S+)\s+(\S+)` (lookup), regex `dns(?:\s+(\S*))?`
 
 ## 6. virsh
 
-Manages libvirt domains through the libvirt API.
+Lists, boots and shuts down libvirt domains through the libvirt C API and opens them in a viewer.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `uri` | `qemu:///system` | libvirt connection URI. |
+| `uri` | `qemu:///system` | libvirt connection URI. An empty value fails `create` with a diagnostic. |
 | `viewer` | `virt-viewer` | Viewer argv prefix. |
+| `icon_running` | `media-playback-playing` | Image of running domains. |
+| `icon_paused` | `media-playback-paused` | Image of paused domains. |
+| `icon_suspended` | `system-suspend` | Image of domains suspended by guest power management. |
+| `icon_crashed` | `dialog-error` | Image of crashed domains. |
+| `icon_stopped` | `media-playback-stopped` | Image of inactive domains. |
 
-- A query lists all defined domains, active and inactive, sorted bytewise by name and filtered by capture 1 over the name.
-- The subtitle is the domain state (running, paused, shut off, crashed, and so on).
-- Actions in order are: viewer (default, `spawn` of viewer plus `--connect <uri> <name>`), then "Boot" if the domain is not running, then "Shut down" if it is running. Boot and shut down are `invoke` actions that return "keep shown".
-- "Shut down" requests a guest shutdown. It never forces power off.
-- A failed boot or shutdown is logged. The re-run query shows the resulting state.
+- Every `icon_*` setting is an icon theme name or a path, with the rules of section 4.2.
+- `dialog-error` and `system-suspend` are part of the Icon Naming Specification, the `media-playback-*` defaults are not. A theme without one leaves the host's fallback image.
+- The plugin authenticates without interaction. A URI that needs credentials fails like an unreachable daemon (section 2.4).
 
-Example trigger: regex `vm(?:\s+(.*))?`.
+### 6.1 States
+
+Every defined domain is either active or inactive. An active domain shows the state libvirt reports for it.
+
+| Domain | Subtitle state | Image |
+|---|---|---|
+| Active, paused | Paused | `icon_paused` |
+| Active, suspended by guest power management | Suspended | `icon_suspended` |
+| Active, crashed | Crashed | `icon_crashed` |
+| Active, any other state | Running | `icon_running` |
+| Inactive | Stopped | `icon_stopped` |
+
+- libvirt reports no booting state, and a shutdown request leaves the domain running until the guest powers off. The plugin shows neither.
+
+### 6.2 Queries and items
+
+- A query lists all defined domains. Active domains come first, each group ordered bytewise by title, ties bytewise by name.
+- Capture 1 filters (section 2.1) over the title and the name. Without a filter, all domains are shown.
+- The layout is `list`, and items carry no completion.
+- The key is the domain name. The title is the domain's title metadata when it is present and non-empty, otherwise the name.
+- The subtitle is the state from section 6.1, then `autostart` when the domain starts with the host, then the IP address of an active domain when it has one, joined by ` · `, such as `Running · autostart · 192.168.122.14`.
+- The IP address comes from the DHCP leases of libvirt's own networks, never from a guest agent. It is the first IPv4 address over the domain's interfaces in definition order, otherwise the first IPv6 address. A domain on a network that libvirt doesn't serve has none.
+
+### 6.3 Actions
+
+Actions in order, each present only in the listed groups:
+
+| Label | Kind | Groups | Effect |
+|---|---|---|---|
+| Open in virt-viewer | `spawn` | all | `viewer` plus `--connect <uri> --attach <name>`. |
+| Boot | `invoke` | Stopped | Starts the domain. |
+| Send shutdown request | `invoke` | Running | Requests a guest shutdown. |
+| Send reboot request | `invoke` | Running | Requests a guest reboot. |
+| Copy IP address | `copy` | active | The IP address of section 6.2. Present only when the domain has one. |
+| Copy name | `copy` | all | The domain name. |
+| Copy UUID | `copy` | all | The domain UUID in lowercase 8-4-4-4-12 form. |
+| Force off | `invoke` | active | Stops the domain immediately, like pulling the power cord. |
+
+- The viewer of an inactive domain opens empty. Opening the viewer never boots the domain.
+- Paused, suspended and crashed domains get no shutdown request and no reboot, since their guest can't act on them.
+- Send shutdown request and Send reboot request never force anything. Force off is last. It is never the default action.
+- A successful `invoke` returns "keep shown", and the re-run query shows the resulting state. A failure, such as a domain that no longer exists or changed state meanwhile, reports a plugin diagnostic that states the problem and returns "keep results". The cause is logged.
+
+Example trigger: regex `virsh(?:\s+(.*))?`.
 
 ## 7. pass
 
@@ -539,7 +585,7 @@ An `Exec` value turns into argv after the string escapes of section 10.2. The qu
 | `env WINEPREFIX="/home/u/.wine" wine C:\\\\a\\\\b.lnk` | `env`, `WINEPREFIX=/home/u/.wine`, `wine`, `C:\a\b.lnk` |
 | `prog a\\ b ""` | `prog`, `a b`, the empty argument |
 
-- Field codes are expanded in each argument after unquoting, once, without rescanning the replacement. Quoting doesn't protect `%`, so a literal `%` is always written `%%`:
+- Field codes are expanded in each argument after unquoting, once, without rescanning the replacement. Quoting doesn't protect `%`. A literal `%` is always written `%%`:
 
 | Code | Expansion |
 |---|---|
@@ -559,7 +605,7 @@ An `Exec` value turns into argv after the string escapes of section 10.2. The qu
 
 - The setting is a list of strings, one argv slot per list entry. Its first slot is the program and goes through the host's `expand path` service. The other slots stay literal.
 - A slot other than the first may contain the placeholder `{desktop}`, alone or inside other text, such as `--file={desktop}`. Every occurrence in that slot is replaced with the entry's path (section 10.1), once, without rescanning. Without a placeholder, the entry's path is appended as the last argument.
-- Other braces are literal. No escape exists, so `{desktop}` always stands for the path.
+- Other braces are literal. No escape exists. `{desktop}` always stands for the path.
 - An empty list, an empty first slot, `{desktop}` in the first slot, or `{desktop}` in more than one slot fails `create` with a diagnostic.
 - The launcher's `spawn` has no `cwd`, since the launcher reads `Path` itself.
 - Listing doesn't change with `launcher`. `Hidden=true` entries stay skipped, and `Terminal=true` entries follow section 10.8.
@@ -621,6 +667,9 @@ Example trigger: regex `uuidgen(?:\s+(.*))?` with the help completion `uuidgen`.
 - A suffix match on `argv[0]` was rejected because it refuses the `3`-suffixed FreeRDP 3 binaries and accepts unrelated names that end in a client name.
 - Masking `/p:` in the copied command was rejected because the connection file stores it in plain text anyway, and a masked command no longer runs when pasted.
 - Driving libvirt through the `virsh` CLI was rejected because it means parsing output and starting helper processes from a multithreaded host.
+- A booting state in `virsh` was rejected because libvirt reports a started domain as running right away, and only a guest agent could tell when the boot finishes.
+- A shutting-down state in `virsh` was rejected because libvirt keeps a domain running after a shutdown request, and tracking the plugin's own requests misses those from other clients and the guest.
+- An autostart toggle in `virsh` was rejected in favor of showing the flag in the subtitle.
 - Fetching secrets at query time was rejected because it keeps secrets in memory on every keystroke.
 - The DH Secret Service session was rejected because it adds a crypto dependency to protect a bus that only the user's own processes can read.
 - Implicit multiplication in `calc` (`2pi`) was rejected because it makes `2e5` ambiguous between an exponent and a product with `e`.
