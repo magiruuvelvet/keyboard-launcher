@@ -1,0 +1,15 @@
+
+  # "dns mx example.com" looks up the MX records of example.com, "dns" alone or "dns a" suggests
+  # the record types, and Tab completes one. the action menu copies a record or looks up its target.
+  # "dns idn bücher.example" converts a name between Unicode and punycode without a lookup
+  - name: "dns"
+    title: "DNS lookup"
+    plugin: "dns"
+    triggers:
+      - match: "regex"
+        pattern: "dns\\s+(\\S+)\\s+(\\S+)"
+      - match: "regex"
+        pattern: "dns(?:\\s+(\\S*))?"
+        completion: "dns "
+    settings:
+      timeout_ms: "2000"

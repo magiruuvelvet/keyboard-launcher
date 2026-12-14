@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `virsh` plugin. Next: host diagnostics as message templates. Plan 0001 is at spec revision 41 and impl revision 33; 0002 is at revision 35 with every section ready, 0003 is at revision 4 with catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 215 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass` and `virsh` are untested against a real player, client, Secret Service or libvirt daemon.
+Last landed: `dns` plugin. Next: host diagnostics as message templates. Plan 0001 is at spec revision 41 and impl revision 33; 0002 is at revision 36 with impl revision 23, 0003 is at revision 4 with catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 228 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -62,7 +62,7 @@ The order is the intended implementation order and may be resorted.
 34. [x] Plugins: desktop entries, `setting count` service
 35. [x] 0002 plugins: freerdp, YAML connection file, `icon` setting, copy command
 36. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
-37. [ ] 0002 plugins: dns, c-ares, `KBD_LAUNCHER_PLUGIN_DNS`, response code items, follow-up lookups, zone lines, `icon` setting, `KBD_LAUNCHER_DNS_ICU` IDN
+37. [x] 0002 plugins: dns, c-ares, `KBD_LAUNCHER_PLUGIN_DNS`, response code items, follow-up lookups, zone lines, `icon` setting, `KBD_LAUNCHER_DNS_ICU` IDN, `IDN` pseudo-type
 38. [x] 0002 plugins: pass, libsecret, `KBD_LAUNCHER_PLUGIN_PASS`, shared image setting reader
 39. [x] 0002 plugins: http-status, static IANA table
 40. [x] 0002 plugins: uuid, UUIDv7 and UUIDv4 by argument, version suggestions, Tab regenerates
@@ -72,6 +72,8 @@ The order is the intended implementation order and may be resorted.
 44. [x] 0002 plugins: virsh, libvirt, `KBD_LAUNCHER_PLUGIN_VIRSH`, test driver tests
 
 ## Changelog
+
+- 2026-12-14: `dns` gains an `IDN` pseudo-type that converts a name between Unicode and punycode locally, titled with the converted form. Record items convert only names inside record data, which real zones rarely hold in punycode, so the conversion was otherwise out of reach.
 
 - 2026-12-14: `pass` links with `-z nodelete` and stays loaded across reloads. Unloading it on glibc took libsecret along while GObject kept its types registered. The next load then failed to register them again, which left the service unavailable or hung the host. Non-ELF systems fail the configure step for the plugin.
 

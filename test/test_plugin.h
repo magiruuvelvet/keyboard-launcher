@@ -135,6 +135,10 @@ inline kbl_host test_plugin_host() {
     host.is_canceled = +[](kbl_instance *, u64) {
         return false;
     };
+    // generations are never canceled, which leaves nothing to wait for
+    host.wait = +[](kbl_instance *, u64, u32) {
+        return true;
+    };
     host.yaml_load = +[](kbl_instance *instance, kbl_str path, kbl_yaml_error *error) {
         const std::string_view text = str_view(path);
         const std::string resolved =

@@ -9,6 +9,9 @@
 #include <string_view>
 #include <vector>
 
+// joins the parts of a subtitle, U+00B7 MIDDLE DOT between spaces
+constexpr std::string_view STR_SUBTITLE_SEPARATOR = " \xC2\xB7 ";
+
 constexpr kbl_str str_from(std::string_view view) {
     return kbl_str{view.data(), view.size()};
 }
@@ -95,6 +98,20 @@ inline std::string str_translate(
         host->translate(instance, &message, out.data(), len + 1);
     }
     return out;
+}
+
+// reports the translated text as a plugin diagnostic for generation and logs it, followed by cause
+// unless that is empty
+inline void str_report(
+    const kbl_host *host, kbl_instance *instance, u64 generation, std::string_view text,
+    std::span<const kbl_arg> args = {}, std::string_view cause = {}) {
+    const std::string message = str_translate(host, instance, text, args);
+    host->diagnostic(instance, generation, str_from(message));
+    std::string line = message;
+    if (!cause.empty()) {
+        line.append(": ").append(cause);
+    }
+    host->log(instance, str_from(line));
 }
 
 // a path through the host's expand path service. empty where the host refuses the path
@@ -194,6 +211,35 @@ inline bool str_setting_bool(const kbl_host *host, kbl_instance *instance, std::
         return false;
     }
     *out = text == "true";
+    return true;
+}
+
+constexpr u32 STR_MAX_SETTING_INT = 2147483647;
+
+// false with the reason for a value that is not a decimal integer from min to STR_MAX_SETTING_INT.
+// an absent setting keeps out unchanged
+inline bool str_setting_int(
+    const kbl_host *host, kbl_instance *instance, std::string_view key, u32 min, u32 *out, std::string *error) {
+    kbl_str value{};
+    if (!host->setting(instance, str_from(key), 0, &value)) {
+        return true;
+    }
+    const std::string_view text = str_view(value);
+    bool valid = !text.empty() && text.size() <= 10;
+    u64 parsed = 0;
+    for (const char c : text) {
+        valid = valid && str_ascii_digit(c);
+        parsed = parsed * 10 + static_cast<u64>(c - '0');
+    }
+    if (!valid || parsed < min || parsed > STR_MAX_SETTING_INT) {
+        *error = std::string{key} +
+                 " is not a decimal integer from " +
+                 std::to_string(min) +
+                 " to " +
+                 std::to_string(STR_MAX_SETTING_INT);
+        return false;
+    }
+    *out = static_cast<u32>(parsed);
     return true;
 }
 

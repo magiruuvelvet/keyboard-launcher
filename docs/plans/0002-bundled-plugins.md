@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 35, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 36, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 ## 1. Scope
 
@@ -10,7 +10,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 |---|---|
 | `mpv` | Search, random picks and playback of a video library in mpv. |
 | `freerdp` | Launch preconfigured FreeRDP connections. |
-| `dns` | DNS lookup by record type. |
+| `dns` | DNS lookup by record type, and conversion of internationalized names. |
 | `virsh` | List, boot and shut down libvirt domains and open them in a viewer. |
 | `pass` | Credentials from one Secret Service collection. |
 | `calc` | Inline evaluation of arithmetic expressions and unit conversion. |
@@ -186,17 +186,18 @@ Looks up DNS records with the syntax `dns <type> <domain>`.
 ### 5.1 Triggers and types
 
 - The instance has two triggers. The lookup trigger captures type (1) and domain (2). The domain ends the query, and only ASCII whitespace separates it from the type. The suggestion trigger captures an optional partial type (1), which ends the query.
-- The supported types are `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV` and `TXT`, in this order. They match ASCII case-insensitively, and the plugin always writes them in uppercase.
+- The supported types are `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV` and `TXT`, followed by the pseudo-type `IDN` (section 5.8) in builds with IDN support, in this order. They match ASCII case-insensitively, and the plugin always writes them in uppercase. In a build without IDN support, `IDN` is an unknown type.
 - The layout is `list` on both triggers. Every item, suggestions and outcome items included, has the same image from `icon`.
 
 ### 5.2 Type suggestions
 
 - On the suggestion trigger, the plugin pushes the supported types whose name starts with the partial type, ASCII case-insensitively, in the order of section 5.1. An unset or empty partial type lists all of them. Suggestions are pushed without waiting.
-- A suggestion's title is the type. It has no subtitle and no actions.
+- A suggestion's title is the type. It has no actions, and no subtitle except for `IDN`, whose subtitle states that it converts between Unicode and punycode without a lookup, since it is no record type.
 - Its completion is the query with the partial type replaced by the type and a space, such as `dns MX ` for `dns m`. With an unset partial type, it is the query without trailing whitespace, a space, the type and a space.
 
 ### 5.3 Lookups
 
+- This section covers every type except `IDN`, which never reaches the network.
 - On the lookup trigger, `query` first calls the host's `wait` service with `debounce_ms` (0001 section 10.3) and returns without a lookup if the generation was canceled meanwhile. Only the latest query of a typing burst therefore reaches the network. A lookup still in flight when canceled is abandoned.
 - The domain is looked up as an absolute name, a trailing dot accepted. Resolver search domains are never appended.
 - A domain with a non-ASCII character goes out in its ACE form (section 5.7). A conversion error, or such a domain in a build without IDN support, counts as a domain that is no valid name. An ASCII domain goes out unchanged.
@@ -269,6 +270,15 @@ IDN support is a build option. Without it, names always show in ACE form, and th
 - This covers names in record data and owners in the subtitle. TXT strings and CAA values are never converted.
 - The ACE title is the title with every converted name back in its received ACE form.
 - Showing the ACE title in the subtitle keeps lookalike names recognizable, since Unicode titles may hide a homograph.
+
+### 5.8 IDN conversion
+
+The pseudo-type `IDN` converts the domain of the lookup trigger between its Unicode and ACE forms, locally and at once, without the `debounce_ms` wait.
+
+- A domain with a non-ASCII character converts to ACE, any other domain to Unicode. Conversion follows section 5.7, applies to the domain as typed, without the escapes of section 5.6, and keeps a trailing dot.
+- A conversion error reports a plugin diagnostic that states the problem and yields no items.
+- Otherwise the plugin pushes one item. Its key and title are the converted domain, its subtitle is the domain as typed, or empty when that equals the title. It carries no completion.
+- Its only action, "Copy", is a `copy` of the title.
 
 Example triggers: regex `dns\s+(\S+)\s+(\S+)` (lookup), regex `dns(?:\s+(\S*))?` (suggestion).
 

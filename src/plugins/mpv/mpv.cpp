@@ -36,7 +36,6 @@ constexpr kbl_str PAUSE_ID = str_from("pause");
 
 constexpr u32 DEFAULT_RANDOM_COUNT = 12;
 constexpr u32 DEFAULT_TIMEOUT_MS = 200;
-constexpr u32 MAX_SETTING_INT = 2147483647;
 constexpr std::size_t PUSH_BATCH = 64;
 constexpr u32 VIDEO_ACTIONS = 4;
 
@@ -82,31 +81,6 @@ std::string translate(const mpv_state &s, std::string_view text, std::span<const
 void report(const mpv_state &s, u64 generation, std::string_view text, std::span<const kbl_arg> args = {}) {
     const std::string message = translate(s, text, args);
     s.host->diagnostic(s.instance, generation, str_from(message));
-}
-
-// false for a value that is not a decimal integer from 1 to MAX_SETTING_INT. an absent setting
-// keeps out unchanged
-bool read_int(const kbl_host *host, kbl_instance *instance, std::string_view key, u32 *out) {
-    kbl_str value{};
-    if (!host->setting(instance, str_from(key), 0, &value)) {
-        return true;
-    }
-    const std::string_view text = str_view(value);
-    if (text.empty() || text.size() > 10) {
-        return false;
-    }
-    u64 parsed = 0;
-    for (const char c : text) {
-        if (!str_ascii_digit(c)) {
-            return false;
-        }
-        parsed = parsed * 10 + static_cast<u64>(c - '0');
-    }
-    if (parsed < 1 || parsed > MAX_SETTING_INT) {
-        return false;
-    }
-    *out = static_cast<u32>(parsed);
-    return true;
 }
 
 std::vector<std::string> read_words(
@@ -214,13 +188,11 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, s
     s->random_prefix = read_words(host, instance, "random_prefix", "mpv random");
     s->status_query = read_words(host, instance, "status_query", "mpv");
 
-    if (!read_int(host, instance, "random_count", &s->random_count)) {
-        *error = "random_count is not a decimal integer from 1 to 2147483647";
+    if (!str_setting_int(host, instance, "random_count", 1, &s->random_count, error)) {
         return false;
     }
 
-    if (!read_int(host, instance, "timeout_ms", &s->timeout_ms)) {
-        *error = "timeout_ms is not a decimal integer from 1 to 2147483647";
+    if (!str_setting_int(host, instance, "timeout_ms", 1, &s->timeout_ms, error)) {
         return false;
     }
 

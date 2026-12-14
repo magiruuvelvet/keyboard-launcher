@@ -69,7 +69,7 @@ add_dependencies(kbd_launcher_tests
 
 # bundled plugins share one output directory, the first built one gives it
 set(bundled_plugin_dir "")
-foreach(plugin IN ITEMS mpv unicode calc http_status freerdp uuid desktop_entries pass virsh)
+foreach(plugin IN ITEMS mpv unicode calc http_status freerdp uuid desktop_entries pass virsh dns)
     if(TARGET kbd_launcher_plugin_${plugin})
         target_sources(kbd_launcher_tests PRIVATE plugins/${plugin}_test.cpp)
         add_dependencies(kbd_launcher_tests kbd_launcher_plugin_${plugin})
@@ -94,6 +94,16 @@ endif()
 # hold themselves to see what invoke changed
 if(TARGET kbd_launcher_plugin_virsh)
     target_link_libraries(kbd_launcher_tests PRIVATE PkgConfig::VIRT)
+endif()
+
+# record texts are tested on built responses, without a resolver
+if(TARGET kbd_launcher_plugin_dns)
+    target_sources(kbd_launcher_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/plugins/dns/dns_text.cpp")
+    target_link_libraries(kbd_launcher_tests PRIVATE PkgConfig::CARES)
+    if(KBD_LAUNCHER_BUILD_DNS_ICU)
+        target_compile_definitions(kbd_launcher_tests PRIVATE KBD_LAUNCHER_DNS_ICU U_SHOW_CPLUSPLUS_API=0)
+        target_link_libraries(kbd_launcher_tests PRIVATE PkgConfig::DNS_ICU)
+    endif()
 endif()
 
 if(KBD_LAUNCHER_BUILD_MPV_THUMBNAILS)

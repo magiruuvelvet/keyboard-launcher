@@ -68,18 +68,11 @@ auto with_private_context(F fn) {
     return fn();
 }
 
-// reports message as a plugin diagnostic and logs it with the cause
 void fail(
     const pass_state &s, u64 generation, std::string_view text, std::span<const kbl_arg> args = {},
     const GError *cause = nullptr) {
-    const std::string message = str_translate(s.host, s.instance, text, args);
-    s.host->diagnostic(s.instance, generation, str_from(message));
-
-    std::string line = message;
-    if (cause != nullptr && cause->message != nullptr) {
-        line.append(": ").append(cause->message);
-    }
-    s.host->log(s.instance, str_from(line));
+    const bool has_cause = cause != nullptr && cause->message != nullptr;
+    str_report(s.host, s.instance, generation, text, args, has_cause ? cause->message : "");
 }
 
 // SecretItem derives from GDBusProxy, whose instance struct is its first member. the cast stands

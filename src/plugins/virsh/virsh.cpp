@@ -20,7 +20,6 @@ namespace {
 
 constexpr std::string_view DEFAULT_URI = "qemu:///system";
 constexpr std::string_view DEFAULT_VIEWER = "virt-viewer";
-constexpr std::string_view SEPARATOR = " \xC2\xB7 "; // U+00B7 MIDDLE DOT
 
 constexpr kbl_str BOOT_ID = str_from("boot");
 constexpr kbl_str SHUTDOWN_ID = str_from("shutdown");
@@ -115,13 +114,10 @@ void log_line(const virsh_state &s, std::string_view line) {
     s.host->log(s.instance, str_from(line));
 }
 
-// reports message as a plugin diagnostic and logs it with cause
 void fail(
     const virsh_state &s, u64 generation, std::string_view text, std::span<const kbl_arg> args,
     std::string_view cause) {
-    const std::string message = str_translate(s.host, s.instance, text, args);
-    s.host->diagnostic(s.instance, generation, str_from(message));
-    log_line(s, message + ": " + std::string{cause});
+    str_report(s.host, s.instance, generation, text, args, cause);
 }
 
 // false with the reason
@@ -360,11 +356,11 @@ std::string subtitle_of(const domain_entry &entry, const item_texts &texts) {
     std::string out = texts.states[static_cast<u32>(entry.state)];
 
     if (entry.autostart) {
-        out.append(SEPARATOR).append(texts.autostart);
+        out.append(STR_SUBTITLE_SEPARATOR).append(texts.autostart);
     }
 
     if (!entry.address.empty()) {
-        out.append(SEPARATOR).append(entry.address);
+        out.append(STR_SUBTITLE_SEPARATOR).append(entry.address);
     }
 
     return out;
