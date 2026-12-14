@@ -68,6 +68,10 @@ The order is the intended implementation order and may be resorted.
 
 ## Changelog
 
+- 2026-12-14: `desktop-entries` gains an optional `terminal` argv that runs `Terminal=true` entries, with the command's argv in a `{argv}` slot or appended. Detecting a terminal per desktop environment or through `$TERMINAL` was dropped, as each desktop answers differently. Without the setting, those entries stay skipped.
+
+- 2026-12-14: `desktop-entries` tokenizes `Exec` with POSIX shell word quoting on top of the Desktop Entry Specification's rules: single quotes, a backslash outside quotes and quoted spans joined within a word. The strict rules refused Wine entries and single-quoted `sh -c` scripts, which GLib and LXQt start. No shell runs, since a missing program would then only show up as exit status 127 after spawning.
+
 - 2026-12-13: `mpv` thumbnails are JPEG at quality 8 instead of PNG. Lossless video frames made the persistent thumbnail directory grow quickly. Existing `.png` thumbnails are no longer read and are left for manual deletion, since a one-time sweep isn't worth permanent code.
 
 - 2026-12-13: `invoke` gains a "keep results" disposition next to "keep shown", and `mpv`'s Add to playlist returns it. The re-run replaced the random picks and scrolled the view back to the top. Activation still cancels the generation so a running query stops, and keeping results reopens it for images and diagnostics, repeating the last visibility hint. Toggle pause keeps re-running, since its status title has to change.

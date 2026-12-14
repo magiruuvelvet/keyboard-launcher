@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 20, 2026-12-13. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 22, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -445,6 +445,7 @@ Lists the applications described by XDG desktop entry files in configured direct
 |---|---|---|
 | `directories` | required | Directories holding `*.desktop` files, in precedence order. |
 | `launcher` | none | Launcher argv, one slot per list entry, that starts an entry from its file path instead of its `Exec` (section 10.7). |
+| `terminal` | none | Terminal argv, one slot per list entry, that runs the commands of `Terminal=true` entries (section 10.8). Without it, those entries are skipped. |
 
 - Only the configured directories are read. The XDG data directories and other system locations are never consulted.
 - Without `launcher`, entries are started by spawning their command lines directly. `xdg-open` is never involved.
@@ -463,7 +464,7 @@ Files follow the Desktop Entry Specification's basic format, with these rules:
 - A file that is not valid UTF-8, holds a line that is neither blank, a comment, a group header nor a key-value pair, or repeats a key within a group is skipped and logged.
 - Only the `[Desktop Entry]` group and the `[Desktop Action <id>]` groups are read. Keys that this section doesn't use, such as `NoDisplay`, `OnlyShowIn` or `TryExec`, are ignored.
 - String values undo the escapes `\s`, `\n`, `\t`, `\r` and `\\`.
-- An entry is listed when `Type` is `Application` and `Name` and `Exec` are present. `Hidden=true` and `Terminal=true` skip it silently. Any other skipped entry is logged.
+- An entry is listed when `Type` is `Application` and `Name` and `Exec` are present. `Hidden=true` skips it silently, and so does `Terminal=true` while `terminal` is unset. Any other skipped entry is logged.
 - A localized key such as `Name` is looked up through the preferred languages of [`0003-i18n.md`](0003-i18n.md) section 2. A tag `ll-CC` tries `Name[ll_CC]`, then `Name[ll]`, and the next language follows. Without a match, the unlocalized key applies. Keys carrying an `@modifier` or an encoding suffix never match.
 
 ### 10.3 Queries and items
@@ -486,15 +487,28 @@ Files follow the Desktop Entry Specification's basic format, with these rules:
 - Every identifier in the entry's `Actions` list, in list order, adds a `spawn` action from the group `[Desktop Action <id>]`. Its label is that group's localized `Name`, and its argv comes from that group's `Exec`.
 - An action whose group is missing, lacks `Name` or `Exec`, or has an invalid `Exec` is left out and logged. The entry stays listed. Identifiers beyond the action limit (0001 section 10.8) are left out and logged.
 - `Path`, after `~` expansion as in section 10.4, becomes the `cwd` of every action that spawns an `Exec`. An empty or missing `Path` leaves `cwd` unset. A relative `Path` leaves out those actions and is logged. Without `launcher`, the entry is then skipped.
+- For a `Terminal=true` entry, every action that spawns an `Exec` spawns the terminal argv built from it instead (section 10.8), with the same `cwd`. The "Launch" action of `launcher` stays as it is, since the launcher reads `Terminal` itself.
 
 ### 10.6 Command lines
 
-An `Exec` value turns into argv following the Desktop Entry Specification's `Exec` key rules, after the string escapes of section 10.2.
+An `Exec` value turns into argv after the string escapes of section 10.2. The quoting rules are a superset of the Desktop Entry Specification's `Exec` key rules: they add the POSIX shell word quoting that GLib and LXQt accept, without any shell expansion. Every conforming value gives the same argv as under the specification.
 
-- Arguments are separated by one or more spaces.
-- An argument that starts with `"` is quoted and ends at the next unescaped `"`, which must be followed by a space or the end of the value. Inside quotes, `\"`, `` \` ``, `\$` and `\\` stand for the escaped character. Any other backslash or a missing closing quote makes the command line invalid.
-- An unquoted argument is taken literally up to the next space. A `"` inside it makes the command line invalid. Reserved characters such as `'`, `~` or `$` stay literal, since no shell ever interprets the result.
-- Field codes are expanded in each argument after unquoting, once, without rescanning the replacement:
+- Arguments are separated by one or more unquoted spaces, tabs or newlines. Leading and trailing ones are ignored.
+- An argument is a sequence of unquoted text, double-quoted spans and single-quoted spans, joined without a separator. `WINEPREFIX="/home/u/.wine"` is one argument, `WINEPREFIX=/home/u/.wine`. A quoted span may be empty, and `""` alone is an empty argument.
+- Inside double quotes, `\"`, `` \` ``, `\$` and `\\` stand for the escaped character. A backslash before any other character stays literal together with that character.
+- Inside single quotes, every character up to the next `'` is literal, including `\` and `"`. A single-quoted span can't contain `'`.
+- Outside quotes, a backslash makes the next character literal, including a space, a quote or another backslash.
+- A missing closing quote or a backslash at the end of the value makes the command line invalid.
+- Reserved characters such as `~`, `$`, `|`, `;`, `*` or `#` stay literal, quoted or not, since no shell ever interprets the result.
+
+| `Exec` line in the file | argv |
+|---|---|
+| `sh -c 'a; b'` | `sh`, `-c`, `a; b` |
+| `sh -c "echo \\"x\\""` | `sh`, `-c`, `echo "x"` |
+| `env WINEPREFIX="/home/u/.wine" wine C:\\\\a\\\\b.lnk` | `env`, `WINEPREFIX=/home/u/.wine`, `wine`, `C:\a\b.lnk` |
+| `prog a\\ b ""` | `prog`, `a b`, the empty argument |
+
+- Field codes are expanded in each argument after unquoting, once, without rescanning the replacement. Quoting doesn't protect `%`, so a literal `%` is always written `%%`:
 
 | Code | Expansion |
 |---|---|
@@ -517,9 +531,22 @@ An `Exec` value turns into argv following the Desktop Entry Specification's `Exe
 - Other braces are literal. No escape exists, so `{desktop}` always stands for the path.
 - An empty list, an empty first slot, `{desktop}` in the first slot, or `{desktop}` in more than one slot fails `create` with a diagnostic.
 - The launcher's `spawn` has no `cwd`, since the launcher reads `Path` itself.
-- Listing doesn't change with `launcher`. `Hidden=true` and `Terminal=true` entries stay skipped.
+- Listing doesn't change with `launcher`. `Hidden=true` entries stay skipped, and `Terminal=true` entries follow section 10.8.
 
 Example settings: `launcher: ["gio", "launch", "{desktop}"]`, or `launcher: ["dex"]` with the path appended.
+
+### 10.8 Terminal
+
+`terminal` runs the commands of `Terminal=true` entries inside a terminal emulator. The plugin never guesses one: without the setting, those entries are skipped silently, `launcher` or not.
+
+- The setting is a list of strings, one argv slot per list entry. Its first slot is the program and goes through the host's `expand path` service. The other slots stay literal.
+- A slot other than the first may be exactly `{argv}`. That slot is replaced by the whole argv of the command line (section 10.6), one slot per argument, without rescanning. Without a placeholder, that argv is appended after the last slot.
+- `{argv}` inside other text, such as `--cmd={argv}`, has no meaning, since an argv has no single-string form. Other braces are literal, and no escape exists.
+- An empty list, an empty first slot, `{argv}` in the first slot, more than one `{argv}` slot, or `{argv}` inside other text fails `create` with a diagnostic.
+- The terminal argv applies to "Launch" without `launcher` and to every desktop action of the entry. The `spawn` keeps the entry's `cwd` (section 10.5), which the terminal passes on to the command.
+- An invalid `Exec` follows section 10.5 as without a terminal.
+
+Example settings: `terminal: ["foot"]` or `terminal: ["alacritty", "-e"]` with the command appended, or `terminal: ["kitty", "--hold", "{argv}"]`.
 
 Example trigger: regex `\.(.*)`. The query `.` lists every entry, and `.fire` filters by capture 1.
 
@@ -582,4 +609,8 @@ Example trigger: regex `uuidgen(?:\s+(.*))?` with the help completion `uuidgen`.
 - A `.<file name>` completion for desktop entries was rejected because the filter reads only `Name` values, which the file name need not match.
 - Launching desktop entries through `xdg-open` was rejected because it opens a file by its MIME type, which many desktops map to a text editor rather than the application.
 - A launcher by default was rejected because what starts would then depend on the desktop environment, and desktop actions would still need the plugin's own `Exec` handling.
+- Detecting the terminal for `Terminal=true` entries from the desktop environment, `$TERMINAL` or `xdg-terminal-exec` was rejected because every desktop answers differently, while a configured argv states the user's choice exactly.
+- Running `Exec` through `sh -c` was rejected because a missing program can then no longer be detected before spawning, and field code replacements would need shell quoting.
+- The Desktop Entry Specification's strict quoting was rejected because it refuses Wine entries and single-quoted `sh -c` scripts, which GLib and LXQt start.
+- Expanding `~` and environment variables in `Exec` arguments, as LXQt does for a fixed set of names, was rejected because GLib doesn't, so entries relying on it fail on GNOME anyway.
 - Listing `418 I'm a teapot` in `http-status` was rejected because HTTP only reserves the code against reuse and defines no meaning for it.
