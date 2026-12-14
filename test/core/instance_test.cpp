@@ -226,6 +226,11 @@ TEST_CASE("instance: create receives the host services", "[instance]") {
         seen.push_back(get("roots", 2) ? "past end" : "no roots[2]");
         seen.push_back(get("missing", 0) ? "missing" : "no missing");
         seen.push_back(self->host->setting(self->instance, kbl_str{nullptr, 3}, 0, &value) ? "null" : "no null");
+        for (const std::string_view key : {"dir", "roots", "none", "missing"}) {
+            u32 count = 0;
+            const bool known = self->host->setting_count(self->instance, str_from(key), &count);
+            seen.push_back(std::string{key} + (known ? "=" + std::to_string(count) : " unknown"));
+        }
         seen.push_back(std::to_string(self->host->item_cap(self->instance)));
         seen.emplace_back(str_view(self->host->private_dir(self->instance)));
         seen.emplace_back(str_view(self->host->config_dir(self->instance)));
@@ -233,7 +238,7 @@ TEST_CASE("instance: create receives the host services", "[instance]") {
     };
 
     instance_params params = make_params(&p);
-    params.settings = {{"dir", {"/a"}}, {"roots", {"/x", "/y"}}};
+    params.settings = {{"dir", {"/a"}}, {"roots", {"/x", "/y"}}, {"none", {}}};
     params.item_cap = 7;
     params.private_dir = "/private";
     params.config_dir = "/config";
@@ -242,8 +247,8 @@ TEST_CASE("instance: create receives the host services", "[instance]") {
     const instance_updates updates = drain(instance.get());
     CHECK(updates.created == true);
     CHECK(
-        seen ==
-        std::vector<std::string>{"/a|nul", "/y", "no roots[2]", "no missing", "no null", "7", "/private", "/config"});
+        seen == std::vector<std::string>{"/a|nul", "/y", "no roots[2]", "no missing", "no null", "dir=1", "roots=2",
+                    "none=0", "missing unknown", "7", "/private", "/config"});
 
     instance.reset();
     CHECK(calls(&p) == std::vector<std::string>{"create", "destroy"});

@@ -1,0 +1,13 @@
+
+  # "." lists every application of the directories, the first directory winning per file name
+  - name: "apps"
+    title: "Applications"
+    plugin: "desktop-entries"
+    triggers:
+      - match: "regex"
+        pattern: "\\.(.*)"
+        completion: "."
+    settings:
+      directories:
+        - "~/.local/share/applications"
+        - "/usr/share/applications"

@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 28, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 29, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 > **Partly a draft.** Sections 3 (`mpv`), 4 (`freerdp`), 6 (`virsh`), 7 (`pass`), 8 (`calc`), 9 (`unicode`), 10 (`desktop-entries`), 11 (`http-status`) and 12 (`uuid`) are ready for implementation. Every other plugin section still collects rough ideas and must not be implemented before its own revision.
 
@@ -562,7 +562,8 @@ Files follow the Desktop Entry Specification's basic format, with these rules:
 
 - The first action is "Launch", a `spawn` of the entry's `Exec`, or of the launcher argv when `launcher` is set (section 10.7). Without `launcher`, an invalid `Exec` skips the entry and is logged. With it, the entry's own `Exec` only has to be present.
 - Every identifier in the entry's `Actions` list, in list order, adds a `spawn` action from the group `[Desktop Action <id>]`. Its label is that group's localized `Name`, and its argv comes from that group's `Exec`.
-- An action whose group is missing, lacks `Name` or `Exec`, or has an invalid `Exec` is left out and logged. The entry stays listed. Identifiers beyond the action limit (0001 section 10.8) are left out and logged.
+- An action whose group is missing, lacks `Name` or `Exec`, or has an invalid `Exec` is left out and logged. The entry stays listed. Identifiers beyond the action limit (0001 section 10.8), less the slot of "Copy command", are left out and logged.
+- The last action is "Copy command", a `copy` of the argv that "Launch" spawns, as a command line under the rules of section 4.3. When "Launch" has a `cwd`, the command line is preceded by `cd -- `, the `cwd` quoted under the same rules, and ` && `, which makes a pasted command run where the spawn would.
 - `Path`, after `~` expansion as in section 10.4, becomes the `cwd` of every action that spawns an `Exec`. An empty or missing `Path` leaves `cwd` unset. A relative `Path` leaves out those actions and is logged. Without `launcher`, the entry is then skipped.
 - For a `Terminal=true` entry, every action that spawns an `Exec` spawns the terminal argv built from it instead (section 10.8), with the same `cwd`. The "Launch" action of `launcher` stays as it is, since the launcher reads `Terminal` itself.
 

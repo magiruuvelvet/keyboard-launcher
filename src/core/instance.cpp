@@ -334,22 +334,35 @@ bool service_string(const kbl_instance *instance, const char *service, kbl_str v
     return true;
 }
 
-bool host_setting(kbl_instance *instance, kbl_str key, u32 index, kbl_str *out) {
+const config_setting *find_setting(const kbl_instance *instance, const char *service, kbl_str key) {
     std::string name;
-    if (out == nullptr || !service_string(instance, "setting", key, &name)) {
-        return false;
+    if (!service_string(instance, service, key, &name)) {
+        return nullptr;
     }
-
     for (const config_setting &setting : instance->settings) {
         if (setting.key == name) {
-            if (index >= setting.values.size()) {
-                return false;
-            }
-            *out = str_from(setting.values[index]);
-            return true;
+            return &setting;
         }
     }
-    return false;
+    return nullptr;
+}
+
+bool host_setting(kbl_instance *instance, kbl_str key, u32 index, kbl_str *out) {
+    const config_setting *setting = out != nullptr ? find_setting(instance, "setting", key) : nullptr;
+    if (setting == nullptr || index >= setting->values.size()) {
+        return false;
+    }
+    *out = str_from(setting->values[index]);
+    return true;
+}
+
+bool host_setting_count(kbl_instance *instance, kbl_str key, u32 *count) {
+    const config_setting *setting = count != nullptr ? find_setting(instance, "setting count", key) : nullptr;
+    if (setting == nullptr) {
+        return false;
+    }
+    *count = static_cast<u32>(setting->values.size());
+    return true;
 }
 
 u32 host_item_cap(kbl_instance *instance) {
@@ -709,6 +722,7 @@ const kbl_host HOST_SERVICES = {
     host_expand_path,
     filter_match,
     host_language,
+    host_setting_count,
 };
 
 const kbl_host *host_services() {

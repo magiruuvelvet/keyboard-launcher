@@ -690,7 +690,9 @@ void convert_settings(converter *c, id_type map, std::string_view where, config_
         } else if (tree.is_map(entry)) {
             report(c, entry, path, "nested mappings are not allowed");
             continue;
-        } else if (!is_null(tree, entry)) {
+        } else if (is_null(tree, entry)) {
+            continue; // absent, unlike an empty list
+        } else {
             std::string text;
             if (read_scalar(c, entry, path, "a string or a list of strings", &text)) {
                 setting.values.push_back(std::move(text));

@@ -76,8 +76,7 @@ typedef struct kbl_action {
     kbl_str cwd;
 } kbl_action;
 
-/* image_kind is one of KBL_IMAGE_* and ignored when image is empty. actions[0] is the default
- * action */
+/* image_kind is one of KBL_IMAGE_* and ignored when image is empty. actions[0] is the default action */
 typedef struct kbl_item {
     kbl_str key;
     kbl_str title;
@@ -182,54 +181,72 @@ typedef struct kbl_host {
      * key. the string stays valid until destroy returns */
     bool (*setting)(kbl_instance *instance, kbl_str key, uint32_t index, kbl_str *out);
     uint32_t (*item_cap)(kbl_instance *instance);
+
     /* both stay valid until destroy returns */
     kbl_str (*private_dir)(kbl_instance *instance);
     kbl_str (*config_dir)(kbl_instance *instance);
+
     /* worker thread during invoke only. copies the action, a later call replaces it. an invoke
      * action is rejected */
     void (*follow_up)(kbl_instance *instance, const kbl_action *action);
     void (*log)(kbl_instance *instance, kbl_str message);
     bool (*is_canceled)(kbl_instance *instance, uint64_t generation);
+
     /* true when the time is up, false as soon as the generation is canceled */
     bool (*wait)(kbl_instance *instance, uint64_t generation, uint32_t milliseconds);
     void (*set_layout)(kbl_instance *instance, uint64_t generation, uint32_t layout);
+
     /* discarded once query has returned for the generation */
     void (*push_items)(kbl_instance *instance, uint64_t generation, const kbl_item *items, uint32_t count);
+
     /* an image that would make the item invalid is discarded and logged */
     void (*set_image)(kbl_instance *instance, uint64_t generation, kbl_str key, uint32_t image_kind, kbl_str image);
+
     /* a non-selectable row at the top of the generation's section. an empty or invalid UTF-8
      * message, or one beyond KBL_MAX_DIAGNOSTICS, is discarded. during invoke, those for the
      * generation of the latest query are held until invoke returns, and are shown only when it
      * returns KBL_INVOKE_KEEP_RESULTS without a follow-up */
     void (*diagnostic)(kbl_instance *instance, uint64_t generation, kbl_str message);
+
     /* both return null on failure and fill error unless it is null. duplicate keys, invalid
      * UTF-8 and NUL bytes are errors, anchors, aliases and merge keys are resolved. the plugin
      * frees the document with yaml_free, the host frees any it still holds after destroy */
     kbl_yaml_doc *(*yaml_parse)(kbl_instance *instance, kbl_str source, kbl_yaml_error *error);
+
     /* path is absolute or relative to config_dir */
     kbl_yaml_doc *(*yaml_load)(kbl_instance *instance, kbl_str path, kbl_yaml_error *error);
+
     /* false for an id outside the document. the strings stay valid until the document is freed */
     bool (*yaml_node)(const kbl_yaml_doc *doc, uint32_t id, kbl_yaml_node *out);
+
     /* null is ignored */
     void (*yaml_free)(kbl_instance *instance, kbl_yaml_doc *doc);
+
     /* translates message for the instance's plugin and replaces its placeholders. writes the
      * UTF-8 result and a NUL into out only when capacity holds both, and returns the result's
      * length without the NUL either way. invalid UTF-8, an invalid argument name, an empty
      * singular or an exceeded limit yields an empty result and 0, and is logged */
     size_t (*translate)(kbl_instance *instance, const kbl_message *message, char *out, size_t capacity);
+
     /* replaces a "~" that is the whole path or followed by '/' with the home directory and leaves
      * every other path unchanged, "~user" and relative paths included. writes into out under the
      * contract of translate. invalid UTF-8 or a result above KBL_MAX_STR_LEN yields an empty
      * result and 0, and is logged */
     size_t (*expand_path)(kbl_instance *instance, kbl_str path, char *out, size_t capacity);
+
     /* true when every term of filter, split on ASCII whitespace, occurs in one of the fields.
      * ASCII letters compare case-insensitively, all other bytes exactly. an empty filter matches.
      * strings are read by length, a null pointer counts as empty and null fields as none */
     bool (*filter_match)(kbl_str filter, const kbl_str *fields, uint32_t count);
+
     /* the instance's preferred language tags in order, index 0 the most preferred, such as "de"
      * or "pt-BR". false past the end, an empty list leaves only the plugin's source data. the
      * string stays valid until destroy returns */
     bool (*language)(kbl_instance *instance, uint32_t index, kbl_str *out);
+
+    /* the number of values of a settings key, 1 for a string and 0 for an empty list. false for
+     * an unknown key or a null value, which tells an empty list apart from an absent key */
+    bool (*setting_count)(kbl_instance *instance, kbl_str key, uint32_t *count);
 } kbl_host;
 
 /* all calls run serially on the instance's worker thread. host and instance stay valid until

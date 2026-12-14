@@ -69,7 +69,7 @@ add_dependencies(kbd_launcher_tests
 
 # bundled plugins share one output directory, the first built one gives it
 set(bundled_plugin_dir "")
-foreach(plugin IN ITEMS mpv unicode calc http_status freerdp uuid)
+foreach(plugin IN ITEMS mpv unicode calc http_status freerdp uuid desktop_entries)
     if(TARGET kbd_launcher_plugin_${plugin})
         target_sources(kbd_launcher_tests PRIVATE plugins/${plugin}_test.cpp)
         add_dependencies(kbd_launcher_tests kbd_launcher_plugin_${plugin})
@@ -78,6 +78,12 @@ foreach(plugin IN ITEMS mpv unicode calc http_status freerdp uuid)
         endif()
     endif()
 endforeach()
+
+# the command line rules are tested without entry files
+target_sources(kbd_launcher_tests PRIVATE
+    plugins/desktop_exec_test.cpp
+    "${PROJECT_SOURCE_DIR}/src/plugins/desktop-entries/desktop_exec.cpp"
+)
 
 if(KBD_LAUNCHER_BUILD_MPV_THUMBNAILS)
     target_compile_definitions(kbd_launcher_tests PRIVATE KBD_LAUNCHER_MPV_THUMBNAILS)

@@ -16,7 +16,6 @@ namespace {
 constexpr std::string_view DEFAULT_ICON = "preferences-desktop-remote-desktop";
 constexpr std::string_view PASSWORD_HINT = " (\xE2\x9A\xBF)"; // U+26BF SQUARED KEY
 constexpr std::string_view CLIENTS[] = {"xfreerdp", "wlfreerdp", "sdl-freerdp", "sdl2-freerdp", "sdl3-freerdp"};
-constexpr std::string_view SHELL_SAFE_PUNCTUATION = "_@%+=:,./-";
 constexpr u32 CONNECTION_ACTIONS = 2;
 
 struct connection final {
@@ -44,29 +43,6 @@ bool known_client(std::string_view program) {
         name.remove_suffix(1);
     }
     return std::find(std::begin(CLIENTS), std::end(CLIENTS), name) != std::end(CLIENTS);
-}
-
-bool shell_safe(char c) {
-    return (c >= 'a' && c <= 'z') ||
-           (c >= 'A' && c <= 'Z') ||
-           str_ascii_digit(c) ||
-           SHELL_SAFE_PUNCTUATION.find(c) != std::string_view::npos;
-}
-
-void append_shell_word(std::string *out, std::string_view arg) {
-    if (!arg.empty() && std::all_of(arg.begin(), arg.end(), shell_safe)) {
-        out->append(arg);
-        return;
-    }
-    out->push_back('\'');
-    for (const char c : arg) {
-        if (c == '\'') {
-            out->append("'\\''");
-        } else {
-            out->push_back(c);
-        }
-    }
-    out->push_back('\'');
 }
 
 // fills everything derived from argv. empty on success, otherwise why argv is refused
@@ -114,13 +90,7 @@ std::string derive(connection *c) {
         c->subtitle.append(PASSWORD_HINT);
     }
 
-    for (const std::string &arg : c->argv) {
-        if (!c->command.empty()) {
-            c->command.push_back(' ');
-        }
-        append_shell_word(&c->command, arg);
-    }
-
+    c->command = str_shell_command(c->argv);
     return {};
 }
 

@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 39, 2026-12-14. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 40, 2026-12-14. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -385,6 +385,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | Service | Callable from | Meaning |
 |---|---|---|
 | read setting | any thread | Look up a settings key as a string or a list of strings. |
+| setting count | any thread | Number of values of a settings key, 1 for a string and 0 for an empty list. Reports an absent or null key as absent, which tells it apart from an empty list. |
 | item cap | any thread | Effective item cap of the instance's section, letting the plugin stop searching early. |
 | private directory | any thread | Path of the instance's writable directory (section 6.2). |
 | config directory | any thread | Directory containing the configuration file, for resolving relative paths in settings. |

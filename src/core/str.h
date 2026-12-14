@@ -117,11 +117,50 @@ inline std::string str_path_join(std::string_view dir, std::string_view relative
     return out;
 }
 
+// arg as one POSIX shell word: bare when made only of ASCII letters, digits and _@%+=:,./-,
+// otherwise in single quotes with each ' as '\''
+inline void str_append_shell_word(std::string *out, std::string_view arg) {
+    constexpr std::string_view SAFE_PUNCTUATION = "_@%+=:,./-";
+    const auto safe = [SAFE_PUNCTUATION](char c) {
+        return str_ascii_alpha(c) || str_ascii_digit(c) || SAFE_PUNCTUATION.find(c) != std::string_view::npos;
+    };
+    bool bare = !arg.empty();
+    for (const char c : arg) {
+        bare = bare && safe(c);
+    }
+    if (bare) {
+        out->append(arg);
+        return;
+    }
+    out->push_back('\'');
+    for (const char c : arg) {
+        if (c == '\'') {
+            out->append("'\\''");
+        } else {
+            out->push_back(c);
+        }
+    }
+    out->push_back('\'');
+}
+
+// argv as a POSIX shell command line, its words joined by single spaces
+inline std::string str_shell_command(std::span<const std::string> argv) {
+    std::string out;
+    for (const std::string &arg : argv) {
+        if (!out.empty()) {
+            out.push_back(' ');
+        }
+        str_append_shell_word(&out, arg);
+    }
+    return out;
+}
+
 // a path setting with a leading "~" expanded and a relative path resolved against the config
-// directory, without trailing slashes. empty when the setting is absent or empty
-inline std::string str_setting_path(const kbl_host *host, kbl_instance *instance, std::string_view key) {
+// directory, without trailing slashes. index selects a list element. empty when the setting is
+// absent or empty
+inline std::string str_setting_path(const kbl_host *host, kbl_instance *instance, std::string_view key, u32 index = 0) {
     kbl_str value{};
-    if (!host->setting(instance, str_from(key), 0, &value) || value.len == 0) {
+    if (!host->setting(instance, str_from(key), index, &value) || value.len == 0) {
         return {};
     }
     std::string path = str_expand_path(host, instance, str_view(value));

@@ -12,6 +12,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <mutex>
@@ -26,7 +27,8 @@ struct test_recorder final {
     std::string plugin; // the descriptor id, which is also the translation domain
     // a key given several times is a list, in order
     std::vector<std::pair<std::string, std::string>> settings;
-    std::vector<std::string> languages; // canonical tags, as the host resolves them
+    std::vector<std::string> empty_lists; // keys set to [], absent from settings
+    std::vector<std::string> languages;   // canonical tags, as the host resolves them
     u32 item_cap = 100;
     std::string private_dir;
     std::string config_dir = "/config";
@@ -72,6 +74,16 @@ inline kbl_host test_plugin_host() {
             }
         }
         return false;
+    };
+    host.setting_count = +[](kbl_instance *instance, kbl_str key, u32 *count) {
+        const test_recorder &rec = *test_recorder_of(instance);
+        u32 seen = 0;
+        for (const auto &[name, value] : rec.settings) {
+            seen += name == str_view(key) ? 1 : 0;
+        }
+        *count = seen;
+        return seen > 0 ||
+               std::find(rec.empty_lists.begin(), rec.empty_lists.end(), str_view(key)) != rec.empty_lists.end();
     };
     host.language = +[](kbl_instance *instance, u32 index, kbl_str *out) {
         const std::vector<std::string> &languages = test_recorder_of(instance)->languages;

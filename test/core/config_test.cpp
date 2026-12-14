@@ -105,6 +105,7 @@ instances:
       player: mpv
       empty: ""
       unset:
+      none: []
 )yaml");
 
     INFO(dump(p));
@@ -145,7 +146,8 @@ instances:
     CHECK(videos.settings[0].values == std::vector<std::string>{"~/Videos", "/mnt/media/films"});
     CHECK(videos.settings[1].values == std::vector<std::string>{"mpv"});
     CHECK(videos.settings[2].values == std::vector<std::string>{""});
-    CHECK(videos.settings[3].key == "unset");
+    // a null value is absent, an empty list is kept
+    CHECK(videos.settings[3].key == "none");
     CHECK(videos.settings[3].values.empty());
 }
 
