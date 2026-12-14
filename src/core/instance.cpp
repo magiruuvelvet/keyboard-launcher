@@ -70,6 +70,7 @@ struct kbl_instance final {
     const kbl_plugin *plugin = nullptr;
     std::string domain;
     std::vector<config_setting> settings;
+    std::vector<std::string> languages;
     u32 item_cap = 0;
     std::string private_dir;
     std::string config_dir;
@@ -658,6 +659,14 @@ size_t host_expand_path(kbl_instance *instance, kbl_str path, char *out, size_t 
     return write_plugin_buffer(result, out, capacity);
 }
 
+bool host_language(kbl_instance *instance, u32 index, kbl_str *out) {
+    if (out == nullptr || index >= instance->languages.size()) {
+        return false;
+    }
+    *out = str_from(instance->languages[index]);
+    return true;
+}
+
 const kbl_host HOST_SERVICES = {
     host_setting,
     host_item_cap,
@@ -678,6 +687,7 @@ const kbl_host HOST_SERVICES = {
     host_translate,
     host_expand_path,
     filter_match,
+    host_language,
 };
 
 const kbl_host *host_services() {
@@ -727,6 +737,7 @@ instance_ptr instance_start(instance_params params) {
     instance->plugin = params.plugin;
     instance->domain = std::move(params.domain);
     instance->settings = std::move(params.settings);
+    instance->languages = std::move(params.languages);
     instance->item_cap = params.item_cap;
     instance->private_dir = std::move(params.private_dir);
     instance->config_dir = std::move(params.config_dir);

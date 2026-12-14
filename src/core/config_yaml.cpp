@@ -1,5 +1,6 @@
 #include "core/config.h"
 
+#include "core/i18n.h"
 #include "core/paths.h"
 #include "core/utf8.h"
 #include "core/yaml_doc.h"
@@ -575,7 +576,8 @@ id_type open_section(converter *c, id_type map, std::string_view key, std::span<
     return node;
 }
 
-constexpr std::string_view ROOT_KEYS[] = {"window", "mouse", "limits", "clipboard", "plugin_paths", "instances"};
+constexpr std::string_view ROOT_KEYS[] = {
+    "window", "language", "mouse", "limits", "clipboard", "plugin_paths", "instances"};
 constexpr std::string_view WINDOW_KEYS[] = {"width", "max_height", "top"};
 constexpr std::string_view MOUSE_KEYS[] = {"middle_click_paste"};
 constexpr std::string_view LIMITS_KEYS[] = {"items_per_section"};
@@ -587,6 +589,24 @@ constexpr std::string_view TRIGGER_KEYS[] = {"match", "pattern", "completion"};
 // in enum order of trigger_match and private_dir_kind
 constexpr std::string_view MATCH_NAMES[] = {"any", "prefix", "regex"};
 constexpr std::string_view PRIVATE_DIR_NAMES[] = {"temporary", "persistent"};
+
+constexpr std::string_view LANGUAGE_EXPECTED = "auto or a language tag such as de or pt-BR";
+
+void convert_language(converter *c, id_type root, config *out) {
+    const id_type node = find(*c, root, "language");
+    if (node == NO_NODE) {
+        return;
+    }
+    std::string text;
+    if (!read_scalar(c, node, "language", LANGUAGE_EXPECTED, &text)) {
+        return;
+    }
+    if (text == "auto") {
+        out->language.clear();
+    } else if (!i18n_tag_canonical(text, false, &out->language)) {
+        report_expected(c, node, "language", LANGUAGE_EXPECTED);
+    }
+}
 
 void convert_plugin_paths(converter *c, id_type root, config *out) {
     const yml::Tree &tree = *c->src->tree;
@@ -740,6 +760,7 @@ void convert_root(converter *c, id_type root, config *out) {
         read_int_key(c, window, "window", "max_height", &out->window_max_height);
         read_fraction_key(c, window, "window", "top", &out->window_top);
     }
+    convert_language(c, root, out);
     const id_type mouse = open_section(c, root, "mouse", MOUSE_KEYS);
     if (mouse != NO_NODE) {
         read_bool_key(c, mouse, "mouse", "middle_click_paste", &out->middle_click_paste);

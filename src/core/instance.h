@@ -19,6 +19,7 @@ struct instance_params final {
     const kbl_plugin *plugin = nullptr; // checked by plugin_read_descriptor
     std::string domain;                 // translation namespace of the plugin's messages
     std::vector<config_setting> settings;
+    std::vector<std::string> languages; // canonical tags, most preferred first
     u32 item_cap = 0;
     std::string private_dir;
     std::string config_dir;

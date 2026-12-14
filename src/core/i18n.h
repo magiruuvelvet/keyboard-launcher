@@ -5,6 +5,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // the translation namespace of the host and the built-in sources. plugin instances use their
 // descriptor id
@@ -32,3 +33,13 @@ bool i18n_translate(std::string_view domain, const i18n_message &message, std::s
 
 // a single form without placeholders. empty text stays empty
 std::string i18n_text(std::string_view domain, std::string_view context, std::string_view text);
+
+// a language of 2 or 3 letters, an optional script of 4 letters and an optional region of 2
+// letters or 3 digits, separated by '-' or '_', in any case. out receives the canonical tag:
+// language lowercase, script with an uppercase first letter, region uppercase. trailing subtags
+// that fit none of these fail the tag, or are dropped with cut
+bool i18n_tag_canonical(std::string_view text, bool cut, std::string *out);
+
+// the preferred languages. configured is a canonical tag that replaces the whole list, or empty
+// to take detected, the toolkit's list, cut to canonical tags with misfits and repeats dropped
+std::vector<std::string> i18n_resolve_languages(std::string_view configured, std::span<const std::string> detected);

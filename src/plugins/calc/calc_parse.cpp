@@ -48,10 +48,6 @@ bool is_lower(char c) {
     return c >= 'a' && c <= 'z';
 }
 
-bool is_letter(char c) {
-    return is_lower(c) || (c >= 'A' && c <= 'Z');
-}
-
 bool is_hex_digit(char c) {
     return str_ascii_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 }
@@ -289,7 +285,7 @@ void calc_parse(std::string_view text, calc_value *out, calc_parse_result *resul
     }
     skip_space(&p);
     if (p.pos < text.size()) {
-        if (!is_letter(text[p.pos])) {
+        if (!str_ascii_alpha(text[p.pos])) {
             return;
         }
         result->unit_part = text.substr(p.pos);

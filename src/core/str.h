@@ -25,8 +25,16 @@ constexpr bool str_ascii_digit(char c) {
     return c >= '0' && c <= '9';
 }
 
+constexpr bool str_ascii_alpha(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
 constexpr char str_ascii_lower(char c) {
     return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+constexpr char str_ascii_upper(char c) {
+    return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
 }
 
 // ASCII letters compare case-insensitively, all other bytes exactly

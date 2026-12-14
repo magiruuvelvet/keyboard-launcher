@@ -29,7 +29,57 @@ std::string render(
     return out;
 }
 
+// the canonical tag, or "<invalid>"
+std::string canonical(std::string_view text, bool cut) {
+    std::string out = "<invalid>";
+    i18n_tag_canonical(text, cut, &out);
+    return out;
+}
+
 } // namespace
+
+TEST_CASE("i18n: language tags are canonical in case", "[i18n]") {
+    for (const bool cut : {false, true}) {
+        INFO("cut " << cut);
+        CHECK(canonical("DE", cut) == "de");
+        CHECK(canonical("pt_br", cut) == "pt-BR");
+        CHECK(canonical("ZH-hANT-tw", cut) == "zh-Hant-TW");
+        CHECK(canonical("sr_latn", cut) == "sr-Latn");
+        CHECK(canonical("es-419", cut) == "es-419");
+        CHECK(canonical("fil", cut) == "fil");
+
+        // never a tag, whether cut or not
+        CHECK(canonical("", cut) == "<invalid>");
+        CHECK(canonical("C", cut) == "<invalid>");
+        CHECK(canonical("POSIX", cut) == "<invalid>");
+        CHECK(canonical("e1", cut) == "<invalid>");
+        CHECK(canonical("-de", cut) == "<invalid>");
+        CHECK(canonical("\xc3\xa4\xc3\xa4", cut) == "<invalid>");
+    }
+
+    // subtags of wrong length or position, a variant, an encoding
+    CHECK(canonical("en-USA", false) == "<invalid>");
+    CHECK(canonical("en-US-Latn", false) == "<invalid>");
+    CHECK(canonical("de-1996", false) == "<invalid>");
+    CHECK(canonical("ca-ES-valencia", false) == "<invalid>");
+    CHECK(canonical("de_DE.UTF-8", false) == "<invalid>");
+    CHECK(canonical("en-", false) == "<invalid>");
+
+    // a detected tag keeps what fits up to the first misfit
+    CHECK(canonical("en-USA", true) == "en");
+    CHECK(canonical("en-US-Latn", true) == "en-US");
+    CHECK(canonical("de-1996", true) == "de");
+    CHECK(canonical("ca-ES-valencia", true) == "ca-ES");
+    CHECK(canonical("de_DE.UTF-8", true) == "de");
+    CHECK(canonical("en-", true) == "en");
+}
+
+TEST_CASE("i18n: the configured language replaces the detected list", "[i18n]") {
+    const std::vector<std::string> detected{"en-US", "C", "de_de", "de-DE", "en", "EN-us", "ca-ES-valencia"};
+    CHECK(i18n_resolve_languages("", detected) == std::vector<std::string>{"en-US", "de-DE", "en", "ca-ES"});
+    CHECK(i18n_resolve_languages("pt-BR", detected) == std::vector<std::string>{"pt-BR"});
+    CHECK(i18n_resolve_languages("", {}).empty());
+}
 
 TEST_CASE("i18n: the source fallback picks one or other by count", "[i18n]") {
     CHECK(render("{count} file", {}, "{count} files", 0) == "0 files");

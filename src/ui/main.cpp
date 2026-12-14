@@ -13,13 +13,16 @@
 #include "ui/result_model.h"
 #include "ui/theme.h"
 
+#include <QByteArray>
 #include <QGuiApplication>
+#include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QString>
 #include <QVariant>
 #include <QWindow>
 
+#include <cstddef>
 #include <cstdio>
 #include <new>
 #include <span>
@@ -36,7 +39,6 @@
 
 #include <atomic>
 #include <cerrno>
-#include <cstddef>
 #include <memory>
 
 #include <signal.h>
@@ -242,6 +244,12 @@ int run_host(int argc, char **argv) {
     config_load(paths.config_file, paths.home, &params.cfg, &params.config_errors);
 
     QGuiApplication application{argc, argv};
+
+    // read once, after the application exists, since platform integrations may supply the list
+    for (const QString &tag : QLocale::system().uiLanguages()) {
+        const QByteArray utf8 = tag.toUtf8();
+        params.detected_languages.emplace_back(utf8.constData(), static_cast<std::size_t>(utf8.size()));
+    }
 
     // a resident host: only quit ends it
     QGuiApplication::setQuitOnLastWindowClosed(false);

@@ -64,6 +64,9 @@ struct host_params final {
     // diagnostics, until a reload succeeds
     std::vector<std::string> config_errors;
     std::vector<host_builtin> builtins;
+    // the preferred languages the GUI toolkit derives from the session, as it reports them. the
+    // configured language replaces them
+    std::vector<std::string> detected_languages;
     // the variables the host overrode on itself, restored for spawned processes
     env_snapshot env;
     HostSink *sink = nullptr; // required, outlives the host

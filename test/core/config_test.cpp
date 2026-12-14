@@ -239,6 +239,19 @@ instances:
     }
 }
 
+TEST_CASE("config: language is auto or a canonicalized tag", "[config]") {
+    CHECK(parse("").cfg.language.empty());
+    CHECK(parse("language: auto\n").cfg.language.empty());
+    CHECK(parse("language: \"PT_br\"\n").cfg.language == "pt-BR");
+
+    for (const std::string_view value : {"\"\"", "[de]", "de_DE.UTF-8", "Auto", "", "C"}) {
+        const parsed p = parse(std::string{"language: "} + std::string{value} + "\n");
+        INFO(value);
+        CHECK(has(p, 1, "language: expected auto or a language tag such as de or pt-BR"));
+        CHECK(p.diagnostics.size() == 1);
+    }
+}
+
 TEST_CASE("config: null lists and mappings count as absent", "[config]") {
     const parsed p = parse("window:\nplugin_paths:\ninstances: ~\n");
     INFO(dump(p));

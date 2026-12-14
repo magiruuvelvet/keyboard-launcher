@@ -26,6 +26,7 @@ struct test_recorder final {
     std::string plugin; // the descriptor id, which is also the translation domain
     // a key given several times is a list, in order
     std::vector<std::pair<std::string, std::string>> settings;
+    std::vector<std::string> languages; // canonical tags, as the host resolves them
     u32 item_cap = 100;
     std::string private_dir;
     std::string config_dir = "/config";
@@ -71,6 +72,14 @@ inline kbl_host test_plugin_host() {
             }
         }
         return false;
+    };
+    host.language = +[](kbl_instance *instance, u32 index, kbl_str *out) {
+        const std::vector<std::string> &languages = test_recorder_of(instance)->languages;
+        if (index >= languages.size()) {
+            return false;
+        }
+        *out = str_from(languages[index]);
+        return true;
     };
     host.item_cap = +[](kbl_instance *instance) {
         return test_recorder_of(instance)->item_cap;

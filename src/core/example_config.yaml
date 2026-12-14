@@ -7,6 +7,10 @@ window:
   # top edge as a fraction of the screen's available height, the default is one third
   top: 0.33
 
+# auto follows the desktop session, a tag such as "de" or "pt-BR" overrides it
+# for the window text and localized plugin data
+language: "auto"
+
 mouse:
   middle_click_paste: false
 

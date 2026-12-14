@@ -224,6 +224,10 @@ typedef struct kbl_host {
      * ASCII letters compare case-insensitively, all other bytes exactly. an empty filter matches.
      * strings are read by length, a null pointer counts as empty and null fields as none */
     bool (*filter_match)(kbl_str filter, const kbl_str *fields, uint32_t count);
+    /* the instance's preferred language tags in order, index 0 the most preferred, such as "de"
+     * or "pt-BR". false past the end, an empty list leaves only the plugin's source data. the
+     * string stays valid until destroy returns */
+    bool (*language)(kbl_instance *instance, uint32_t index, kbl_str *out);
 } kbl_host;
 
 /* all calls run serially on the instance's worker thread. host and instance stay valid until

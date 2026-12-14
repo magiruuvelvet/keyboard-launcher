@@ -13,6 +13,7 @@
 #include "core/wake.h"
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 
 #include <atomic>
 #include <new>
@@ -45,6 +46,8 @@ struct host final {
     host_paths paths;
     std::vector<host_builtin> builtins;
     config cfg; // of the running instances
+    std::vector<std::string> detected_languages;
+    std::vector<std::string> languages; // resolved from cfg and detected_languages
     std::vector<std::string> child_environment;
     wake_ptr wake;
     std::atomic<bool> pending{false};
@@ -161,6 +164,7 @@ bool load_instance(host *h, const config_instance &source, host_instance *out, s
     start.plugin = out->module.descriptor;
     start.domain = instance_domain(source, out->module);
     start.settings = source.settings;
+    start.languages = h->languages;
     start.item_cap = config_item_cap(h->cfg, source);
     start.private_dir = std::move(dir);
     start.config_dir = h->paths.config_dir;
@@ -184,6 +188,10 @@ std::string instance_failure(std::string_view name, std::string_view error) {
 // starts every instance of h->cfg in configured order. the load failures replace the host
 // diagnostics and the catalog
 void load_instances(host *h) {
+    h->languages = i18n_resolve_languages(h->cfg.language, h->detected_languages);
+    log_print(
+        "", "languages: {} ({})", h->languages.empty() ? "none" : fmt::format("{}", fmt::join(h->languages, ", ")),
+        h->cfg.language.empty() ? "auto" : "configured");
     std::vector<std::string> failures;
     std::vector<catalog_entry> entries;
     h->instances.reserve(h->cfg.instances.size());
@@ -505,6 +513,7 @@ host_ptr host_create(host_params params, std::string *error) {
     h->sink = params.sink;
     h->paths = std::move(params.paths);
     h->builtins = std::move(params.builtins);
+    h->detected_languages = std::move(params.detected_languages);
     h->child_environment = env_child_environment(params.env);
     h->wake = wake_open(error);
     if (h->wake == nullptr) {

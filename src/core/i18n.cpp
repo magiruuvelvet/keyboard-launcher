@@ -2,14 +2,18 @@
 
 #include "core/log.h"
 #include "core/plugin_abi.h"
+#include "core/str.h"
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -151,6 +155,85 @@ bool i18n_translate(std::string_view domain, const i18n_message &message, std::s
         log_print(domain, "source text '{}': {}", source, fault);
     }
     return true;
+}
+
+namespace {
+
+bool all_letters(std::string_view text) {
+    return std::all_of(text.begin(), text.end(), str_ascii_alpha);
+}
+
+bool all_digits(std::string_view text) {
+    return std::all_of(text.begin(), text.end(), str_ascii_digit);
+}
+
+// empty pieces stay, which makes "en-" and "-en" fail like any other misfit
+std::vector<std::string_view> split_subtags(std::string_view text) {
+    std::vector<std::string_view> parts;
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t end = text.find_first_of("-_", start);
+        if (end == std::string_view::npos) {
+            parts.push_back(text.substr(start));
+            return parts;
+        }
+        parts.push_back(text.substr(start, end - start));
+        start = end + 1;
+    }
+}
+
+} // namespace
+
+bool i18n_tag_canonical(std::string_view text, bool cut, std::string *out) {
+    const std::vector<std::string_view> parts = split_subtags(text);
+    const std::string_view language = parts[0];
+    if (language.size() < 2 || language.size() > 3 || !all_letters(language)) {
+        return false;
+    }
+
+    std::string tag;
+    for (const char c : language) {
+        tag.push_back(str_ascii_lower(c));
+    }
+    std::size_t i = 1;
+    if (i < parts.size() && parts[i].size() == 4 && all_letters(parts[i])) {
+        tag.push_back('-');
+        tag.push_back(str_ascii_upper(parts[i][0]));
+        for (const char c : parts[i].substr(1)) {
+            tag.push_back(str_ascii_lower(c));
+        }
+        ++i;
+    }
+    if (i < parts.size()) {
+        const std::string_view region = parts[i];
+        if ((region.size() == 2 && all_letters(region)) || (region.size() == 3 && all_digits(region))) {
+            tag.push_back('-');
+            for (const char c : region) {
+                tag.push_back(str_ascii_upper(c));
+            }
+            ++i;
+        }
+    }
+    if (i < parts.size() && !cut) {
+        return false;
+    }
+    *out = std::move(tag);
+    return true;
+}
+
+std::vector<std::string> i18n_resolve_languages(std::string_view configured, std::span<const std::string> detected) {
+    std::vector<std::string> out;
+    if (!configured.empty()) {
+        out.emplace_back(configured);
+        return out;
+    }
+    for (const std::string &text : detected) {
+        std::string tag;
+        if (i18n_tag_canonical(text, true, &tag) && std::find(out.begin(), out.end(), tag) == out.end()) {
+            out.push_back(std::move(tag));
+        }
+    }
+    return out;
 }
 
 std::string i18n_text(std::string_view domain, std::string_view context, std::string_view text) {

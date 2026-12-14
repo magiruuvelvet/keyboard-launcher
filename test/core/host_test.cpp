@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <mutex>
 #include <new>
@@ -279,6 +280,32 @@ kbl_plugin make_visible_plugin() {
 
 const kbl_plugin VISIBLE_PLUGIN = make_visible_plugin();
 
+// one item per preferred language, titled with its tag
+void lang_query(void *state, u64 generation, const kbl_match *) {
+    const echo_state *lang = static_cast<const echo_state *>(state);
+    std::vector<std::string> keys;
+    std::vector<kbl_str> tags;
+    kbl_str tag{};
+    for (u32 i = 0; i < 8 && lang->host->language(lang->instance, i, &tag); ++i) {
+        keys.push_back(fmt::format("l{}", i));
+        tags.push_back(tag);
+    }
+    std::vector<kbl_item> items(tags.size());
+    for (std::size_t i = 0; i < tags.size(); ++i) {
+        items[i].key = str_from(keys[i]);
+        items[i].title = tags[i];
+    }
+    lang->host->push_items(lang->instance, generation, items.data(), static_cast<u32>(items.size()));
+}
+
+kbl_plugin make_lang_plugin() {
+    kbl_plugin plugin = make_plugin(echo_create);
+    plugin.query = lang_query;
+    return plugin;
+}
+
+const kbl_plugin LANG_PLUGIN = make_lang_plugin();
+
 // the test sources followed by the real ones
 std::vector<host_builtin> make_builtins() {
     std::vector<host_builtin> out = {
@@ -287,6 +314,7 @@ std::vector<host_builtin> make_builtins() {
         {"refuse", &REFUSE_PLUGIN},
         {"dir", &DIR_PLUGIN},
         {"act", &ACT_PLUGIN},
+        {"lang", &LANG_PLUGIN},
     };
     const std::span<const host_builtin> real = builtin_table();
     out.insert(out.end(), real.begin(), real.end());
@@ -870,6 +898,13 @@ constexpr std::string_view ECHO_CONFIG = R"(instances:
       - match: "any"
 )";
 
+constexpr std::string_view LANG_CONFIG = R"(instances:
+  - name: "lang"
+    plugin: "builtin.lang"
+    triggers:
+      - match: "any"
+)";
+
 constexpr std::string_view QUIT_ECHO_CONFIG = R"(instances:
   - name: "quit"
     plugin: "builtin.quit"
@@ -939,6 +974,48 @@ TEST_CASE("host: reload over IPC, from a degraded start", "[host]") {
     CHECK(diagnostics(h.get()) == reply);
     CHECK(host_instance_count(h.get()) == 1);
     CHECK(titles(h.get(), 0) == std::vector<std::string>{"q"});
+}
+
+TEST_CASE("host: a reload switches the preferred languages of every instance", "[host]") {
+    const test_scratch_dir scratch;
+    const host_paths paths = scratch_paths(scratch.path);
+    std::string error;
+    REQUIRE(paths_make_dirs(paths.runtime_dir, &error));
+    REQUIRE(paths_make_dirs(paths.config_dir, &error));
+
+    TestSink sink;
+    host_params params;
+    params.paths = paths;
+    params.cfg.instances = {make_instance("lang", "builtin.lang", {make_trigger(trigger_match::any, "")})};
+    params.builtins = BUILTINS;
+    params.detected_languages = {"en_US", "C", "de"};
+    params.sink = &sink;
+    params.serve_ipc = true;
+    host_ptr h = host_create(std::move(params), &error);
+    REQUIRE(h != nullptr);
+
+    host_window_visible(h.get(), true);
+    host_set_query(h.get(), "q");
+    REQUIRE(pump(h.get(), [&h] {
+        return !host_section(h.get(), 0).items.empty();
+    }));
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"en-US", "de"});
+
+    test_write_file(paths.config_file, std::string{"language: \"FR_ca\"\n"} + std::string{LANG_CONFIG});
+    std::vector<std::string> reply;
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::reload, &reply) == ipc_client_status::ok);
+    REQUIRE(pump(h.get(), [&h] {
+        return !host_section(h.get(), 0).items.empty();
+    }));
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"fr-CA"});
+
+    // auto goes back to the list detected at startup
+    test_write_file(paths.config_file, std::string{"language: auto\n"} + std::string{LANG_CONFIG});
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::reload, &reply) == ipc_client_status::ok);
+    REQUIRE(pump(h.get(), [&h] {
+        return !host_section(h.get(), 0).items.empty();
+    }));
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"en-US", "de"});
 }
 
 TEST_CASE("builtins: quit and reload", "[host][builtin]") {

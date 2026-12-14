@@ -13,6 +13,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <functional>
 #include <mutex>
@@ -680,6 +681,21 @@ TEST_CASE("instance: expand path resolves a leading ~ into the plugin buffer", "
     std::memset(small, 'x', sizeof(small));
     CHECK(p.host->expand_path(p.instance, str_from("~/Videos"), small, sizeof(small)) == 14);
     CHECK(small[0] == 'x');
+}
+
+TEST_CASE("instance: language returns the preferred languages in order", "[instance]") {
+    probe p;
+    instance_params params = make_params(&p);
+    params.languages = {"de-AT", "en"};
+    instance_ptr instance = start(&p, std::move(params));
+
+    std::vector<std::string> seen;
+    kbl_str tag{};
+    for (u32 i = 0; i < 8 && p.host->language(p.instance, i, &tag); ++i) {
+        seen.push_back(std::string{str_view(tag)} + (tag.ptr[tag.len] == '\0' ? "|nul" : "|none"));
+    }
+    CHECK(seen == std::vector<std::string>{"de-AT|nul", "en|nul"});
+    CHECK_FALSE(p.host->language(p.instance, UINT32_MAX, &tag));
 }
 
 TEST_CASE("instance: destroy cancels a running query", "[instance]") {
