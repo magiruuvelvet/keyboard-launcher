@@ -100,14 +100,20 @@ inline std::string str_translate(
     return out;
 }
 
-// reports the translated text as a plugin diagnostic for generation and logs it, followed by cause
-// unless that is empty
+// reports the translated text as a plugin diagnostic for generation and returns it
+inline std::string str_diagnostic(
+    const kbl_host *host, kbl_instance *instance, u64 generation, std::string_view text,
+    std::span<const kbl_arg> args = {}) {
+    std::string message = str_translate(host, instance, text, args);
+    host->diagnostic(instance, generation, str_from(message));
+    return message;
+}
+
+// str_diagnostic, and logs the text followed by cause unless that is empty
 inline void str_report(
     const kbl_host *host, kbl_instance *instance, u64 generation, std::string_view text,
     std::span<const kbl_arg> args = {}, std::string_view cause = {}) {
-    const std::string message = str_translate(host, instance, text, args);
-    host->diagnostic(instance, generation, str_from(message));
-    std::string line = message;
+    std::string line = str_diagnostic(host, instance, generation, text, args);
     if (!cause.empty()) {
         line.append(": ").append(cause);
     }

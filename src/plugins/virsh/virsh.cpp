@@ -110,16 +110,6 @@ std::string take_last_error(int *code = nullptr) {
     return text;
 }
 
-void log_line(const virsh_state &s, std::string_view line) {
-    s.host->log(s.instance, str_from(line));
-}
-
-void fail(
-    const virsh_state &s, u64 generation, std::string_view text, std::span<const kbl_arg> args,
-    std::string_view cause) {
-    str_report(s.host, s.instance, generation, text, args, cause);
-}
-
 // false with the reason
 bool read_settings(const kbl_host *host, kbl_instance *instance, virsh_state *s, std::string *error) {
     kbl_str uri{};
@@ -194,7 +184,7 @@ virConnectPtr open_connection(const virsh_state &s, u64 generation) {
     virConnectPtr conn = virConnectOpenAuth(s.uri.c_str(), nullptr, 0);
     if (conn == nullptr) {
         const kbl_arg args[] = {{str_from("uri"), str_from(s.uri)}};
-        fail(s, generation, "Cannot connect to libvirt at {uri}", args, take_last_error());
+        str_report(s.host, s.instance, generation, "Cannot connect to libvirt at {uri}", args, take_last_error());
     }
     return conn;
 }
@@ -221,7 +211,9 @@ std::string address_of(const virsh_state &s, virDomainPtr dom) {
     virDomainInterfacePtr *interfaces = nullptr;
     const int count = virDomainInterfaceAddresses(dom, &interfaces, VIR_DOMAIN_INTERFACE_ADDRESSES_SRC_LEASE, 0);
     if (count < 0) {
-        log_line(s, "cannot read the addresses of " + std::string{virDomainGetName(dom)} + ": " + take_last_error());
+        const std::string line =
+            "cannot read the addresses of " + std::string{virDomainGetName(dom)} + ": " + take_last_error();
+        s.host->log(s.instance, str_from(line));
         return {};
     }
     const auto guard = scope_guard{[interfaces, count] {
@@ -256,7 +248,8 @@ std::string title_of(const virsh_state &s, virDomainPtr dom) {
         int code = VIR_ERR_OK;
         const std::string cause = take_last_error(&code);
         if (code != VIR_ERR_NO_DOMAIN_METADATA) {
-            log_line(s, "cannot read the title of " + std::string{virDomainGetName(dom)} + ": " + cause);
+            const std::string line = "cannot read the title of " + std::string{virDomainGetName(dom)} + ": " + cause;
+            s.host->log(s.instance, str_from(line));
         }
         return {};
     }
@@ -277,7 +270,9 @@ bool read_domain(const virsh_state &s, virDomainPtr dom, domain_entry *out) {
                       active >= 0 &&
                       (active == 0 || virDomainGetState(dom, &state, &reason, 0) == 0);
     if (!read) {
-        log_line(s, "skipped domain " + std::string{name != nullptr ? name : "?"} + ": " + take_last_error());
+        const std::string line =
+            "skipped domain " + std::string{name != nullptr ? name : "?"} + ": " + take_last_error();
+        s.host->log(s.instance, str_from(line));
         return false;
     }
 
@@ -292,7 +287,7 @@ bool read_domain(const virsh_state &s, virDomainPtr dom, domain_entry *out) {
 
     int autostart = 0;
     if (virDomainGetAutostart(dom, &autostart) < 0) {
-        log_line(s, "cannot read the autostart flag of " + out->name + ": " + take_last_error());
+        s.host->log(s.instance, str_from("cannot read the autostart flag of " + out->name + ": " + take_last_error()));
         autostart = 0;
     }
     out->autostart = autostart != 0;
@@ -330,24 +325,20 @@ struct item_texts final {
 };
 
 item_texts translate_texts(const virsh_state &s) {
-    const auto tr = [&s](std::string_view text) {
-        return str_translate(s.host, s.instance, text);
-    };
-
     item_texts texts;
     for (u32 i = 0; i < DOMAIN_STATE_COUNT; ++i) {
-        texts.states[i] = tr(IMAGE_SETTINGS[i].label);
+        texts.states[i] = str_translate(s.host, s.instance, IMAGE_SETTINGS[i].label);
     }
 
-    texts.autostart = tr("autostart");
-    texts.open = tr("Open in virt-viewer");
-    texts.boot = tr("Boot");
-    texts.shutdown = tr("Send shutdown request");
-    texts.reboot = tr("Send reboot request");
-    texts.copy_address = tr("Copy IP address");
-    texts.copy_name = tr("Copy name");
-    texts.copy_uuid = tr("Copy UUID");
-    texts.force_off = tr("Force off");
+    texts.autostart = str_translate(s.host, s.instance, "autostart");
+    texts.open = str_translate(s.host, s.instance, "Open in virt-viewer");
+    texts.boot = str_translate(s.host, s.instance, "Boot");
+    texts.shutdown = str_translate(s.host, s.instance, "Send shutdown request");
+    texts.reboot = str_translate(s.host, s.instance, "Send reboot request");
+    texts.copy_address = str_translate(s.host, s.instance, "Copy IP address");
+    texts.copy_name = str_translate(s.host, s.instance, "Copy name");
+    texts.copy_uuid = str_translate(s.host, s.instance, "Copy UUID");
+    texts.force_off = str_translate(s.host, s.instance, "Force off");
 
     return texts;
 }
@@ -467,7 +458,7 @@ void virsh_query(void *state, u64 generation, const kbl_match *match) {
 
     if (count < 0) {
         const kbl_arg args[] = {{str_from("uri"), str_from(s.uri)}};
-        fail(s, generation, "Cannot list the domains at {uri}", args, take_last_error());
+        str_report(s.host, s.instance, generation, "Cannot list the domains at {uri}", args, take_last_error());
         return;
     }
 
@@ -556,7 +547,9 @@ u32 virsh_invoke(void *state, kbl_str action_id, kbl_str item_key) {
     const auto report = [&s, &args](std::string_view text) -> u32 {
         int code = VIR_ERR_OK;
         const std::string cause = take_last_error(&code);
-        fail(s, s.generation, code == VIR_ERR_NO_DOMAIN ? "The domain {domain} no longer exists" : text, args, cause);
+        str_report(
+            s.host, s.instance, s.generation, code == VIR_ERR_NO_DOMAIN ? "The domain {domain} no longer exists" : text,
+            args, cause);
         return KBL_INVOKE_KEEP_RESULTS;
     };
 

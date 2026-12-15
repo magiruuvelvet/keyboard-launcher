@@ -98,10 +98,6 @@ struct unicode_state final {
     bool by_name; // mode "name", otherwise "notation"
 };
 
-std::string translate(const unicode_state &s, std::string_view text, std::span<const kbl_arg> args = {}) {
-    return str_translate(s.host, s.instance, text, args);
-}
-
 enum class parse_status {
     ok,
     empty,
@@ -232,8 +228,8 @@ void push_code_point(const unicode_state &s, u64 generation, UChar32 c) {
     if (c != 0 && !U_IS_SURROGATE(c)) {
         append_utf8(&character, c);
     }
-    const std::string copy_character = translate(s, "Copy character");
-    const std::string copy_name = translate(s, "Copy name");
+    const std::string copy_character = str_translate(s.host, s.instance, "Copy character");
+    const std::string copy_name = str_translate(s.host, s.instance, "Copy name");
 
     const kbl_str payloads[] = {str_from(character), str_from(title)};
     kbl_action actions[2] = {};
@@ -259,12 +255,6 @@ void push_code_point(const unicode_state &s, u64 generation, UChar32 c) {
     item.actions = actions;
     item.action_count = action_count;
     s.host->push_items(s.instance, generation, &item, 1);
-}
-
-void report(const unicode_state &s, u64 generation, std::string_view text, std::string_view digits) {
-    const kbl_arg args[] = {{str_from("digits"), str_from(digits)}};
-    const std::string message = translate(s, text, args);
-    s.host->diagnostic(s.instance, generation, str_from(message));
 }
 
 struct name_scan final {
@@ -368,19 +358,22 @@ void unicode_query(void *state, u64 generation, const kbl_match *match) {
     }
     const std::string_view digits = captured ? str_view(match->captures[1]) : std::string_view{};
 
+    const kbl_arg args[] = {{str_from("digits"), str_from(digits)}};
     u32 value = 0;
     switch (parse_code_point(digits, &value)) {
         case parse_status::ok:
             push_code_point(s, generation, static_cast<UChar32>(value));
             break;
         case parse_status::not_hex:
-            report(s, generation, "U+{digits} holds a character that is not a hexadecimal digit", digits);
+            str_diagnostic(
+                s.host, s.instance, generation, "U+{digits} holds a character that is not a hexadecimal digit", args);
             break;
         case parse_status::too_long:
-            report(s, generation, "U+{digits} has more than six hexadecimal digits", digits);
+            str_diagnostic(s.host, s.instance, generation, "U+{digits} has more than six hexadecimal digits", args);
             break;
         case parse_status::too_large:
-            report(s, generation, "U+{digits} lies beyond U+10FFFF, the last code point", digits);
+            str_diagnostic(
+                s.host, s.instance, generation, "U+{digits} lies beyond U+10FFFF, the last code point", args);
             break;
         case parse_status::empty:
         default:

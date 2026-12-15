@@ -63,10 +63,6 @@ struct desktop_entries_state final {
     std::vector<app> apps;
 };
 
-void log_line(const desktop_entries_state &s, std::string_view message) {
-    s.host->log(s.instance, str_from(message));
-}
-
 // reads a list setting into a template. placeholder may stand alone in a slot other than the
 // first, or also inside other text when embedded. false with the reason
 bool read_template(
@@ -281,7 +277,7 @@ void add_desktop_actions(
     for (const std::string &id : ids) {
         // the last slot stays free for "Copy command"
         if (a->actions.size() + 1 >= KBL_MAX_ACTIONS) {
-            log_line(s, path + ": action " + id + " exceeds the action limit and is left out");
+            s.host->log(s.instance, str_from(path + ": action " + id + " exceeds the action limit and is left out"));
             continue;
         }
 
@@ -291,13 +287,13 @@ void add_desktop_actions(
 
         const auto found = std::find_if(file.actions.begin(), file.actions.end(), same_id);
         if (found == file.actions.end()) {
-            log_line(s, path + ": action " + id + " has no group and is left out");
+            s.host->log(s.instance, str_from(path + ": action " + id + " has no group and is left out"));
             continue;
         }
 
         const desktop_group &group = found->second;
         if (group.name.plain.empty() || group.exec.empty()) {
-            log_line(s, path + ": action " + id + " lacks Name or Exec and is left out");
+            s.host->log(s.instance, str_from(path + ": action " + id + " lacks Name or Exec and is left out"));
             continue;
         }
 
@@ -305,7 +301,7 @@ void add_desktop_actions(
         action.label = desktop_unescape(group.name.value());
         action.cwd = cwd;
         if (!exec_argv(s, group.exec, fields, in_terminal, &action.argv)) {
-            log_line(s, path + ": action " + id + " has an invalid Exec and is left out");
+            s.host->log(s.instance, str_from(path + ": action " + id + " has an invalid Exec and is left out"));
             continue;
         }
 
@@ -317,14 +313,14 @@ void add_desktop_actions(
 std::optional<app> load_entry(const desktop_entries_state &s, const std::string &path, std::string_view file_name) {
     const std::optional<std::string> text = read_file(path);
     if (!text.has_value()) {
-        log_line(s, path + ": cannot read the file: " + std::strerror(errno));
+        s.host->log(s.instance, str_from(path + ": cannot read the file: " + std::strerror(errno)));
         return std::nullopt;
     }
 
     desktop_file file;
     std::string problem;
     if (!desktop_file_parse(*text, s.locales, &file, &problem)) {
-        log_line(s, path + ": skipped, " + problem);
+        s.host->log(s.instance, str_from(path + ": skipped, " + problem));
         return std::nullopt;
     }
 
@@ -339,12 +335,12 @@ std::optional<app> load_entry(const desktop_entries_state &s, const std::string 
     }
 
     if (!file.has_entry || desktop_unescape(entry.type) != "Application") {
-        log_line(s, path + ": skipped, Type is not Application");
+        s.host->log(s.instance, str_from(path + ": skipped, Type is not Application"));
         return std::nullopt;
     }
 
     if (entry.name.plain.empty() || entry.exec.empty()) {
-        log_line(s, path + ": skipped, Name or Exec is missing");
+        s.host->log(s.instance, str_from(path + ": skipped, Name or Exec is missing"));
         return std::nullopt;
     }
 
@@ -357,7 +353,7 @@ std::optional<app> load_entry(const desktop_entries_state &s, const std::string 
 
     const std::string icon = desktop_unescape(entry.icon);
     if (!icon_image(s, icon, &a, &problem)) {
-        log_line(s, path + ": " + problem);
+        s.host->log(s.instance, str_from(path + ": " + problem));
     }
 
     // a relative Path leaves out every action that spawns an Exec
@@ -369,10 +365,11 @@ std::optional<app> load_entry(const desktop_entries_state &s, const std::string 
         cwd = str_expand_path(s.host, s.instance, work_dir);
         if (!cwd.starts_with('/')) {
             if (!s.launcher.has_value()) {
-                log_line(s, path + ": skipped, Path " + work_dir + " is relative");
+                s.host->log(s.instance, str_from(path + ": skipped, Path " + work_dir + " is relative"));
                 return std::nullopt;
             }
-            log_line(s, path + ": Path " + work_dir + " is relative, the desktop actions are left out");
+            s.host->log(
+                s.instance, str_from(path + ": Path " + work_dir + " is relative, the desktop actions are left out"));
             spawns_exec = false;
             cwd.clear();
         }
@@ -386,7 +383,7 @@ std::optional<app> load_entry(const desktop_entries_state &s, const std::string 
     } else if (exec_argv(s, entry.exec, fields, in_terminal, &launch.argv)) {
         launch.cwd = cwd;
     } else {
-        log_line(s, path + ": skipped, Exec is invalid");
+        s.host->log(s.instance, str_from(path + ": skipped, Exec is invalid"));
         return std::nullopt;
     }
 
@@ -419,7 +416,7 @@ void scan(desktop_entries_state *s, std::vector<std::string> *failed) {
     for (const std::string &dir_path : s->directories) {
         DIR *dir = ::opendir(dir_path.c_str());
         if (dir == nullptr) {
-            log_line(*s, "cannot read" + dir_path + ": " + std::strerror(errno));
+            s->host->log(s->instance, str_from("cannot read " + dir_path + ": " + std::strerror(errno)));
             failed->push_back(dir_path);
             continue;
         }
@@ -488,8 +485,7 @@ void desktop_entries_query(void *state, u64 generation, const kbl_match *match) 
         s.scanned = failed.empty();
         for (const std::string &dir : failed) {
             const kbl_arg args[] = {{str_from("path"), str_from(dir)}};
-            const std::string message = str_translate(s.host, s.instance, "Cannot read the directory {path}", args);
-            s.host->diagnostic(s.instance, generation, str_from(message));
+            str_diagnostic(s.host, s.instance, generation, "Cannot read the directory {path}", args);
         }
     }
 

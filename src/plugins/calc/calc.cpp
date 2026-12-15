@@ -28,36 +28,28 @@ struct copy_action final {
     std::string payload;
 };
 
-std::string translate(const calc_state &s, std::string_view text, std::span<const kbl_arg> args = {}) {
-    return str_translate(s.host, s.instance, text, args);
-}
-
-void report(const calc_state &s, u64 generation, std::string_view text, std::span<const kbl_arg> args = {}) {
-    const std::string message = translate(s, text, args);
-    s.host->diagnostic(s.instance, generation, str_from(message));
-}
-
 void report_error(const calc_state &s, u64 generation, calc_error error, std::string_view function) {
     switch (error) {
         case calc_error::division_by_zero:
-            report(s, generation, "Division by zero");
+            str_diagnostic(s.host, s.instance, generation, "Division by zero");
             break;
         case calc_error::zero_negative_power:
-            report(s, generation, "Zero raised to a negative power");
+            str_diagnostic(s.host, s.instance, generation, "Zero raised to a negative power");
             break;
         case calc_error::negative_base:
-            report(s, generation, "A negative number raised to a non-integer power has no real result");
+            str_diagnostic(
+                s.host, s.instance, generation, "A negative number raised to a non-integer power has no real result");
             break;
         case calc_error::domain:
             if (function.empty()) {
-                report(s, generation, "The result is not a real number");
+                str_diagnostic(s.host, s.instance, generation, "The result is not a real number");
             } else {
                 const kbl_arg args[] = {{str_from("function"), str_from(function)}};
-                report(s, generation, "{function} has no real result for this argument", args);
+                str_diagnostic(s.host, s.instance, generation, "{function} has no real result for this argument", args);
             }
             break;
         case calc_error::overflow:
-            report(s, generation, "The result is too large");
+            str_diagnostic(s.host, s.instance, generation, "The result is too large");
             break;
         case calc_error::none:
         default:
@@ -144,7 +136,8 @@ void push_result(const calc_state &s, u64 generation, calc_value *v, std::string
     if (approximation.empty() && title == subtitle) {
         return;
     }
-    const copy_action copies[] = {{translate(s, "Copy"), title}, {translate(s, "Copy approximation"), approximation}};
+    const copy_action copies[] = {{str_translate(s.host, s.instance, "Copy"), title},
+        {str_translate(s.host, s.instance, "Copy approximation"), approximation}};
     const std::size_t count = approximation.empty() ? 1 : 2;
     push_item(s, generation, "result", title, subtitle, completion_form(title), std::span{copies, count});
 }
@@ -167,8 +160,9 @@ bool push_conversion(
     const std::string symbol{to.symbol};
     const std::string title = value + " " + symbol;
     std::string subtitle = rounded ? std::string{APPROX_MARK} : std::string{};
-    subtitle += translate(s, to.name);
-    const copy_action copies[] = {{translate(s, "Copy"), value}, {translate(s, "Copy with unit"), title}};
+    subtitle += str_translate(s.host, s.instance, to.name);
+    const copy_action copies[] = {{str_translate(s.host, s.instance, "Copy"), value},
+        {str_translate(s.host, s.instance, "Copy with unit"), title}};
     push_item(s, generation, symbol, title, subtitle, completion_form(exact) + " " + symbol, copies);
     return true;
 }
@@ -177,18 +171,18 @@ void push_base(const calc_state &s, u64 generation, calc_value *v, const calc_ba
     calc_settle(v);
     if (!calc_is_integer(*v)) {
         const kbl_arg args[] = {{str_from("base"), str_from(base.symbol)}};
-        report(s, generation, "Only an exact integer converts to {base}", args);
+        str_diagnostic(s.host, s.instance, generation, "Only an exact integer converts to {base}", args);
         return;
     }
     const std::string title = calc_base_text(*v, base.radix);
-    const std::string subtitle = translate(s, base.name);
-    const copy_action copies[] = {{translate(s, "Copy"), title}};
+    const std::string subtitle = str_translate(s.host, s.instance, base.name);
+    const copy_action copies[] = {{str_translate(s.host, s.instance, "Copy"), title}};
     push_item(s, generation, base.symbol, title, subtitle, completion_form(title), copies);
 }
 
 void report_mismatch(const calc_state &s, u64 generation, std::string_view source, std::string_view target) {
     const kbl_arg args[] = {{str_from("source"), str_from(source)}, {str_from("target"), str_from(target)}};
-    report(s, generation, "{source} doesn't convert to {target}", args);
+    str_diagnostic(s.host, s.instance, generation, "{source} doesn't convert to {target}", args);
 }
 
 void run_units(const calc_state &s, u64 generation, calc_value *v, const calc_parse_result &parsed) {
@@ -231,7 +225,7 @@ void run_units(const calc_state &s, u64 generation, calc_value *v, const calc_pa
             return;
         }
         const kbl_arg args[] = {{str_from("target"), str_from(target)}};
-        report(s, generation, "Converting to {target} needs a unit after the number", args);
+        str_diagnostic(s.host, s.instance, generation, "Converting to {target} needs a unit after the number", args);
         return;
     }
     if (!target.empty()) {

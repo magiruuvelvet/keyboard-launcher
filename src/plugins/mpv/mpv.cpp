@@ -70,19 +70,6 @@ struct mpv_state final {
 #endif
 };
 
-void log_line(const mpv_state &s, const std::string &message) {
-    s.host->log(s.instance, str_from(message));
-}
-
-std::string translate(const mpv_state &s, std::string_view text, std::span<const kbl_arg> args = {}) {
-    return str_translate(s.host, s.instance, text, args);
-}
-
-void report(const mpv_state &s, u64 generation, std::string_view text, std::span<const kbl_arg> args = {}) {
-    const std::string message = translate(s, text, args);
-    s.host->diagnostic(s.instance, generation, str_from(message));
-}
-
 std::vector<std::string> read_words(
     const kbl_host *host, kbl_instance *instance, std::string_view key, std::string_view fallback) {
     kbl_str value{};
@@ -136,14 +123,14 @@ bool read_order(const kbl_host *host, kbl_instance *instance, mpv_state *s, std:
     }
 
     // ICU falls back silently, the logged data locale is the only sign of a missing tailoring
-    log_line(
-        *s, "collate order: tag \"" +
-                tag +
-                "\" from " +
-                std::string{source} +
-                ", ICU collation data \"" +
-                data_locale +
-                "\"");
+    const std::string line = "collate order: tag \"" +
+                             tag +
+                             "\" from " +
+                             std::string{source} +
+                             ", ICU collation data \"" +
+                             data_locale +
+                             "\"";
+    s->host->log(s->instance, str_from(line));
     return true;
 #else
     *error = "order \"collate\" needs ICU, which this build lacks";
@@ -211,21 +198,21 @@ bool ensure_library(mpv_state *s, u64 generation) {
     }
 
     if (s->scan.extensions.empty()) {
-        report(*s, generation, "No extensions are set, which leaves the library empty");
+        str_diagnostic(s->host, s->instance, generation, "No extensions are set, which leaves the library empty");
         return false;
     }
 
     std::string cause;
     std::vector<std::string> skipped;
     if (!mpv_library_scan(s->scan, &s->library, &cause, &skipped)) {
-        log_line(*s, cause);
+        s->host->log(s->instance, str_from(cause));
         const kbl_arg args[] = {{str_from("root"), str_from(s->scan.root)}};
-        report(*s, generation, "Cannot read the library at {root}", args);
+        str_diagnostic(s->host, s->instance, generation, "Cannot read the library at {root}", args);
         return false;
     }
 
     for (const std::string &reason : skipped) {
-        log_line(*s, "skipped: " + reason);
+        s->host->log(s->instance, str_from("skipped: " + reason));
     }
 
     switch (s->order) {
@@ -237,7 +224,7 @@ bool ensure_library(mpv_state *s, u64 generation) {
             if (mpv_collator_sort(s->collator, &s->library, &sort_cause)) {
                 break;
             }
-            log_line(*s, sort_cause + ", ordering bytewise");
+            s->host->log(s->instance, str_from(sort_cause + ", ordering bytewise"));
             mpv_library_sort_paths(&s->library);
             break;
         }
@@ -325,8 +312,9 @@ struct video_labels final {
 // pushes the videos in order, in batches that stop once the generation is canceled
 void push_videos(
     const mpv_state &s, u64 generation, std::span<const mpv_video *const> videos, std::string_view completion) {
-    const video_labels labels{translate(s, "Play"), translate(s, "Add to playlist"), translate(s, "Play in a loop"),
-        translate(s, "Open directory")};
+    const video_labels labels{str_translate(s.host, s.instance, "Play"),
+        str_translate(s.host, s.instance, "Add to playlist"), str_translate(s.host, s.instance, "Play in a loop"),
+        str_translate(s.host, s.instance, "Open directory")};
 
     for (std::size_t start = 0; start < videos.size(); start += PUSH_BATCH) {
         if (s.host->is_canceled(s.instance, generation)) {
@@ -380,19 +368,19 @@ void push_status(const mpv_state &s, u64 generation) {
     const mpv_ipc_result result = mpv_ipc_status(s.socket, s.timeout_ms, &status, &cause);
 
     if (result != mpv_ipc_result::ok) {
-        log_line(s, cause);
+        s.host->log(s.instance, str_from(cause));
         const kbl_arg args[] = {{str_from("socket"), str_from(s.socket)}};
-        report(
-            s, generation,
+        str_diagnostic(
+            s.host, s.instance, generation,
             result == mpv_ipc_result::unreachable ? "mpv is not reachable at {socket}"
                                                   : "mpv at {socket} doesn't answer",
             args);
         return;
     }
 
-    const std::string title = status.has_title ? status.title : translate(s, "Nothing is playing");
-    const std::string subtitle = translate(s, status.paused ? "Paused" : "Playing");
-    const std::string label = translate(s, "Toggle pause");
+    const std::string title = status.has_title ? status.title : str_translate(s.host, s.instance, "Nothing is playing");
+    const std::string subtitle = str_translate(s.host, s.instance, status.paused ? "Paused" : "Playing");
+    const std::string label = str_translate(s.host, s.instance, "Toggle pause");
 
     kbl_action action{};
     action.label = str_from(label);
@@ -451,7 +439,7 @@ void query_random(mpv_state *s, u64 generation, std::string_view filter, std::st
 void play(const mpv_state &s, const std::string &source, bool loop) {
     std::string cause;
     if (mpv_ipc_quit(s.socket, s.timeout_ms, &cause) == mpv_ipc_result::failed) {
-        log_line(s, cause + ", starting anyway");
+        s.host->log(s.instance, str_from(cause + ", starting anyway"));
     }
 
     const std::string ipc_server = "--input-ipc-server=" + s.socket;
@@ -487,7 +475,7 @@ void append(const mpv_state &s, const std::string &source) {
             break;
         case mpv_ipc_result::failed:
         default:
-            log_line(s, cause);
+            s.host->log(s.instance, str_from(cause));
             break;
     }
 }
@@ -497,7 +485,7 @@ void toggle_pause(const mpv_state &s) {
     const std::string_view command[] = {"cycle", "pause"};
 
     if (mpv_ipc_command(s.socket, s.timeout_ms, command, &cause) != mpv_ipc_result::ok) {
-        log_line(s, cause);
+        s.host->log(s.instance, str_from(cause));
     }
 }
 
@@ -582,7 +570,7 @@ u32 mpv_invoke(void *state, kbl_str action_id, kbl_str item_key) {
 
     const mpv_video *video = find_video(s, str_view(item_key));
     if (video == nullptr) {
-        log_line(s, "no video " + std::string{str_view(item_key)} + " in the library");
+        s.host->log(s.instance, str_from("no video " + std::string{str_view(item_key)} + " in the library"));
         return KBL_INVOKE_HIDE;
     }
     const std::string source = source_path(s, *video);
@@ -597,7 +585,7 @@ u32 mpv_invoke(void *state, kbl_str action_id, kbl_str item_key) {
         // nothing shown changes, and a re-run would replace the random picks
         return s.append_keeps_shown ? KBL_INVOKE_KEEP_RESULTS : KBL_INVOKE_HIDE;
     } else {
-        log_line(s, "unknown action " + std::string{id});
+        s.host->log(s.instance, str_from("unknown action " + std::string{id}));
     }
 
     return KBL_INVOKE_HIDE;

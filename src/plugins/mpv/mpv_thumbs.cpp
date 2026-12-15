@@ -62,10 +62,6 @@ namespace {
 // the thumbnailer reports through a callback without context, each thread logs for its own pool
 thread_local const mpv_thumbs *t_logging_pool = nullptr;
 
-void log_line(const mpv_thumbs &thumbs, const std::string &message) {
-    thumbs.host->log(thumbs.instance, str_from(message));
-}
-
 // 64-bit FNV-1a of the path as 16 lowercase hex digits, plus ".jpg"
 std::string thumbnail_name(std::string_view source) {
     constexpr u64 OFFSET_BASIS = 0xcbf29ce484222325ull;
@@ -112,21 +108,23 @@ bool generate(
     const mpv_thumbs &thumbs, video_thumbnailer *thumbnailer, const std::string &source, const std::string &thumbnail) {
     struct stat source_info{};
     if (::stat(source.c_str(), &source_info) != 0) {
-        log_line(thumbs, "no thumbnail for " + source + ": " + std::strerror(errno));
+        thumbs.host->log(thumbs.instance, str_from("no thumbnail for " + source + ": " + std::strerror(errno)));
         return false;
     }
 
     const std::string temporary = thumbnail + ".tmp";
     if (video_thumbnailer_generate_thumbnail_to_file(thumbnailer, source.c_str(), temporary.c_str()) != 0) {
         ::unlink(temporary.c_str());
-        log_line(thumbs, "no thumbnail for " + source + ": the thumbnailer failed");
+        thumbs.host->log(thumbs.instance, str_from("no thumbnail for " + source + ": the thumbnailer failed"));
         return false;
     }
 
     const timespec times[2] = {{0, UTIME_NOW}, source_info.st_mtim};
     if (::utimensat(AT_FDCWD, temporary.c_str(), times, 0) != 0 ||
         std::rename(temporary.c_str(), thumbnail.c_str()) != 0) {
-        log_line(thumbs, "no thumbnail for " + source + ": cannot store " + thumbnail + ": " + std::strerror(errno));
+        const std::string line =
+            "no thumbnail for " + source + ": cannot store " + thumbnail + ": " + std::strerror(errno);
+        thumbs.host->log(thumbs.instance, str_from(line));
         ::unlink(temporary.c_str());
         return false;
     }
@@ -146,7 +144,7 @@ void run_thread(mpv_thumbs *thumbs) {
     video_thumbnailer_set_log_callback(
         thumbnailer, +[](ThumbnailerLogLevel level, const char *message) {
             if (level == ThumbnailerLogLevelError && t_logging_pool != nullptr && message != nullptr) {
-                log_line(*t_logging_pool, std::string{"thumbnailer: "} + message);
+                t_logging_pool->host->log(t_logging_pool->instance, str_from(std::string{"thumbnailer: "} + message));
             }
         });
 

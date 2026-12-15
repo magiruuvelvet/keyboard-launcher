@@ -40,10 +40,6 @@ struct dns_state final {
     u32 icon_kind = KBL_IMAGE_ICON;
 };
 
-void log_line(const dns_state &s, std::string_view line) {
-    s.host->log(s.instance, str_from(line));
-}
-
 bool dns_create(const kbl_host *host, kbl_instance *instance, void **state) {
     dns_state *s = new (std::nothrow) dns_state{};
     if (s == nullptr) {
@@ -296,16 +292,13 @@ struct record_texts final {
 };
 
 record_texts translate_texts(const dns_state &s) {
-    const auto tr = [&s](std::string_view text) {
-        return str_translate(s.host, s.instance, text);
-    };
     record_texts texts;
-    texts.copy = tr("Copy");
-    texts.copy_ace = tr("Copy as punycode");
-    texts.look_up_a = tr("Look up A");
-    texts.look_up_aaaa = tr("Look up AAAA");
-    texts.look_up_ptr = tr("Look up PTR");
-    texts.copy_zone = tr("Copy as zone line");
+    texts.copy = str_translate(s.host, s.instance, "Copy");
+    texts.copy_ace = str_translate(s.host, s.instance, "Copy as punycode");
+    texts.look_up_a = str_translate(s.host, s.instance, "Look up A");
+    texts.look_up_aaaa = str_translate(s.host, s.instance, "Look up AAAA");
+    texts.look_up_ptr = str_translate(s.host, s.instance, "Look up PTR");
+    texts.copy_zone = str_translate(s.host, s.instance, "Copy as zone line");
     return texts;
 }
 
@@ -444,7 +437,7 @@ void lookup(const dns_state &s, u64 generation, const kbl_match &match) {
     std::vector<std::string> skipped;
     const dns_rows rows = dns_response_rows(response, type->value, name, &skipped);
     for (const std::string &line : skipped) {
-        log_line(s, line);
+        s.host->log(s.instance, str_from(line));
     }
     push_rows(s, generation, match, rows);
 }
