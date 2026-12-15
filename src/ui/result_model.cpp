@@ -27,7 +27,6 @@ constexpr std::string_view KEY_ENTER = "Enter";
 constexpr std::string_view KEY_TAB = "Tab";
 constexpr std::string_view KEY_ALT = "Alt";
 constexpr std::string_view KEY_ESC = "Esc";
-constexpr std::string_view LABEL_RUN = "run";
 constexpr std::string_view LABEL_COMPLETE = "complete";
 constexpr std::string_view LABEL_ACTIONS = "actions";
 constexpr std::string_view LABEL_HIDE = "hide";
@@ -65,8 +64,8 @@ QVariantMap hint_part(const QString &text, bool key) {
     return map;
 }
 
-// keys separated by KEY_SEPARATOR, then the label
-QVariantMap hint(std::initializer_list<std::string_view> keys, std::string_view label) {
+// keys separated by KEY_SEPARATOR, then the label as given
+QVariantMap hint_text(std::initializer_list<std::string_view> keys, const QString &label) {
     QVariantList parts;
     for (const std::string_view key : keys) {
         if (!parts.isEmpty()) {
@@ -74,10 +73,14 @@ QVariantMap hint(std::initializer_list<std::string_view> keys, std::string_view 
         }
         parts.push_back(hint_part(key_name(key), true));
     }
-    parts.push_back(hint_part(ui_text("footer", label), false));
+    parts.push_back(hint_part(label, false));
     QVariantMap map;
     map.insert(QStringLiteral("parts"), parts);
     return map;
+}
+
+QVariantMap hint(std::initializer_list<std::string_view> keys, std::string_view label) {
+    return hint_text(keys, ui_text("footer", label));
 }
 
 // nullptr when the host no longer has it, which a row can briefly outlive
@@ -342,7 +345,7 @@ void ResultModel::refresh_footer() {
     } else if (!this->rows.empty()) {
         const result_item *item = s.active ? item_at(this->h, s.instance, s.item) : nullptr;
         if (item != nullptr && !item->actions.empty()) {
-            next.push_back(hint({KEY_ENTER}, LABEL_RUN));
+            next.push_back(hint_text({KEY_ENTER}, ui_qstring(item->actions.front().label)));
         }
         if (item != nullptr && !item->completion.empty()) {
             next.push_back(hint({KEY_TAB}, LABEL_COMPLETE));
