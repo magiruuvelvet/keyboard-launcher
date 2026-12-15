@@ -19,6 +19,10 @@ kbd_launcher_platform_sources(wake_sources wake
     LINUX wake_linux.cpp
     BSD wake_pipe.cpp
 )
+kbd_launcher_platform_sources(nondumpable_sources nondumpable WHEN KBD_LAUNCHER_NONDUMPABLE
+    LINUX nondumpable_linux.cpp
+    FREEBSD nondumpable_freebsd.cpp
+)
 kbd_launcher_platform_sources(ipc_sources ipc
     LINUX ipc_posix.cpp ipc_peer_linux.cpp lock_posix.cpp
     BSD ipc_posix.cpp ipc_peer_getpeereid.cpp lock_posix.cpp
@@ -50,7 +54,12 @@ add_library(kbd_launcher_core STATIC
     ${open_sources}
     ${wake_sources}
     ${ipc_sources}
+    ${nondumpable_sources}
 )
+
+if(KBD_LAUNCHER_NONDUMPABLE)
+    target_compile_definitions(kbd_launcher_core PUBLIC KBD_LAUNCHER_NONDUMPABLE)
+endif()
 
 # src/ is the include root: "core/…", "ui/…"
 target_include_directories(kbd_launcher_core PUBLIC "${PROJECT_SOURCE_DIR}/src")

@@ -77,6 +77,8 @@ The order is the intended implementation order and may be resorted.
 
 ## Changelog
 
+- 2026-12-15: An opt-in `KBD_LAUNCHER_NONDUMPABLE` makes the process non-dumpable and untraceable through `prctl` on Linux and `procctl` on FreeBSD, instead of locking secret buffers in memory. Qt's text input keeps unlockable copies of prompt input, which only a process-wide switch covers. Other BSDs have no such switch, and `RLIMIT_CORE` would pass on to spawned processes. The option therefore fails the configure step there.
+
 - 2026-12-14: `dns` gains an `IDN` pseudo-type that converts a name between Unicode and punycode locally, titled with the converted form. Record items convert only names inside record data, which real zones rarely hold in punycode, so the conversion was otherwise out of reach.
 
 - 2026-12-14: `pass` links with `-z nodelete` and stays loaded across reloads. Unloading it on glibc took libsecret along while GObject kept its types registered. The next load then failed to register them again, which left the service unavailable or hung the host. Non-ELF systems fail the configure step for the plugin.

@@ -5,6 +5,7 @@
 #include "core/ipc.h"
 #include "core/lock.h"
 #include "core/log.h"
+#include "core/nondumpable.h"
 #include "core/paths.h"
 #include "plugins/builtin/builtin.h"
 #include "ui/app.h"
@@ -309,6 +310,13 @@ int run_host(int argc, char **argv) {
 } // namespace
 
 int main(int argc, char **argv) {
+#ifdef KBD_LAUNCHER_NONDUMPABLE
+    if (std::string error; !nondumpable_apply(&error)) {
+        log_write("", error);
+        return EXIT_NO_HOST;
+    }
+#endif
+
     if (argc == 1) {
         return run_host(argc, argv);
     }
