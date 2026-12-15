@@ -7,6 +7,8 @@ keyboard-launcher (working title) is a keyboard-driven launcher for desktops. Al
 > **Disclaimer:**
 > The public plugin ABI isn't stable yet and is subject to change without prior notice.
 
+Random screenshots can be found in [docs/screenshots/](./docs/screenshots/). Some of the screenshots were made with mock plugins for showcasing purposes only.
+
 > **Motivation:**
 > This application is a personal experiment and field test to develop a non-trivial C++ application fully with LLM assistance and almost no hand-written code, but strong and constant supervision and intervention. See [MOTIVATION.md](./MOTIVATION.md) for the full story.
 
