@@ -58,6 +58,7 @@ enum {
     KBL_ACTION_COPY = 3,
     KBL_ACTION_SET_QUERY = 4,
     KBL_ACTION_INVOKE = 5,
+    KBL_ACTION_PROMPT = 6,
 };
 
 /* kbl_action.flags */
@@ -65,8 +66,10 @@ enum {
     KBL_ACTION_SENSITIVE = 1, /* copy only */
 };
 
-/* args is the argv for spawn and exactly one element for every other kind: the path or URL,
- * the text, or the action id. cwd applies to spawn only */
+/* args is the argv for spawn, the action id and the prompt text for prompt, and exactly one
+ * element for every other kind: the path or URL, the text, or the action id. cwd applies to spawn
+ * only. prompt takes one line of masked input outside the query and hands it to submit, which a
+ * plugin offering it must have */
 typedef struct kbl_action {
     kbl_str label;
     uint32_t kind;
@@ -93,7 +96,7 @@ enum {
     KBL_LAYOUT_GRID = 1,
 };
 
-/* kbl_plugin.invoke return value. keep shown re-runs the current query as a new generation, keep
+/* kbl_plugin.invoke and kbl_plugin.submit return value. keep shown re-runs the current query as a new generation, keep
  * results keeps the current generation, its selection and its view as they are, and shows the
  * diagnostics reported during invoke. any other value hides */
 enum {
@@ -186,8 +189,8 @@ typedef struct kbl_host {
     kbl_str (*private_dir)(kbl_instance *instance);
     kbl_str (*config_dir)(kbl_instance *instance);
 
-    /* worker thread during invoke only. copies the action, a later call replaces it. an invoke
-     * action is rejected */
+    /* worker thread during invoke or submit only. copies the action, a later call replaces it.
+     * invoke and prompt actions are rejected */
     void (*follow_up)(kbl_instance *instance, const kbl_action *action);
     void (*log)(kbl_instance *instance, kbl_str message);
     bool (*is_canceled)(kbl_instance *instance, uint64_t generation);
@@ -203,9 +206,9 @@ typedef struct kbl_host {
     void (*set_image)(kbl_instance *instance, uint64_t generation, kbl_str key, uint32_t image_kind, kbl_str image);
 
     /* a non-selectable row at the top of the generation's section. an empty or invalid UTF-8
-     * message, or one beyond KBL_MAX_DIAGNOSTICS, is discarded. during invoke, those for the
-     * generation of the latest query are held until invoke returns, and are shown only when it
-     * returns KBL_INVOKE_KEEP_RESULTS without a follow-up */
+     * message, or one beyond KBL_MAX_DIAGNOSTICS, is discarded. during invoke or submit, those for
+     * the generation of the latest query are held until the call returns, and are shown only when
+     * it returns KBL_INVOKE_KEEP_RESULTS without a follow-up */
     void (*diagnostic)(kbl_instance *instance, uint64_t generation, kbl_str message);
 
     /* both return null on failure and fill error unless it is null. duplicate keys, invalid
@@ -252,7 +255,9 @@ typedef struct kbl_host {
 /* all calls run serially on the instance's worker thread. host and instance stay valid until
  * destroy returns. a false return from create disables the instance without a destroy call. the
  * plugin releases its partial state and logs why before returning. destroy stops and joins every
- * thread the plugin started. visible may be null */
+ * thread the plugin started. visible may be null, and submit when the plugin offers no prompt
+ * action. submit gets the entered text, empty or not, valid until it returns. the plugin keeps no
+ * reference to it and wipes any copy once it no longer needs it */
 typedef struct kbl_plugin {
     /* stays the first field in every ABI version, which lets the host check it before anything else */
     uint32_t abi_version;
@@ -264,6 +269,7 @@ typedef struct kbl_plugin {
     void (*query)(void *state, uint64_t generation, const kbl_match *match);
     uint32_t (*invoke)(void *state, kbl_str action_id, kbl_str item_key);
     void (*visible)(void *state, uint64_t generation, const kbl_str *keys, uint32_t count);
+    uint32_t (*submit)(void *state, kbl_str action_id, kbl_str item_key, kbl_str input);
 } kbl_plugin;
 
 typedef const kbl_plugin *(*kbl_plugin_entry_fn)(void);

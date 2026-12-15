@@ -75,6 +75,10 @@ public:
         this->events.push_back(fmt::format("query '{}'", query));
     }
 
+    void prompt_changed() override {
+        this->events.push_back("prompt");
+    }
+
     void clipboard_copy(std::string_view text, bool sensitive, u32 clear_seconds) override {
         this->events.push_back(fmt::format("copy '{}' {} {}", text, sensitive, clear_seconds));
     }
@@ -309,6 +313,50 @@ kbl_plugin make_lang_plugin() {
 
 const kbl_plugin LANG_PLUGIN = make_lang_plugin();
 
+// "<action id> <item key> <input>" per submit call, written by the worker
+std::mutex prompt_submits_mutex;
+std::vector<std::string> prompt_submits;
+
+// a locked item "k" with a prompt action, then a plain item "p"
+void prompt_query(void *state, u64 generation, const kbl_match *) {
+    echo_state *p = static_cast<echo_state *>(state);
+    p->generation = generation;
+    const kbl_str prompt_args[] = {str_from("unlock"), str_from("Passphrase")};
+    const kbl_action prompt = make_action(KBL_ACTION_PROMPT, prompt_args);
+    kbl_item items[2] = {};
+    items[0].key = str_from("k");
+    items[0].title = str_from("locked");
+    items[0].actions = &prompt;
+    items[0].action_count = 1;
+    items[1].key = str_from("p");
+    items[1].title = str_from("plain");
+    p->host->push_items(p->instance, generation, items, 2);
+}
+
+u32 prompt_submit(void *state, kbl_str action_id, kbl_str item_key, kbl_str input) {
+    const echo_state *p = static_cast<const echo_state *>(state);
+    const bool terminated = input.ptr != nullptr && input.ptr[input.len] == '\0';
+    {
+        const std::lock_guard<std::mutex> lock{prompt_submits_mutex};
+        prompt_submits.push_back(
+            fmt::format(
+                "{} {} {}{}", str_view(action_id), str_view(item_key), str_view(input),
+                terminated ? "" : " (unterminated)"));
+    }
+    p->host->diagnostic(p->instance, p->generation, str_from("submitted"));
+    return KBL_INVOKE_KEEP_RESULTS;
+}
+
+kbl_plugin make_prompt_plugin(bool submit) {
+    kbl_plugin plugin = make_plugin(echo_create);
+    plugin.query = prompt_query;
+    plugin.submit = submit ? prompt_submit : nullptr;
+    return plugin;
+}
+
+const kbl_plugin PROMPT_PLUGIN = make_prompt_plugin(true);
+const kbl_plugin NO_SUBMIT_PLUGIN = make_prompt_plugin(false);
+
 // the test sources followed by the real ones
 std::vector<host_builtin> make_builtins() {
     std::vector<host_builtin> out = {
@@ -318,6 +366,8 @@ std::vector<host_builtin> make_builtins() {
         {"dir", &DIR_PLUGIN},
         {"act", &ACT_PLUGIN},
         {"lang", &LANG_PLUGIN},
+        {"prompt", &PROMPT_PLUGIN},
+        {"no_submit", &NO_SUBMIT_PLUGIN},
     };
     const std::span<const host_builtin> real = builtin_table();
     out.insert(out.end(), real.begin(), real.end());
@@ -808,6 +858,116 @@ TEST_CASE("host: activation runs every action kind", "[host]") {
         CHECK_FALSE(host_shown(h.get()));
         CHECK(test_wait_for_file(paths_join(scratch.path, "spawned"), TEST_TIMEOUT_MS));
     }
+}
+
+namespace {
+
+std::vector<std::string> take_prompt_submits() {
+    const std::lock_guard<std::mutex> lock{prompt_submits_mutex};
+    std::vector<std::string> out = std::move(prompt_submits);
+    prompt_submits.clear();
+    return out;
+}
+
+// opens the prompt of item "k", the selected one, submits input and waits for the plugin's report
+void submit_prompt(host *h, std::string_view input) {
+    REQUIRE(host_activate(h, 0));
+    host_prompt_input(h, input);
+    REQUIRE(host_prompt_submit(h));
+    REQUIRE(pump(h, [h] {
+        const std::vector<std::string> &reports = host_section(h, 0).diagnostics;
+        return std::find(reports.begin(), reports.end(), "submitted") != reports.end();
+    }));
+}
+
+} // namespace
+
+TEST_CASE("host: prompt mode keeps its input away from the query and submits it", "[host]") {
+    const test_scratch_dir scratch;
+    TestSink sink;
+    config cfg;
+    cfg.instances = {
+        make_instance("prompt", "builtin.prompt", {make_trigger(trigger_match::any, "")}),
+        echo_any("echo"),
+    };
+    host_ptr h = start_host(scratch, std::move(cfg), &sink);
+    take_prompt_submits();
+    show_with_item(h.get(), "q");
+    REQUIRE(pump(h.get(), [&h] {
+        return !host_section(h.get(), 1).items.empty();
+    }));
+    const u64 generation = host_section(h.get(), 0).generation;
+    sink.events.clear();
+
+    CHECK(host_activate(h.get(), 0));
+    CHECK(sink.events == std::vector<std::string>{"prompt"});
+    u32 instance = 1;
+    std::string_view text;
+    REQUIRE(host_prompt(h.get(), &instance, &text));
+    CHECK(instance == 0);
+    CHECK(text == "Passphrase");
+
+    // neither the input nor an edit that would reach the query starts a generation
+    host_prompt_input(h.get(), "s3cret");
+    host_set_query(h.get(), "s3cret");
+    CHECK(host_section(h.get(), 0).generation == generation);
+    CHECK(host_section(h.get(), 1).generation == generation);
+    CHECK(titles(h.get(), 1) == std::vector<std::string>{"q"});
+    CHECK_FALSE(host_activate(h.get(), 0));
+    CHECK(sink.events == std::vector<std::string>{"prompt"});
+
+    SECTION("Enter submits the input and shows the query again") {
+        CHECK(host_prompt_submit(h.get()));
+        CHECK(sink.events == std::vector<std::string>{"prompt", "prompt", "query 'q'"});
+        CHECK_FALSE(host_prompt(h.get(), &instance, &text));
+        REQUIRE(pump(h.get(), [&h] {
+            return host_section(h.get(), 0).diagnostics.size() == 1;
+        }));
+        CHECK(take_prompt_submits() == std::vector<std::string>{"unlock k s3cret"});
+        // keep results resumed the generation the submit canceled
+        CHECK(host_section(h.get(), 0).generation == generation);
+        CHECK(titles(h.get(), 0) == std::vector<std::string>{"locked", "plain"});
+    }
+
+    SECTION("Esc restores the query and section without a submit") {
+        CHECK(host_prompt_cancel(h.get()));
+        CHECK_FALSE(host_prompt_cancel(h.get()));
+        CHECK(sink.events == std::vector<std::string>{"prompt", "prompt", "query 'q'"});
+        CHECK(host_section(h.get(), 0).generation == generation);
+        CHECK(titles(h.get(), 0) == std::vector<std::string>{"locked", "plain"});
+
+        // the worker runs calls in order, the canceled input would have arrived first
+        submit_prompt(h.get(), "");
+        CHECK(take_prompt_submits() == std::vector<std::string>{"unlock k "});
+    }
+
+    SECTION("hiding leaves prompt mode without a submit and clears the query") {
+        host_window_visible(h.get(), false);
+        CHECK_FALSE(host_prompt(h.get(), &instance, &text));
+        REQUIRE(sink.events.size() >= 4);
+        CHECK(
+            std::vector<std::string>(sink.events.begin(), sink.events.begin() + 3) ==
+            std::vector<std::string>{"prompt", "prompt", "query 'q'"});
+        CHECK(sink.events.back() == "query ''");
+
+        show_with_item(h.get(), "q");
+        submit_prompt(h.get(), "after");
+        CHECK(take_prompt_submits() == std::vector<std::string>{"unlock k after"});
+    }
+}
+
+TEST_CASE("host: a prompt item from a plugin without submit is dropped", "[host]") {
+    const test_scratch_dir scratch;
+    TestSink sink;
+    config cfg;
+    cfg.instances = {make_instance("no_submit", "builtin.no_submit", {make_trigger(trigger_match::any, "")})};
+    host_ptr h = start_host(scratch, std::move(cfg), &sink);
+
+    host_set_query(h.get(), "q");
+    REQUIRE(pump(h.get(), [&h] {
+        return !host_section(h.get(), 0).items.empty();
+    }));
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"plain"});
 }
 
 TEST_CASE("host: private directories", "[host]") {

@@ -1,8 +1,16 @@
 #include "ui/query_binder.h"
 
+#include "core/plugin_abi.h"
+
 #include <QMetaMethod>
 #include <QMetaObject>
 #include <QVariant>
+
+namespace {
+
+constexpr int QUERY_MAX_LENGTH = 32767;
+
+} // namespace
 
 QueryBinder::QueryBinder(QObject *parent) : QObject(parent) {}
 
@@ -25,6 +33,30 @@ void QueryBinder::set_target(QObject *target) {
         }
     }
     emit this->target_changed();
+}
+
+bool QueryBinder::prompting() const {
+    return this->prompt;
+}
+
+QString QueryBinder::placeholder() const {
+    return this->prompt_text;
+}
+
+// a UTF-16 code unit takes at most 3 UTF-8 bytes, which keeps prompt input within the host's byte
+// limit. the query keeps TextInput's default
+int QueryBinder::max_length() const {
+    return this->prompt ? static_cast<int>(KBL_MAX_STR_LEN / 3) : QUERY_MAX_LENGTH;
+}
+
+void QueryBinder::set_prompt(bool prompting, const QString &placeholder) {
+    const QString text = prompting ? placeholder : QString{};
+    if (prompting == this->prompt && text == this->prompt_text) {
+        return;
+    }
+    this->prompt = prompting;
+    this->prompt_text = text;
+    emit this->prompt_changed();
 }
 
 void QueryBinder::replace(const QString &text) {

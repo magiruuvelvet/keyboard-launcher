@@ -4,6 +4,7 @@
 #include "core/config.h"
 #include "core/plugin_abi.h"
 #include "core/results.h"
+#include "core/secret.h"
 #include "core/trigger.h"
 #include "core/types.h"
 #include "core/wake.h"
@@ -97,7 +98,11 @@ void instance_visible(kbl_instance *instance, u64 generation, std::vector<std::s
 // cancels the current generation and enqueues invoke
 void instance_invoke(kbl_instance *instance, std::string action_id, std::string item_key);
 
-// makes the generation an invoke canceled current again, as long as no other generation started
+// like instance_invoke, for submit. the input is wiped once submit returns, or when the call never
+// runs. ignored without a plugin submit function
+void instance_submit(kbl_instance *instance, std::string action_id, std::string item_key, SecretBuffer input);
+
+// makes the generation an invoke or submit canceled current again, as long as no other generation started
 // since. pushes stay closed, images and diagnostics are accepted again, and those staged while it
 // was canceled are lost, except the ones invoke_result carries. false when generation isn't the
 // canceled one

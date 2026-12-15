@@ -51,6 +51,15 @@ enum class key_command {
     menu_up,
     menu_down,
     menu_run,
+    submit_prompt,
+    cancel_prompt,
+};
+
+// what the window shows, which decides the keys
+enum class key_mode {
+    query,
+    menu, // the action menu is open
+    prompt,
 };
 
 struct key_action final {
@@ -63,7 +72,7 @@ struct key_state final {
     bool alt_pending = false;
 };
 
-key_action keys_press(key_state *s, const key_press &press, bool menu_open);
+key_action keys_press(key_state *s, const key_press &press, key_mode mode);
 
 // toggle_menu for the release of an Alt tap, otherwise pass
 key_command keys_release(key_state *s, key_name key);

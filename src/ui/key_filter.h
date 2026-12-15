@@ -16,6 +16,7 @@ public:
     virtual ~KeyTarget() = default;
 
     virtual bool menu_shown() const = 0;
+    virtual bool prompting() const = 0;
 
     // closes the menu if asked, then runs the command. false when the key still goes to the query
     // input

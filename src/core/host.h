@@ -40,8 +40,12 @@ public:
     virtual void window_hide() = 0;
 
     // the host replaced the query. the input takes the text over, which makes the host_set_query
-    // that may follow a no-op
+    // that may follow a no-op. leaving prompt mode reports the query it hid
     virtual void query_replaced(std::string_view query) = 0;
+
+    // prompt mode began or ended (see host_prompt). on entry the input clears itself, masks what is
+    // typed and reports edits through host_prompt_input
+    virtual void prompt_changed() = 0;
 
     // places text on the clipboard. a sensitive copy is marked for clipboard managers and given
     // up after clear_seconds if the selection still holds it
@@ -115,7 +119,8 @@ const config &host_config(const host *h);
 void host_window_visible(host *h, bool visible);
 
 // starts a new generation when query differs from the current one: a selected instance gets
-// it with a query call, every other instance's section is cleared
+// it with a query call, every other instance's section is cleared. ignored in prompt mode, which
+// keeps prompt input from ever becoming the query
 void host_set_query(host *h, std::string_view query);
 
 // the items of an instance's section that are shown or within the view's margin, as indices in
@@ -148,6 +153,24 @@ const result_item *host_selected_item(const host *h);
 bool host_complete(host *h);
 
 // runs action, 0 being the default, of the selected item: spawn, open and copy hide the window,
-// set_query replaces the query and invoke leaves the window to the plugin's result. false when
-// nothing is selected or the item has no such action
+// set_query replaces the query, invoke leaves the window to the plugin's result and prompt enters
+// prompt mode. false when nothing is selected, the item has no such action or a prompt is open
 bool host_activate(host *h, u32 action);
+
+// prompt mode: the query and its generation stay as they are behind one line of secret input for
+// the instance that owns the prompt action. hiding the window, a reload and disabling the instance
+// leave it without a submit. the host wipes its copy of the input whenever it ends
+
+// false outside prompt mode. text is the action's prompt text, valid until the next host call
+bool host_prompt(const host *h, u32 *instance, std::string_view *text);
+
+// replaces the input. ignored outside prompt mode and for text above KBL_MAX_STR_LEN bytes, which
+// keeps the previous input
+void host_prompt_input(host *h, std::string_view text);
+
+// leaves prompt mode and hands the input to the instance's submit like an invoke, which cancels
+// its generation. false outside prompt mode
+bool host_prompt_submit(host *h);
+
+// leaves prompt mode without a submit. false outside prompt mode
+bool host_prompt_cancel(host *h);

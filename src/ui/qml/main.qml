@@ -67,6 +67,17 @@ Window {
             height: Theme.input_height
             color: Theme.bg_input
 
+            // the prompt text, while the masked input is empty
+            Text {
+                anchors.fill: input
+                verticalAlignment: Text.AlignVCenter
+                visible: root.query_binder.prompting && input.length === 0
+                elide: Text.ElideRight
+                font: Theme.font_input
+                color: Theme.fg_dim
+                text: root.query_binder.placeholder
+            }
+
             TextInput {
                 id: input
                 anchors.fill: parent
@@ -74,6 +85,8 @@ Window {
                 anchors.rightMargin: Theme.input_padding_h
                 verticalAlignment: TextInput.AlignVCenter
                 focus: true
+                echoMode: root.query_binder.prompting ? TextInput.Password : TextInput.Normal
+                maximumLength: root.query_binder.max_length
                 font: Theme.font_input
                 color: Theme.fg
                 selectionColor: Theme.bg_selected

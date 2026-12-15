@@ -1,5 +1,6 @@
 #include "ui/app.h"
 
+#include "core/secret.h"
 #include "ui/image_provider.h"
 #include "ui/menu_model.h"
 #include "ui/menu_place.h"
@@ -210,8 +211,15 @@ bool App::start(host_params params, std::string *error) {
         this->edits = QObject::connect(this->binder, &QueryBinder::edited, this->window, [this](const QString &text) {
             this->close_menu();
             this->hide_label(true);
-            const QByteArray utf8 = text.toUtf8();
-            host_set_query(this->h.get(), std::string_view{utf8.constData(), static_cast<std::size_t>(utf8.size())});
+            QByteArray utf8 = text.toUtf8();
+            const std::string_view view{utf8.constData(), static_cast<std::size_t>(utf8.size())};
+            if (this->prompting()) {
+                host_prompt_input(this->h.get(), view);
+                // the only owner of the converted copy, which the host never sees again
+                secret_wipe(utf8.data(), static_cast<std::size_t>(utf8.size()));
+            } else {
+                host_set_query(this->h.get(), view);
+            }
         });
     }
 
@@ -575,10 +583,30 @@ void App::window_hide() {
     this->hide_window();
 }
 
+// the input holds the prompt meanwhile, leaving prompt mode reports the query again
 void App::query_replaced(std::string_view query) {
-    if (this->binder != nullptr) {
+    if (this->binder != nullptr && !this->prompting()) {
         this->binder->replace(ui_qstring(query));
     }
+}
+
+// entering clears the input before its length limit shrinks, which keeps a long query from being
+// cut into a first prompt edit
+void App::prompt_changed() {
+    u32 instance = 0;
+    std::string_view text;
+    const bool prompting = this->h != nullptr && host_prompt(this->h.get(), &instance, &text);
+    if (prompting) {
+        this->close_menu();
+        this->hide_label(false);
+        if (this->binder != nullptr) {
+            this->binder->replace(QString{});
+        }
+    }
+    if (this->binder != nullptr) {
+        this->binder->set_prompt(prompting, ui_qstring(text));
+    }
+    this->model->update();
 }
 
 void App::clipboard_copy(std::string_view text, bool sensitive, u32 clear_seconds) {
@@ -591,6 +619,12 @@ void App::quit_requested() {
 
 bool App::menu_shown() const {
     return this->menu_open;
+}
+
+bool App::prompting() const {
+    u32 instance = 0;
+    std::string_view text;
+    return this->h != nullptr && host_prompt(this->h.get(), &instance, &text);
 }
 
 // moves the view at once, a wheel notch by the desktop's lines per notch with a list row as the line
@@ -670,6 +704,16 @@ bool App::run_key(const key_action &action) {
             return true;
         case key_command::menu_run:
             this->run_menu_row(this->menu_model->highlighted());
+            return true;
+        case key_command::submit_prompt:
+            if (h != nullptr) {
+                host_prompt_submit(h);
+            }
+            return true;
+        case key_command::cancel_prompt:
+            if (h != nullptr) {
+                host_prompt_cancel(h);
+            }
             return true;
         case key_command::none:
         default:

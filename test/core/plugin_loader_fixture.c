@@ -39,6 +39,7 @@ static const kbl_plugin fixture_plugin = {
     fixture_query,
     fixture_invoke,
     NULL,
+    NULL,
 };
 
 #ifdef KBL_TEST_NO_ENTRY

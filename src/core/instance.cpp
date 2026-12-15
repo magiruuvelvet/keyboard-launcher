@@ -36,6 +36,7 @@ struct instance_task final {
         TASK_QUERY,
         TASK_VISIBLE,
         TASK_INVOKE,
+        TASK_SUBMIT,
         TASK_DESTROY,
     };
 
@@ -46,6 +47,7 @@ struct instance_task final {
     std::vector<std::string> strings; // keys for visible
     std::string action_id;
     std::string item_key;
+    SecretBuffer input; // submit only
 };
 
 // per-generation bookkeeping survives drains, updates is what the next drain hands over
@@ -107,7 +109,7 @@ struct kbl_instance final {
 
 namespace {
 
-// the instance whose invoke runs on this thread, which confines follow_up to it
+// the instance whose invoke or submit runs on this thread, which confines follow_up to it
 thread_local kbl_instance *invoking = nullptr;
 
 bool canceled(const kbl_instance *instance, u64 generation) {
@@ -262,13 +264,20 @@ void run_task(kbl_instance *instance, instance_task *task) {
             plugin->visible(instance->plugin_state, task->generation, keys.data(), static_cast<u32>(keys.size()));
             break;
         }
-        case instance_task::TASK_INVOKE: {
+        case instance_task::TASK_INVOKE:
+        case instance_task::TASK_SUBMIT: {
             instance->follow_up.reset();
             instance->request = host_request::none;
             invoking = instance;
             set_invoking(instance, true);
+            const kbl_str action_id = str_from(task->action_id);
+            const kbl_str item_key = str_from(task->item_key);
+            // instance_submit enqueues only for a plugin with submit
             const u32 disposition =
-                plugin->invoke(instance->plugin_state, str_from(task->action_id), str_from(task->item_key));
+                task->kind == instance_task::TASK_SUBMIT
+                    ? plugin->submit(instance->plugin_state, action_id, item_key, str_from(task->input.view()))
+                    : plugin->invoke(instance->plugin_state, action_id, item_key);
+            task->input = SecretBuffer{};
             std::vector<std::string> held = set_invoking(instance, false);
             invoking = nullptr;
 
@@ -393,8 +402,8 @@ void host_follow_up(kbl_instance *instance, const kbl_action *action) {
         log_print(instance->name, "follow_up discarded: {}", error);
         return;
     }
-    if (copy.kind == action_kind::invoke) {
-        log_print(instance->name, "follow_up discarded: invoke can't be a follow-up");
+    if (copy.kind == action_kind::invoke || copy.kind == action_kind::prompt) {
+        log_print(instance->name, "follow_up discarded: {} can't be a follow-up", results_kind_name(copy.kind));
         return;
     }
     instance->follow_up = std::move(copy);
@@ -446,6 +455,20 @@ u32 push_room(kbl_instance *instance, u64 generation) {
     return instance->item_cap - std::min(staging.accepted, instance->item_cap);
 }
 
+// a prompt action needs the plugin's submit to deliver its input
+bool prompts_submittable(const kbl_instance *instance, const result_item &item, std::string *error) {
+    if (instance->plugin->submit != nullptr) {
+        return true;
+    }
+    for (std::size_t i = 0; i < item.actions.size(); ++i) {
+        if (item.actions[i].kind == action_kind::prompt) {
+            *error = fmt::format("actions[{}] is a prompt, the plugin has no submit", i);
+            return false;
+        }
+    }
+    return true;
+}
+
 void host_push_items(kbl_instance *instance, u64 generation, const kbl_item *items, u32 count) {
     const u32 room = push_room(instance, generation);
     if (room == 0 || count == 0) {
@@ -462,7 +485,7 @@ void host_push_items(kbl_instance *instance, u64 generation, const kbl_item *ite
     for (u32 i = 0; i < count && copies.size() < room; ++i) {
         result_item item;
         std::string error;
-        if (results_copy_item(items[i], &item, &error)) {
+        if (results_copy_item(items[i], &item, &error) && prompts_submittable(instance, item, &error)) {
             copies.push_back(std::move(item));
         } else {
             log_print(instance->name, "item {} dropped: {}", i, error);
@@ -830,6 +853,21 @@ void instance_invoke(kbl_instance *instance, std::string action_id, std::string 
     task.kind = instance_task::TASK_INVOKE;
     task.action_id = std::move(action_id);
     task.item_key = std::move(item_key);
+    enqueue(instance, std::move(task));
+}
+
+// a task dropped by a closed queue wipes its input as it goes
+void instance_submit(kbl_instance *instance, std::string action_id, std::string item_key, SecretBuffer input) {
+    if (instance->plugin->submit == nullptr) {
+        return;
+    }
+    switch_generation(instance, 0, true);
+
+    instance_task task;
+    task.kind = instance_task::TASK_SUBMIT;
+    task.action_id = std::move(action_id);
+    task.item_key = std::move(item_key);
+    task.input = std::move(input);
     enqueue(instance, std::move(task));
 }
 

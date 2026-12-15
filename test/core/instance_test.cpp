@@ -536,6 +536,12 @@ TEST_CASE("instance: invoke cancels the generation and hands over a follow-up", 
             invoke.kind = KBL_ACTION_INVOKE;
             invoke.args = id;
             self->host->follow_up(self->instance, &invoke);
+            const kbl_str prompt_args[] = {str_from("again"), str_from("Passphrase")};
+            kbl_action prompt = action;
+            prompt.kind = KBL_ACTION_PROMPT;
+            prompt.args = prompt_args;
+            prompt.arg_count = 2;
+            self->host->follow_up(self->instance, &prompt);
             self->host->follow_up(self->instance, nullptr);
             return KBL_INVOKE_KEEP_SHOWN;
         }

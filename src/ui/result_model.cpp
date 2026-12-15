@@ -33,6 +33,8 @@ constexpr std::string_view LABEL_ACTIONS = "actions";
 constexpr std::string_view LABEL_HIDE = "hide";
 constexpr std::string_view LABEL_RUN_ACTION = "run action";
 constexpr std::string_view LABEL_CLOSE_MENU = "close menu";
+constexpr std::string_view LABEL_SUBMIT = "submit";
+constexpr std::string_view LABEL_CANCEL = "cancel";
 
 const QString KEY_SEPARATOR = QStringLiteral("/");
 
@@ -147,13 +149,20 @@ void ResultModel::build(std::vector<result_row> *next, std::vector<int> *next_he
         return;
     }
 
-    std::vector<const section *> sections;
-    const u32 count = host_instance_count(this->h);
-    sections.reserve(count);
-    for (u32 i = 0; i < count; ++i) {
-        sections.push_back(&host_section(this->h, i));
+    u32 prompt_instance = 0;
+    std::string_view prompt_text;
+    if (host_prompt(this->h, &prompt_instance, &prompt_text)) {
+        // the owning section's header alone
+        next->push_back(result_row{row_kind::header, prompt_instance, 0, 1});
+    } else {
+        std::vector<const section *> sections;
+        const u32 count = host_instance_count(this->h);
+        sections.reserve(count);
+        for (u32 i = 0; i < count; ++i) {
+            sections.push_back(&host_section(this->h, i));
+        }
+        rows_build(host_diagnostics(this->h), sections, this->columns, next);
     }
-    rows_build(host_diagnostics(this->h), sections, this->columns, next);
 
     const Theme &t = *this->theme;
     next_heights->reserve(next->size());
@@ -322,7 +331,12 @@ void ResultModel::repaint_selection(const selection &old) {
 void ResultModel::refresh_footer() {
     const selection &s = this->shown_selection;
     QVariantList next;
-    if (this->menu_open) {
+    u32 prompt_instance = 0;
+    std::string_view prompt_text;
+    if (this->h != nullptr && host_prompt(this->h, &prompt_instance, &prompt_text)) {
+        next.push_back(hint({KEY_ENTER}, LABEL_SUBMIT));
+        next.push_back(hint({KEY_ESC}, LABEL_CANCEL));
+    } else if (this->menu_open) {
         next.push_back(hint({KEY_ENTER}, LABEL_RUN_ACTION));
         next.push_back(hint({KEY_ALT, KEY_ESC}, LABEL_CLOSE_MENU));
     } else if (!this->rows.empty()) {

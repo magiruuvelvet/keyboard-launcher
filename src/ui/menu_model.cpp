@@ -22,6 +22,8 @@ std::string_view kind_source(action_kind kind) {
             return "query";
         case action_kind::invoke:
             return "plugin";
+        case action_kind::prompt:
+            return "prompt";
         default:
             return {};
     }

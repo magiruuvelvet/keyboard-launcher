@@ -1,6 +1,7 @@
 #include "ui/clipboard.h"
 
 #include "core/log.h"
+#include "core/secret.h"
 
 #include <QByteArray>
 #include <QClipboard>
@@ -13,7 +14,6 @@
 
 #include <algorithm>
 #include <climits>
-#include <cstddef>
 #include <new>
 #include <string>
 
@@ -36,11 +36,7 @@ public:
     explicit TextMimeData(std::string_view text, bool sensitive) : text(text), sensitive(sensitive) {}
 
     ~TextMimeData() override {
-        // volatile keeps the stores from being elided before the buffer is freed
-        volatile char *bytes = this->text.data();
-        for (std::size_t i = 0; i < this->text.size(); ++i) {
-            bytes[i] = 0;
-        }
+        secret_wipe(this->text.data(), this->text.size());
     }
 
     QStringList formats() const override {

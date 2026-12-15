@@ -14,6 +14,7 @@ enum class action_kind {
     copy,
     set_query,
     invoke,
+    prompt,
 };
 
 enum class section_layout {
@@ -21,7 +22,8 @@ enum class section_layout {
     grid,
 };
 
-// args is the argv for spawn and exactly one non-empty payload for every other kind
+// args is the argv for spawn, the action id and the prompt text for prompt, and exactly one
+// non-empty payload for every other kind
 struct result_action final {
     std::string label;
     action_kind kind = action_kind::spawn;
@@ -91,6 +93,9 @@ struct section_change final {
 // unspecified
 bool results_copy_action(const kbl_action &action, result_action *out, std::string *error);
 bool results_copy_item(const kbl_item &item, result_item *out, std::string *error);
+// the ABI's name of a kind, such as "set_query"
+const char *results_kind_name(action_kind kind);
+
 // kind is one of KBL_IMAGE_*, ignored for an empty ref
 bool results_copy_image(u32 kind, kbl_str ref, item_image *out, std::string *error);
 

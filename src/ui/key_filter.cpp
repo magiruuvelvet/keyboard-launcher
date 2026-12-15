@@ -161,7 +161,10 @@ bool KeyFilter::handle_press(QObject *watched, QEvent *event) {
     press.modifiers = modifiers_of(key->modifiers());
     press.repeat = key->isAutoRepeat();
 
-    const key_action action = keys_press(&this->state, press, this->target->menu_shown());
+    const key_mode mode = this->target->prompting()    ? key_mode::prompt
+                          : this->target->menu_shown() ? key_mode::menu
+                                                       : key_mode::query;
+    const key_action action = keys_press(&this->state, press, mode);
     const bool handled = this->target->run_key(action);
     if (handled || watched == this->window) {
         return handled;

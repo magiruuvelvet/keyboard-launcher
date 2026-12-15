@@ -56,12 +56,17 @@ bool kind_from(u32 value, action_kind *out) {
         case KBL_ACTION_INVOKE:
             *out = action_kind::invoke;
             return true;
+        case KBL_ACTION_PROMPT:
+            *out = action_kind::prompt;
+            return true;
         default:
             return false;
     }
 }
 
-const char *kind_name(action_kind kind) {
+} // namespace
+
+const char *results_kind_name(action_kind kind) {
     switch (kind) {
         case action_kind::spawn:
             return "spawn";
@@ -73,10 +78,14 @@ const char *kind_name(action_kind kind) {
             return "set_query";
         case action_kind::invoke:
             return "invoke";
+        case action_kind::prompt:
+            return "prompt";
         default:
             return "unknown";
     }
 }
+
+namespace {
 
 // prefix identifies the action in messages, such as "actions[2]."
 bool copy_action(const kbl_action &action, std::string_view prefix, result_action *out, std::string *error) {
@@ -85,7 +94,7 @@ bool copy_action(const kbl_action &action, std::string_view prefix, result_actio
         return false;
     }
 
-    const char *kind = kind_name(out->kind);
+    const char *kind = results_kind_name(out->kind);
     if (out->kind == action_kind::spawn) {
         if (action.arg_count == 0) {
             *error = fmt::format("{}args is empty, spawn needs an argv", prefix);
@@ -95,9 +104,13 @@ bool copy_action(const kbl_action &action, std::string_view prefix, result_actio
             *error = fmt::format("{}args has {} entries, the limit is {}", prefix, action.arg_count, +KBL_MAX_ARGS);
             return false;
         }
-    } else if (action.arg_count != 1) {
-        *error = fmt::format("{}args has {} entries, {} needs exactly 1", prefix, action.arg_count, kind);
-        return false;
+    } else {
+        const u32 payloads = out->kind == action_kind::prompt ? 2 : 1;
+        if (action.arg_count != payloads) {
+            *error =
+                fmt::format("{}args has {} entries, {} needs exactly {}", prefix, action.arg_count, kind, payloads);
+            return false;
+        }
     }
 
     if (action.args == nullptr) {
@@ -105,10 +118,13 @@ bool copy_action(const kbl_action &action, std::string_view prefix, result_actio
         return false;
     }
 
-    // the program for spawn, the only payload for every other kind
-    if (action.args[0].len == 0) {
-        *error = fmt::format("{}args[0] is empty, {} needs it", prefix, kind);
-        return false;
+    // the program for spawn, every payload of every other kind
+    const u32 required = out->kind == action_kind::spawn ? 1 : action.arg_count;
+    for (u32 i = 0; i < required; ++i) {
+        if (action.args[i].len == 0) {
+            *error = fmt::format("{}args[{}] is empty, {} needs it", prefix, i, kind);
+            return false;
+        }
     }
 
     if (!copy_required(action.label, prefix, "label", &out->label, error)) {

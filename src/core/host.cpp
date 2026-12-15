@@ -8,6 +8,7 @@
 #include "core/instance.h"
 #include "core/log.h"
 #include "core/plugin_loader.h"
+#include "core/secret.h"
 #include "core/spawn.h"
 #include "core/trigger.h"
 #include "core/wake.h"
@@ -17,6 +18,7 @@
 
 #include <atomic>
 #include <new>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -35,6 +37,14 @@ struct host_instance final {
     section results;
     u64 visible_generation = 0; // of visible_keys
     std::vector<std::string> visible_keys;
+};
+
+struct host_prompt_state final {
+    u32 instance = 0;
+    std::string action_id;
+    std::string item_key;
+    std::string text;
+    SecretBuffer input; // KBL_MAX_STR_LEN bytes, allocated once: edits never leave copies behind
 };
 
 } // namespace
@@ -62,6 +72,7 @@ struct host final {
     std::vector<const section *> sections; // into instances, which never grows between reloads
     std::vector<std::string> diagnostics;
     selection selected;
+    std::optional<host_prompt_state> prompt;
 };
 
 namespace {
@@ -240,6 +251,19 @@ void unload_instances(host *h) {
     h->awaiting_create = 0;
 }
 
+// leaves prompt mode and hands its state over, the input wiped when the caller drops it. the
+// input shows the hidden query again
+std::optional<host_prompt_state> end_prompt(host *h) {
+    if (!h->prompt.has_value()) {
+        return std::nullopt;
+    }
+    std::optional<host_prompt_state> state = std::move(h->prompt);
+    h->prompt.reset();
+    h->sink->prompt_changed();
+    h->sink->query_replaced(h->query);
+    return state;
+}
+
 void reset_section(host *h, u32 index, u64 generation) {
     section &results = h->instances[index].results;
     const bool was_visible = !results_section_empty(results);
@@ -250,6 +274,9 @@ void reset_section(host *h, u32 index, u64 generation) {
 }
 
 void disable_instance(host *h, u32 index, std::string_view reason) {
+    if (h->prompt.has_value() && h->prompt->instance == index) {
+        end_prompt(h);
+    }
     host_instance &hi = h->instances[index];
     hi.instance.reset();
     hi.module = plugin_module{};
@@ -311,6 +338,7 @@ void set_shown(host *h, bool shown, window_origin origin) {
     if (h->shown == shown) {
         return;
     }
+    end_prompt(h);
     h->shown = shown;
     if (shown) {
         clear_query(h);
@@ -335,8 +363,22 @@ void start_process(
     }
 }
 
+void enter_prompt(host *h, u32 index, const result_action &action, std::string_view item_key) {
+    host_prompt_state state;
+    if (!state.input.allocate(KBL_MAX_STR_LEN)) {
+        log_write(h->instances[index].name, "cannot open the prompt: out of memory");
+        return;
+    }
+    state.instance = index;
+    state.action_id = action.args[0];
+    state.item_key.assign(item_key);
+    state.text = action.args[1];
+    h->prompt = std::move(state);
+    h->sink->prompt_changed();
+}
+
 // action is a copy: hiding and replacing the query clear the section it came from. item_key is
-// empty for a follow-up, which is never an invoke
+// empty for a follow-up, which is never an invoke or a prompt
 void run_action(host *h, u32 index, const result_action &action, std::string_view item_key) {
     // validation guarantees a payload, an action without one does nothing
     if (action.args.empty()) {
@@ -367,6 +409,11 @@ void run_action(host *h, u32 index, const result_action &action, std::string_vie
                 instance_invoke(hi.instance.get(), action.args[0], std::string{item_key});
             }
             break;
+        case action_kind::prompt:
+            if (hi.instance != nullptr && !item_key.empty() && action.args.size() == 2) {
+                enter_prompt(h, index, action, item_key);
+            }
+            break;
         default:
             break;
     }
@@ -388,6 +435,7 @@ bool reload(host *h) {
         return false;
     }
 
+    end_prompt(h);
     const selection before = h->selected;
     unload_instances(h);
     selection_reset(&h->selected);
@@ -601,7 +649,7 @@ void host_on_wake(host *h) {
 }
 
 void host_set_query(host *h, std::string_view query) {
-    if (query == h->query) {
+    if (h->prompt.has_value() || query == h->query) {
         return;
     }
     h->query.assign(query);
@@ -698,7 +746,7 @@ const result_item *host_selected_item(const host *h) {
 }
 
 bool host_complete(host *h) {
-    const result_item *item = host_selected_item(h);
+    const result_item *item = h->prompt.has_value() ? nullptr : host_selected_item(h);
     if (item == nullptr || item->completion.empty()) {
         return false;
     }
@@ -715,7 +763,7 @@ bool host_complete(host *h) {
 }
 
 bool host_activate(host *h, u32 action) {
-    const result_item *found = host_selected_item(h);
+    const result_item *found = h->prompt.has_value() ? nullptr : host_selected_item(h);
     if (found == nullptr || action >= found->actions.size()) {
         return false;
     }
@@ -726,4 +774,39 @@ bool host_activate(host *h, u32 action) {
     const std::string key = item.key;
     run_action(h, s.instance, chosen, key);
     return true;
+}
+
+bool host_prompt(const host *h, u32 *instance, std::string_view *text) {
+    if (!h->prompt.has_value()) {
+        return false;
+    }
+    *instance = h->prompt->instance;
+    *text = h->prompt->text;
+    return true;
+}
+
+void host_prompt_input(host *h, std::string_view text) {
+    // the buffer's capacity is the limit, a longer text leaves the input as it was
+    if (h->prompt.has_value()) {
+        h->prompt->input.assign(text);
+    }
+}
+
+bool host_prompt_submit(host *h) {
+    std::optional<host_prompt_state> state = end_prompt(h);
+    if (!state.has_value()) {
+        return false;
+    }
+    if (state->instance < h->instances.size()) {
+        host_instance &hi = h->instances[state->instance];
+        if (hi.instance != nullptr) {
+            instance_submit(
+                hi.instance.get(), std::move(state->action_id), std::move(state->item_key), std::move(state->input));
+        }
+    }
+    return true;
+}
+
+bool host_prompt_cancel(host *h) {
+    return end_prompt(h).has_value();
 }

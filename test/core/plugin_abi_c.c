@@ -64,6 +64,7 @@ static const kbl_plugin c_plugin = {
     c_query,
     c_invoke,
     NULL,
+    NULL,
 };
 
 const kbl_plugin *test_c_plugin_entry(void) {

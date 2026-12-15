@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 41, 2026-12-14. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 42, 2026-12-15. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -140,6 +140,7 @@ Every action has a `label` and a `kind`. Kinds:
 | `copy` | text, optional `sensitive` flag | Place text on the CLIPBOARD selection as `text/plain;charset=utf-8`. | hidden |
 | `set_query` | text | Replace query with text, cursor at end. | shown |
 | `invoke` | opaque action id | Call back into the owning instance (section 10.6). | per plugin's return value |
+| `prompt` | opaque action id, prompt text | Enter prompt mode (section 7.7), then pass the entered text to the owning instance (section 10.6). | per plugin's return value |
 
 - The default handler is platform-specific. On Linux and the BSDs it is `xdg-open` with the path or URL as its only argument.
 - When the window hides after an action, the query is cleared.
@@ -195,6 +196,7 @@ An instance has one or more triggers, evaluated in declared order. The first mat
 | Esc | action menu open | Close the action menu. |
 | Esc | otherwise | Hide window. |
 
+- Prompt mode (section 7.7) replaces this table with its own keys.
 - Navigation past the first or last item overall leaves the selection where it is, and navigation scrolls the selected item into view.
 - An Alt tap is a press and release of Alt with no other key press in between. Alt used as a modifier for another key is not a tap.
 - The action menu opens for a selected item with at least one action. It lists all actions of the item in order, each with its label and kind, and highlights the first one. Up and Down move within the menu, Enter runs the highlighted action, and Esc, an Alt tap or the Menu key closes it. Any other key, text input included, closes the menu and then takes its usual effect.
@@ -228,6 +230,22 @@ A diagnostic is one UTF-8 message rendered in its own row style. It has no actio
 - Host diagnostics render in a pinned section above all instance sections, for every query including the empty one. Its header reads `<count> problem` or `<count> problems`. Without host diagnostics the section is absent.
 - Every load attempt replaces the host diagnostics. A valid configuration leaves the load failures of its instances. An invalid one leaves only its own configuration errors, while the running instances stay as they are.
 - Plugin diagnostics belong to an (instance, generation) pair and are reported through a host service (section 10.3). They render at the top of the instance's section in report order, before its items, and disappear with the generation. They do not count against the item cap.
+
+### 7.7 Prompt mode
+
+Prompt mode takes one line of secret input for an instance, such as a passphrase, outside the query.
+
+- Activating a `prompt` action enters prompt mode. The query and the current generation stay as they are, hidden behind the prompt.
+- The input is cleared, shows typed text masked, and shows the action's prompt text as its placeholder. The result area shows only the owning section's header. The action menu and the full-text label close.
+- Text entered in prompt mode never becomes the query. It starts no generation, selects no instance and reaches no plugin except the owning instance through `submit` (section 10.6).
+- The host neither blocks nor specially handles input methods in prompt mode.
+- Editing keys, keyboard paste and Ctrl+U work on the input as on the query. A middle click pastes only under `mouse.middle_click_paste`. Navigation keys, Tab, an Alt tap and the Menu key do nothing.
+- The footer lists Enter to submit and Esc to cancel.
+- The input holds at most the string length limit (section 10.8). Further input is ignored.
+- Enter leaves prompt mode, shows the hidden query and section again and submits the input, empty or not (section 10.6).
+- Esc leaves prompt mode and shows the hidden query and section again, unchanged. Nothing reaches the plugin.
+- Hiding the window, by focus loss, IPC or reload, leaves prompt mode without a submit. The query is cleared, as on every hide.
+- The host overwrites its own buffers holding the input once `submit` returns or prompt mode ends without one. Copies the toolkit's text input keeps internally may outlive this, which the host can't prevent.
 
 ## 8. Configuration
 
@@ -375,7 +393,7 @@ The library exports exactly one well-known symbol returning a static descriptor 
 
 - The ABI version.
 - The plugin identifier, human-readable name and a one-line description.
-- The function table for `create`, `destroy`, `query`, `invoke` and `visible`. The `visible` entry may be null when the plugin has no use for visibility hints.
+- The function table for `create`, `destroy`, `query`, `invoke`, `visible` and `submit`. The `visible` entry may be null when the plugin has no use for visibility hints, and `submit` when it offers no `prompt` action.
 
 The host reads the ABI version before any other field, since the rest of the layout belongs to that version. A descriptor is invalid when another entry is null, or when a string exceeds the length limit (section 10.8) or is not valid UTF-8.
 
@@ -408,7 +426,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 
 - Every generation-scoped service takes the instance token and a generation number.
 - Calls for superseded generations are accepted and discarded. Plugins never need to synchronize with the host to avoid stale updates.
-- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, a non-empty image with an unknown kind, a `file` image that is not an absolute path, a `text` image above its length limit, an action without a label, an unknown action kind, `spawn` without argv or with an empty program, any other kind without exactly one non-empty payload, invalid UTF-8, or a limit from section 10.8 exceeded.
+- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, a non-empty image with an unknown kind, a `file` image that is not an absolute path, a `text` image above its length limit, an action without a label, an unknown action kind, `spawn` without argv or with an empty program, `prompt` without exactly two non-empty payloads or from a plugin without `submit`, any other kind without exactly one non-empty payload, invalid UTF-8, or a limit from section 10.8 exceeded.
 - The `sensitive` flag is ignored on kinds other than `copy`, and `cwd` on kinds other than `spawn`.
 - `set image` for a key not in the generation's section, such as one beyond the item cap, is discarded. So is one with an image that would make the item a violation, which also gets logged.
 - The image kind is ignored when the image string is empty, which leaves the fallback image.
@@ -418,7 +436,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 
 ### 10.4 Threading and lifecycle of a query
 
-- Each instance owns one dedicated worker thread. All calls into an instance (`create`, `query`, `visible`, `invoke`, `destroy`) run serially on that thread in enqueue order. Plugin state touched only from these calls needs no locking.
+- Each instance owns one dedicated worker thread. All calls into an instance (`create`, `query`, `visible`, `invoke`, `submit`, `destroy`) run serially on that thread in enqueue order. Plugin state touched only from these calls needs no locking.
 - `create` is the first call. When it fails, no further call reaches the instance, `destroy` included. The plugin releases its partial state before returning.
 - A new generation that selects an instance marks the instance's previous generation canceled and enqueues a `query` call. A queued, not yet started `query` call is replaced, and queued `visible` calls of older generations are discarded.
 - `query` receives the generation number and match context, pushes items via host services and returns when it is done. Returning ends item pushing for that generation. Later `push items` calls for it are discarded.
@@ -437,12 +455,14 @@ The host passes a service table to `create`, plus an opaque instance token valid
 - Activating an `invoke` action marks the instance's current generation canceled and enqueues `invoke(action id, item key)` on the instance's worker.
 - `invoke` returns a disposition: hide the window, keep it shown or keep its results. Any other value hides. When kept shown, the host re-runs the current query as a new generation. When results are kept, the generation the activation canceled becomes current again, unless another generation started meanwhile. Its section, selection and view stay as they were. Item pushes stay closed, images and plugin diagnostics are accepted again, and those sent while it was canceled are lost, except as below. The host then repeats the section's last visibility hint, which lets the plugin deliver images again.
 - Diagnostics the plugin reports during `invoke` for the generation the activation canceled are held. That generation is the one of the plugin's latest `query`. When results are kept, they appear after the generation's earlier diagnostics, within the same limit. Under any other disposition, or when a follow-up runs, they are discarded. This lets an `invoke` that fails report why without re-running the query.
-- During `invoke`, the plugin may hand the host one follow-up action of any kind except `invoke` through a host service. The host copies the action at that point (section 10.1). Once `invoke` returns, the host runs the follow-up as if the user had activated it, ignores the disposition, and the window behaves as the action's kind requires. This allows lazy payloads, such as a secret fetched only on activation.
+- During `invoke`, the plugin may hand the host one follow-up action of any kind except `invoke` and `prompt` through a host service. The host copies the action at that point (section 10.1). Once `invoke` returns, the host runs the follow-up as if the user had activated it, ignores the disposition, and the window behaves as the action's kind requires. This allows lazy payloads, such as a secret fetched only on activation.
+- Submitting a prompt (section 7.7) marks the instance's current generation canceled and enqueues `submit(action id, item key, input)` on the instance's worker. Everything else above applies to `submit` as to `invoke`: dispositions, held diagnostics and the follow-up.
+- The input is the entered text as UTF-8, valid until `submit` returns. The plugin keeps no reference to it and wipes any copy it makes once it no longer needs it.
 - Plugins never start processes or touch the clipboard on behalf of the host. Effects that need those use declarative actions.
 
 ### 10.7 Destroy
 
-- The host discards queued `query` and `visible` calls, enqueues `destroy`, marks the current generation canceled and waits for the worker thread to finish. Queued `invoke` calls still run before `destroy`.
+- The host discards queued `query` and `visible` calls, enqueues `destroy`, marks the current generation canceled and waits for the worker thread to finish. Queued `invoke` and `submit` calls still run before `destroy`.
 - Before `destroy` returns, the plugin must stop and join every thread it started. After `destroy` returns, the instance token is invalid and a temporary private directory is removed (section 6.2).
 
 ### 10.8 Trust and failure
@@ -517,6 +537,9 @@ The bundled `desktop-entries` plugin ([`0002-bundled-plugins.md`](0002-bundled-p
 - Listing plugins not compiled into the binary in the example configuration was rejected because their instances would fail to load in a fresh configuration.
 - Writing the example configuration into the config directory was rejected because overwriting an existing file needs a policy, and a redirect leaves that choice to the user.
 - An instance-level help completion key was rejected because it could conflict with the instance's own `prefix` triggers.
+- Secret input typed into the query was rejected because the query is shown in plain text and routed to every matching trigger.
+- Masking the query instead of a separate prompt mode was rejected because the masked text would still pass through routing and reach other instances' `query` calls.
+- Passing prompt input as an extra `invoke` argument was rejected because it changes the entry every plugin implements, while a nullable `submit` concerns only plugins that prompt.
 - Help completions as a setting of the `help` instance were rejected because they sit far from the trigger they start, and renaming an instance would break them silently.
 - A fatal exit on an invalid startup configuration was rejected because the error would only reach stderr, which a compositor-started host rarely shows.
 - A debounce delay declared in the plugin descriptor was rejected because it delays every trigger of an instance, including ones that should answer instantly.

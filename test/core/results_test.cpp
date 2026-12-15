@@ -103,7 +103,7 @@ TEST_CASE("results: action rejections", "[results]") {
 
     SECTION("unknown kind") {
         CHECK(action_rejection(make_action(0, one, 1)) == "kind 0 is unknown");
-        CHECK(action_rejection(make_action(KBL_ACTION_INVOKE + 1, one, 1)) == "kind 6 is unknown");
+        CHECK(action_rejection(make_action(KBL_ACTION_PROMPT + 1, one, 1)) == "kind 7 is unknown");
     }
     SECTION("spawn without argv") {
         CHECK(action_rejection(make_action(KBL_ACTION_SPAWN, nullptr, 0)) == "args is empty, spawn needs an argv");
@@ -125,6 +125,17 @@ TEST_CASE("results: action rejections", "[results]") {
     }
     SECTION("empty payload") {
         CHECK(action_rejection(make_action(KBL_ACTION_COPY, empty, 1)) == "args[0] is empty, copy needs it");
+    }
+    SECTION("prompt takes an action id and a prompt text") {
+        CHECK(action_rejection(make_action(KBL_ACTION_PROMPT, one, 1)) == "args has 1 entries, prompt needs exactly 2");
+        const kbl_str no_text[] = {str_from("unlock"), str_from("")};
+        CHECK(action_rejection(make_action(KBL_ACTION_PROMPT, no_text, 2)) == "args[1] is empty, prompt needs it");
+
+        result_action out;
+        std::string error;
+        REQUIRE(results_copy_action(make_action(KBL_ACTION_PROMPT, two, 2), &out, &error));
+        CHECK(out.kind == action_kind::prompt);
+        CHECK(out.args == std::vector<std::string>{"x", "y"});
     }
     SECTION("null args") {
         CHECK(action_rejection(make_action(KBL_ACTION_INVOKE, nullptr, 1)) == "args is null with count 1");

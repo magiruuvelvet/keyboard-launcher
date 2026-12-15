@@ -1,6 +1,6 @@
 # Progress report
 
-Last updated 2026-12-14.
+Last updated 2026-12-15.
 
 This report tracks where the implementation stands relative to the plan. It is updated as items land, following these rules.
 
@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `dns` plugin. Next: host diagnostics as message templates. Plan 0001 is at spec revision 41 and impl revision 33; 0002 is at revision 36 with impl revision 23, 0003 is at revision 4 with catalogs left as a draft, and 0004 is a draft at revision 1. The suite has 228 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: host prompt mode. Next: host diagnostics as message templates. Plans: 0001 at spec revision 42, impl 33; 0002 at 36, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 3, impl 4. The suite has 231 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -21,6 +21,7 @@ Last landed: `dns` plugin. Next: host diagnostics as message templates. Plan 000
 - [`docs/plans/0002-bundled-plugins.md`](docs/plans/0002-bundled-plugins.md) specifies the bundled plugins, referred to as 0002 below; [`0002-bundled-plugins-impl.md`](docs/plans/0002-bundled-plugins-impl.md) is its implementation part.
 - [`docs/plans/0003-i18n.md`](docs/plans/0003-i18n.md) specifies internationalization, referred to as 0003 below. Its catalogs are a draft until the catalog format is chosen.
 - [`docs/plans/0004-resize-flash.md`](docs/plans/0004-resize-flash.md) covers the window flashing while typing, referred to as 0004 below; [`0004-resize-flash-impl.md`](docs/plans/0004-resize-flash-impl.md) is its implementation part. It is a low-priority draft until investigated.
+- [`docs/plans/0005-totp.md`](docs/plans/0005-totp.md) specifies the `totp` plugin and its command line tool, referred to as 0005 below; [`0005-totp-impl.md`](docs/plans/0005-totp-impl.md) is its implementation part.
 
 ## TODO
 
@@ -70,6 +71,9 @@ The order is the intended implementation order and may be resorted.
 42. [x] 0003: `language` key, Qt-detected languages, `language` host service
 43. [x] UI: scroll indicator, shown while the result area overflows, no pointer input
 44. [x] 0002 plugins: virsh, libvirt, `KBD_LAUNCHER_PLUGIN_VIRSH`, test driver tests
+45. [x] ABI: `prompt` action kind, `submit` entry, UI prompt mode, input wiping
+46. [ ] 0005 plugins: totp, libsodium, `KBD_LAUNCHER_PLUGIN_TOTP`, in-tree SHA-1, database format, otpauth URIs, Steam format, lock deadline
+47. [ ] 0005: `keyboard-launcher-totp`, echo-off input, `--passphrase-fd`, lock file, `icons` directory copies
 
 ## Changelog
 

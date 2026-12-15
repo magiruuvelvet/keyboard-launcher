@@ -111,10 +111,12 @@ public:
     void window_show() override;
     void window_hide() override;
     void query_replaced(std::string_view query) override;
+    void prompt_changed() override;
     void clipboard_copy(std::string_view text, bool sensitive, u32 clear_seconds) override;
     void quit_requested() override;
 
     bool menu_shown() const override;
+    bool prompting() const override;
     bool run_key(const key_action &action) override;
     void wheel(int angle, int pixels) override;
     bool over_input(QPointF at) const override;
