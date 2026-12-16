@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `kbd-launcher-totp`. Next: i18n host diagnostics as message templates. Plans: 0001 at spec revision 43, impl 33; 0002 at 37, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 7, done. The suite has 265 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `totp` obsolete flag. Next: i18n host diagnostics as message templates. Plans: 0001 at spec revision 43, impl 33; 0002 at 37, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 10, done. The suite has 267 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -74,8 +74,11 @@ The order is the intended implementation order and may be resorted.
 45. [x] ABI: `prompt` action kind, `submit` entry, UI prompt mode, input wiping
 46. [x] 0005 plugins: totp, libsodium, `KBD_LAUNCHER_PLUGIN_TOTP`, in-tree SHA-1, database format, otpauth URIs, Steam format, lock deadline
 47. [x] 0005: `kbd-launcher-totp`, echo-off input, `--passphrase-fd`, `--secret-fd`, lock file, `icons` directory copies
+48. [x] 0005 plugins: totp `obsolete` flag, `--obsolete` and `--no-obsolete`, `hide_obsolete` setting
 
 ## Changelog
+
+- 2026-12-16: The `totp` database format moved to version 2, which adds a `u32` flags field to every entry. Version 1 had no room for per-entry attributes such as hiding obsolete entries. Readers accept both versions, writes produce only version 2, and unknown flag bits refuse the file instead of being dropped by the next rewrite.
 
 - 2026-12-16: `kbd-launcher-totp --icon` with a value containing `/` acts as `--file`. A path given to `--icon` was stored verbatim as an icon name, absolute and outside the `icons` directory. The plugins' `icon` settings already read `/` as a path.
 

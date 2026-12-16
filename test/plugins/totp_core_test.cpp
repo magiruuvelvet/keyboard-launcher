@@ -13,6 +13,7 @@
 #include <initializer_list>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -147,8 +148,14 @@ void put_text(std::vector<u8> *out, std::string_view text) {
     out->insert(out->end(), text.begin(), text.end());
 }
 
-// one entry in the file encoding of the specification
-void put_entry(
+void put_u32(std::vector<u8> *out, u32 value) {
+    for (u32 i = 0; i < 4; ++i) {
+        out->push_back(static_cast<u8>(value >> (i * 8)));
+    }
+}
+
+// one entry in the file encoding of format version 1, which has no flags
+void put_entry_v1(
     std::vector<u8> *out, std::string_view label, u8 image_kind, std::string_view image, totp_params params) {
     put_text(out, label);
     out->push_back(image_kind);
@@ -156,10 +163,16 @@ void put_entry(
     out->push_back(params.format);
     out->push_back(params.algorithm);
     out->push_back(params.digits);
-    for (u32 i = 0; i < 4; ++i) {
-        out->push_back(static_cast<u8>(params.period >> (i * 8)));
-    }
+    put_u32(out, params.period);
     put_text(out, "secret");
+}
+
+// one entry in the file encoding of the current format version
+void put_entry(
+    std::vector<u8> *out, std::string_view label, u8 image_kind, std::string_view image, totp_params params,
+    u32 flags = 0) {
+    put_entry_v1(out, label, image_kind, image, params);
+    put_u32(out, flags);
 }
 
 // a payload of count and body, zero-padded to the next multiple of 1024 bytes
@@ -376,6 +389,7 @@ TEST_CASE("totp: a database round trip keeps every field and orders by label", "
     totp_entry bank = test_totp_entry("bank", "secret-3", {TOTP_FORMAT_DECIMAL, TOTP_ALGORITHM_SHA512, 8, 60});
     bank.image_kind = TOTP_IMAGE_ICON;
     bank.image = "bank";
+    bank.flags = TOTP_FLAG_OBSOLETE;
     const totp_entry entries[] = {github, steam, bank};
 
     const sealed s = seal(entries);
@@ -397,6 +411,7 @@ TEST_CASE("totp: a database round trip keeps every field and orders by label", "
         CHECK(got.image == expected[i]->image);
         CHECK(params_equal(got.params, expected[i]->params));
         CHECK(hex(got.secret) == hex(expected[i]->secret));
+        CHECK(got.flags == expected[i]->flags);
     }
 }
 
@@ -426,7 +441,8 @@ TEST_CASE("totp: the header refuses with the offending field", "[plugins][totp]"
         return totp_db_parse_header(file, &header);
     };
     CHECK(status_with(0, 'X') == totp_db_status::not_a_database);
-    CHECK(status_with(8, 2) == totp_db_status::unknown_version);
+    CHECK(status_with(8, 0) == totp_db_status::unknown_version);
+    CHECK(status_with(8, 3) == totp_db_status::unknown_version);
     CHECK(status_with(10, 2) == totp_db_status::unknown_kdf);
     CHECK(status_with(11, 2) == totp_db_status::unknown_aead);
     CHECK(status_with(12, 0) == totp_db_status::ops_limit_range);
@@ -503,6 +519,35 @@ TEST_CASE("totp: an invalid entry in the file refuses the whole file", "[plugins
     std::vector<u8> steam_decimal;
     put_entry(&steam_decimal, "a", TOTP_IMAGE_NONE, "", {TOTP_FORMAT_STEAM, TOTP_ALGORITHM_SHA1, 6, 30});
     CHECK(status_of(1, steam_decimal) == totp_db_status::invalid_entry);
+
+    std::vector<u8> unknown_flag;
+    put_entry(&unknown_flag, "a", TOTP_IMAGE_NONE, "", totp_params{}, 0x80000000);
+    CHECK(status_of(1, unknown_flag) == totp_db_status::invalid_entry);
+}
+
+TEST_CASE("totp: a version 1 file is read without flags and rewritten as version 2", "[plugins][totp]") {
+    const totp_entry entries[] = {test_totp_entry("a", "secret")};
+    sealed s = seal(entries);
+    s.file[8] = 1;
+    std::vector<u8> body;
+    put_entry_v1(&body, "a", TOTP_IMAGE_ICON, "github", totp_params{});
+    reseal(&s, payload_of(1, body));
+
+    totp_header header;
+    REQUIRE(totp_db_parse_header(s.file, &header) == totp_db_status::ok);
+    totp_db db;
+    std::string detail;
+    REQUIRE(totp_db_decrypt(s.file, header, s.key, &db, &detail) == totp_db_status::ok);
+    REQUIRE(db.entries.size() == 1);
+    CHECK(db.entries[0].image == "github");
+    CHECK(db.entries[0].flags == 0);
+
+    std::vector<u8> rewritten;
+    REQUIRE(totp_db_encrypt(header, s.key, db.entries, &rewritten, &detail) == totp_db_status::ok);
+    CHECK(rewritten[8] == 2);
+    CHECK(rewritten[9] == 0);
+    sealed again{header, std::move(s.key), std::move(rewritten)};
+    CHECK(decrypt_status(again) == totp_db_status::ok);
 }
 
 TEST_CASE("totp: entries violating the format are never written", "[plugins][totp]") {
@@ -532,6 +577,10 @@ TEST_CASE("totp: entries violating the format are never written", "[plugins][tot
     totp_entry kind_without_image = test_totp_entry("a", "secret");
     kind_without_image.image_kind = TOTP_IMAGE_ICON;
     CHECK(refused(kind_without_image));
+
+    totp_entry unknown_flag = test_totp_entry("a", "secret");
+    unknown_flag.flags = TOTP_FLAG_OBSOLETE | 1u << 1;
+    CHECK(refused(unknown_flag));
 
     const totp_entry twice[] = {test_totp_entry("a", "x"), test_totp_entry("a", "y")};
     CHECK(encrypt_status(twice) == totp_db_status::invalid_entry);

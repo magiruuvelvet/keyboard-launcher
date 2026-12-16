@@ -99,6 +99,7 @@ TEST_CASE("totp: create refuses invalid settings", "[plugins][totp]") {
     CHECK(refused({{"lock_after_seconds", "0"}}));
     CHECK(refused({{"lock_after_seconds", "five"}}));
     CHECK(refused({{"icon", ""}}));
+    CHECK(refused({{"hide_obsolete", "yes"}}));
 
     CHECK_FALSE(refused({}));
     CHECK_FALSE(refused({{"database", "totp.kltotp"}, {"lock_after_seconds", "60"}, {"icon", "lock"}}));
@@ -195,6 +196,23 @@ TEST_CASE("totp: a wrong passphrase keeps the results, the right one lists the e
 
     query(&session, "IT");
     CHECK(titles(f.rec) == std::vector<std::string>{"github"});
+}
+
+TEST_CASE("totp: obsolete entries are listed unless hide_obsolete is set", "[plugins][totp]") {
+    for (const bool hide : {false, true}) {
+        fixture f{{{"hide_obsolete", hide ? "true" : "false"}}};
+        totp_entry old = test_totp_entry("old", "secret-1");
+        old.flags = TOTP_FLAG_OBSOLETE;
+        const totp_entry entries[] = {old, test_totp_entry("new", "secret-2")};
+        f.write(entries);
+
+        test_plugin_session session{&f.rec};
+        REQUIRE(submit(&session, PASSPHRASE) == KBL_INVOKE_KEEP_SHOWN);
+        query(&session);
+        const std::vector<std::string> expected =
+            hide ? std::vector<std::string>{"new"} : std::vector<std::string>{"new", "old"};
+        CHECK(titles(f.rec) == expected);
+    }
 }
 
 TEST_CASE("totp: copy actions hand over the current and the next code as sensitive copies", "[plugins][totp]") {

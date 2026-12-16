@@ -48,6 +48,7 @@ struct totp_state final {
     std::string image;
     u32 image_kind = KBL_IMAGE_ICON;
     u32 lock_after_seconds = DEFAULT_LOCK_AFTER_SECONDS;
+    bool hide_obsolete = false;
     u64 generation = 0; // of the latest query, which diagnostics during invoke and submit belong to
 
     // guards everything below. the worker holds it through a query or invoke, the deadline thread
@@ -257,6 +258,9 @@ void push_entries(const totp_state &s, u64 generation, std::string_view filter) 
         if (matched.size() >= cap) {
             break;
         }
+        if (s.hide_obsolete && (entry.flags & TOTP_FLAG_OBSOLETE) != 0) {
+            continue;
+        }
         const kbl_str field = str_from(entry.label);
         if (s.host->filter_match(str_from(filter), &field, 1)) {
             matched.push_back(&entry);
@@ -338,6 +342,11 @@ bool read_settings(totp_state *s, std::string *error) {
     s->database_dir = totp_file_dir(s->database);
 
     if (!str_setting_int(host, instance, "lock_after_seconds", 1, &s->lock_after_seconds, error)) {
+        return false;
+    }
+
+    if (!str_setting_bool(host, instance, "hide_obsolete", &s->hide_obsolete)) {
+        *error = "hide_obsolete is neither true nor false";
         return false;
     }
 

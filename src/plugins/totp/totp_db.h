@@ -68,8 +68,19 @@ public:
     SecureBuffer &operator=(const SecureBuffer &) = delete;
 };
 
-// the header fields that vary. the version, KDF id and AEAD id are fixed once parsed
+// the format version every write produces. version 1 files are read, entries then have no flags
+constexpr u16 TOTP_FORMAT_VERSION = 2;
+
+// an entry kept in the database although no longer in use
+constexpr u32 TOTP_FLAG_OBSOLETE = 1u << 0;
+
+// the entry flag bits this build knows. any other bit refuses the entry, since a rewrite would
+// otherwise drop it unnoticed
+constexpr u32 TOTP_KNOWN_FLAGS = TOTP_FLAG_OBSOLETE;
+
+// the header fields that vary. the KDF id and AEAD id are fixed once parsed
 struct totp_header final {
+    u16 version = TOTP_FORMAT_VERSION; // as read, writes ignore it
     u32 ops_limit = TOTP_DEFAULT_OPS_LIMIT;
     u32 mem_limit_kib = TOTP_DEFAULT_MEM_LIMIT_KIB;
     u8 salt[TOTP_SALT_SIZE] = {};
@@ -83,6 +94,7 @@ struct totp_entry final {
     std::string_view image;
     totp_params params;
     std::span<const u8> secret;
+    u32 flags = 0;
 };
 
 // a decrypted database. entries point into payload and are ordered bytewise by label

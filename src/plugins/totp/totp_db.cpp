@@ -11,7 +11,7 @@
 namespace {
 
 constexpr u8 MAGIC[8] = {'K', 'L', 'T', 'O', 'T', 'P', 0, 0};
-constexpr u16 FORMAT_VERSION = 1;
+constexpr u16 FORMAT_VERSION_NO_FLAGS = 1;
 constexpr u8 KDF_ARGON2ID13 = 1;
 constexpr u8 AEAD_XCHACHA20POLY1305 = 1;
 constexpr std::size_t MAX_U16 = 65535;
@@ -62,7 +62,7 @@ bool has_control(std::string_view text) {
 
 void write_header_bytes(const totp_header &header, u8 out[TOTP_HEADER_SIZE]) {
     std::memcpy(out, MAGIC, sizeof(MAGIC));
-    write_u16(out + 8, FORMAT_VERSION);
+    write_u16(out + 8, TOTP_FORMAT_VERSION);
     out[10] = KDF_ARGON2ID13;
     out[11] = AEAD_XCHACHA20POLY1305;
     write_u32(out + 12, header.ops_limit);
@@ -147,7 +147,7 @@ struct payload_reader final {
     }
 };
 
-bool read_entry(payload_reader *r, totp_entry *out) {
+bool read_entry(payload_reader *r, u16 version, totp_entry *out) {
     std::span<const u8> secret;
     const bool complete = r->text_field(&out->label) &&
                           r->u8_field(&out->image_kind) &&
@@ -156,13 +156,15 @@ bool read_entry(payload_reader *r, totp_entry *out) {
                           r->u8_field(&out->params.algorithm) &&
                           r->u8_field(&out->params.digits) &&
                           r->u32_field(&out->params.period) &&
-                          r->bytes_field(&secret);
+                          r->bytes_field(&secret) &&
+                          (version == FORMAT_VERSION_NO_FLAGS || r->u32_field(&out->flags));
     out->secret = secret;
     return complete;
 }
 
 // the entries of a decrypted payload, damaged with detail when its structure is broken
-totp_db_status parse_payload(std::span<const u8> payload, std::vector<totp_entry> *entries, std::string *detail) {
+totp_db_status parse_payload(
+    std::span<const u8> payload, u16 version, std::vector<totp_entry> *entries, std::string *detail) {
     payload_reader r{payload.data(), payload.size()};
     u32 count = 0;
     if (!r.u32_field(&count)) {
@@ -173,7 +175,7 @@ totp_db_status parse_payload(std::span<const u8> payload, std::vector<totp_entry
     entries->clear();
     for (u32 i = 0; i < count; ++i) {
         totp_entry entry;
-        if (!read_entry(&r, &entry)) {
+        if (!read_entry(&r, version, &entry)) {
             *detail = "the entry count exceeds the payload";
             return totp_db_status::damaged;
         }
@@ -215,7 +217,7 @@ totp_db_status parse_payload(std::span<const u8> payload, std::vector<totp_entry
 }
 
 std::size_t entry_size(const totp_entry &entry) {
-    return 2 + entry.label.size() + 1 + 2 + entry.image.size() + 1 + 1 + 1 + 4 + 2 + entry.secret.size();
+    return 2 + entry.label.size() + 1 + 2 + entry.image.size() + 1 + 1 + 1 + 4 + 2 + entry.secret.size() + 4;
 }
 
 u8 *write_entry(u8 *p, const totp_entry &entry) {
@@ -237,7 +239,9 @@ u8 *write_entry(u8 *p, const totp_entry &entry) {
     p += 4;
     write_u16(p, static_cast<u16>(entry.secret.size()));
     std::memcpy(p + 2, entry.secret.data(), entry.secret.size());
-    return p + 2 + entry.secret.size();
+    p += 2 + entry.secret.size();
+    write_u32(p, entry.flags);
+    return p + 4;
 }
 
 } // namespace
@@ -382,6 +386,11 @@ bool totp_entry_valid(const totp_entry &entry, std::string *detail) {
         return false;
     }
 
+    if ((entry.flags & ~TOTP_KNOWN_FLAGS) != 0) {
+        *detail = "the flags hold an unknown bit";
+        return false;
+    }
+
     return true;
 }
 
@@ -395,7 +404,8 @@ totp_db_status totp_db_parse_header(std::span<const u8> file, totp_header *out) 
     }
 
     const u8 *p = file.data();
-    if (read_u16(p + 8) != FORMAT_VERSION) {
+    const u16 version = read_u16(p + 8);
+    if (version != FORMAT_VERSION_NO_FLAGS && version != TOTP_FORMAT_VERSION) {
         return totp_db_status::unknown_version;
     }
 
@@ -408,6 +418,7 @@ totp_db_status totp_db_parse_header(std::span<const u8> file, totp_header *out) 
     }
 
     totp_header header;
+    header.version = version;
     header.ops_limit = read_u32(p + 12);
     header.mem_limit_kib = read_u32(p + 16);
     totp_db_status status = totp_db_status::ok;
@@ -489,7 +500,7 @@ totp_db_status totp_db_decrypt(
     }
 
     std::vector<totp_entry> entries;
-    const totp_db_status status = parse_payload(payload.view(), &entries, detail);
+    const totp_db_status status = parse_payload(payload.view(), header.version, &entries, detail);
 
     if (status != totp_db_status::ok) {
         return status;

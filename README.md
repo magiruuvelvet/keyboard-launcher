@@ -131,6 +131,7 @@ Lists the entries of an encrypted TOTP database and copies the current or the ne
 | `database` | `totp.kltotp` | Database path, relative paths resolve against the config directory. |
 | `icon` | `dialog-password` | Image of entries without their own, an icon theme name or a path. |
 | `lock_after_seconds` | 300 | Lifetime of the key after an unlock, suspended time included. |
+| `hide_obsolete` | `false` | Hide entries marked with `kbd-launcher-totp edit LABEL --obsolete`. |
 
 ### unicode
 

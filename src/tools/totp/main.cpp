@@ -56,7 +56,7 @@ constexpr std::string_view USAGE =
     "  add LABEL [--secret-fd N] [--steam] [--algorithm NAME] [--digits N] [--period SECONDS]\n"
     "            [--icon NAME | --file PATH | --glyph TEXT]\n"
     "  edit LABEL [--label TEXT] [--algorithm NAME] [--digits N] [--period SECONDS]\n"
-    "             [--icon NAME | --file PATH | --glyph TEXT | --no-image]\n"
+    "             [--icon NAME | --file PATH | --glyph TEXT | --no-image] [--obsolete | --no-obsolete]\n"
     "  remove LABEL\n"
     "  list\n"
     "  passwd\n"
@@ -85,6 +85,13 @@ enum {
     IMAGE_GLYPH,
 };
 
+// --obsolete and --no-obsolete, which exclude each other
+enum {
+    OBSOLETE_UNCHANGED = 0,
+    OBSOLETE_SET,
+    OBSOLETE_CLEAR,
+};
+
 struct options final {
     std::string database;
     int passphrase_fd = -1;
@@ -96,6 +103,7 @@ struct options final {
     bool has_new_label = false;
     u32 image = IMAGE_UNCHANGED;
     std::string image_value;
+    u32 obsolete = OBSOLETE_UNCHANGED;
     bool steam = false;
     bool force = false;
 
@@ -222,6 +230,18 @@ bool parse_command_option(std::span<char *const> args, std::size_t *i, options *
 
     if (name == "--no-image") {
         return taken_by(COMMAND_EDIT) && set_image(opt, IMAGE_REMOVE, {});
+    }
+
+    if (name == "--obsolete" || name == "--no-obsolete") {
+        if (!taken_by(COMMAND_EDIT)) {
+            return false;
+        }
+        if (opt->obsolete != OBSOLETE_UNCHANGED) {
+            usage_error("--obsolete and --no-obsolete exclude each other");
+            return false;
+        }
+        opt->obsolete = name == "--obsolete" ? OBSOLETE_SET : OBSOLETE_CLEAR;
+        return true;
     }
 
     if (name == "--steam") {
@@ -367,6 +387,7 @@ bool parse_args(std::span<char *const> args, options *opt) {
     if (opt->command == COMMAND_EDIT &&
         !opt->has_new_label &&
         opt->image == IMAGE_UNCHANGED &&
+        opt->obsolete == OBSOLETE_UNCHANGED &&
         !has_decimal_options(*opt)) {
         usage_error("edit needs at least one change");
         return false;
@@ -813,6 +834,11 @@ int run_edit(const options &opt) {
     if (opt.has_period) {
         entry.params.period = opt.params.period;
     }
+    if (opt.obsolete == OBSOLETE_SET) {
+        entry.flags |= TOTP_FLAG_OBSOLETE;
+    } else if (opt.obsolete == OBSOLETE_CLEAR) {
+        entry.flags &= ~TOTP_FLAG_OBSOLETE;
+    }
 
     std::string image;
     if (!finish_entry(opt, &entry, &image)) {
@@ -849,6 +875,7 @@ enum {
     LIST_ALGORITHM,
     LIST_DIGITS,
     LIST_PERIOD,
+    LIST_FLAGS,
     LIST_IMAGE,
     LIST_COLUMNS,
 };
@@ -889,6 +916,9 @@ list_row list_row_of(const totp_entry &entry) {
     row[LIST_ALGORITHM] = totp_algorithm_name(entry.params.algorithm);
     row[LIST_DIGITS] = std::to_string(entry.params.digits);
     row[LIST_PERIOD] = std::to_string(entry.params.period) + " s";
+    if ((entry.flags & TOTP_FLAG_OBSOLETE) != 0) {
+        row[LIST_FLAGS] = "obsolete";
+    }
     switch (entry.image_kind) {
         case TOTP_IMAGE_FILE:
             row[LIST_IMAGE] = "file " + std::string{entry.image};
@@ -917,7 +947,7 @@ int run_list(const options &opt) {
     }
 
     std::vector<list_row> rows;
-    rows.push_back(list_row{"LABEL", "FORMAT", "ALGORITHM", "DIGITS", "PERIOD", "IMAGE"});
+    rows.push_back(list_row{"LABEL", "FORMAT", "ALGORITHM", "DIGITS", "PERIOD", "FLAGS", "IMAGE"});
     for (const totp_entry &entry : opened.db.entries) {
         rows.push_back(list_row_of(entry));
     }
