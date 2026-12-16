@@ -213,6 +213,7 @@ enum {
     ACT_HIDE,
     ACT_FOLLOW,
     ACT_SPAWN,
+    ACT_FOLLOW_COPY,
     ACT_COUNT,
 };
 
@@ -226,6 +227,7 @@ void act_query(void *state, u64 generation, const kbl_match *) {
     const kbl_str keep_results_args[] = {str_from("keep_results")};
     const kbl_str hide_args[] = {str_from("hide")};
     const kbl_str follow_args[] = {str_from("follow")};
+    const kbl_str follow_copy_args[] = {str_from("follow_copy")};
     // runs in the host's home, the scratch root
     const kbl_str spawn_args[] = {str_from("/bin/sh"), str_from("-c"), str_from(": > spawned")};
 
@@ -238,6 +240,7 @@ void act_query(void *state, u64 generation, const kbl_match *) {
     actions[ACT_HIDE] = make_action(KBL_ACTION_INVOKE, hide_args);
     actions[ACT_FOLLOW] = make_action(KBL_ACTION_INVOKE, follow_args);
     actions[ACT_SPAWN] = make_action(KBL_ACTION_SPAWN, spawn_args);
+    actions[ACT_FOLLOW_COPY] = make_action(KBL_ACTION_INVOKE, follow_copy_args);
 
     kbl_item item{};
     item.key = str_from("k");
@@ -262,6 +265,13 @@ u32 act_invoke(void *state, kbl_str action_id, kbl_str item_key) {
         act->host->follow_up(act->instance, &action);
         // ignored in favor of the follow-up
         return KBL_INVOKE_KEEP_SHOWN;
+    }
+    if (id == "follow_copy") {
+        const kbl_str args[] = {str_from("followed")};
+        const kbl_action action = make_action(KBL_ACTION_COPY, args);
+        act->host->follow_up(act->instance, &action);
+        // replaces the hide of the copy
+        return KBL_INVOKE_KEEP_RESULTS;
     }
     if (id == "keep") {
         return KBL_INVOKE_KEEP_SHOWN;
@@ -843,7 +853,19 @@ TEST_CASE("host: activation runs every action kind", "[host]") {
         CHECK(take_act_invokes() == std::vector<std::string>{"hide k"});
     }
 
-    SECTION("a follow-up replaces the disposition") {
+    SECTION("keep results replaces the hide of a copy follow-up") {
+        CHECK(host_activate(h.get(), ACT_FOLLOW_COPY));
+        REQUIRE(pump(h.get(), [&h] {
+            return host_section(h.get(), 0).diagnostics == std::vector<std::string>{"invoked"};
+        }));
+        CHECK(has_event(sink, "copy 'followed' false 7"));
+        CHECK_FALSE(has_event(sink, "hide"));
+        CHECK(host_shown(h.get()));
+        CHECK(host_section(h.get(), 0).generation == 1);
+        CHECK(take_act_invokes() == std::vector<std::string>{"follow_copy k"});
+    }
+
+    SECTION("a set_query follow-up replaces the disposition") {
         CHECK(host_activate(h.get(), ACT_FOLLOW));
         REQUIRE(pump(h.get(), [&sink] {
             return has_event(sink, "query 'followed'");

@@ -45,7 +45,8 @@ enum class invoke_disposition {
     keep_results, // leaves the current generation alone
 };
 
-// a request replaces follow_up and the disposition, follow_up replaces the disposition
+// a request replaces follow_up and the disposition. the disposition replaces the hide of a spawn,
+// open or copy follow_up, and a set_query follow_up replaces the disposition
 struct invoke_result final {
     invoke_disposition disposition = invoke_disposition::hide;
     std::optional<result_action> follow_up;

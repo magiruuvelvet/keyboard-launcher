@@ -581,8 +581,6 @@ u32 mpv_invoke(void *state, kbl_str action_id, kbl_str item_key) {
         play(s, source, true);
     } else if (id == str_view(APPEND_ID)) {
         append(s, source);
-        // the host ignores the disposition when the append fell back to a follow-up play
-        // nothing shown changes, and a re-run would replace the random picks
         return s.append_keeps_shown ? KBL_INVOKE_KEEP_RESULTS : KBL_INVOKE_HIDE;
     } else {
         s.host->log(s.instance, str_from("unknown action " + std::string{id}));

@@ -638,8 +638,8 @@ TEST_CASE("mpv: add to playlist", "[plugins][mpv]") {
         add();
         CHECK(f.rec.follow_ups.empty());
     }
-    SECTION("without a running mpv it plays") {
-        add();
+    SECTION("without a running mpv it plays and keeps the results") {
+        CHECK(add() == KBL_INVOKE_KEEP_RESULTS);
         REQUIRE(f.rec.follow_ups.size() == 1);
         CHECK(f.rec.follow_ups[0].args == std::vector<std::string>{"mpv", "--input-ipc-server=" + f.socket, source});
     }

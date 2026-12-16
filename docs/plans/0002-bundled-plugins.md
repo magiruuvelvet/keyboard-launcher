@@ -88,7 +88,7 @@ A random item's completion is the current query unchanged. Tab therefore re-runs
 ### 3.3 Video items
 
 - The key is the relative path, the title is the name and the subtitle is the relative path.
-- Actions in order are listed below. Play and Play in a loop return "hide". Add to playlist returns "keep results" with `append_keeps_shown` and "hide" without it, which leaves a random draw and the view's position in place. A follow-up overrides either disposition (0001 section 10.6).
+- Actions in order are listed below. Play and Play in a loop return "hide". Add to playlist returns "keep results" with `append_keeps_shown` and "hide" without it, which leaves a random draw and the view's position in place. This holds when it falls back to Play's follow-up `spawn` too (0001 section 10.6).
 
 | Label | Kind | Effect |
 |---|---|---|

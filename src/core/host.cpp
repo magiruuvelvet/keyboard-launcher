@@ -377,28 +377,26 @@ void enter_prompt(host *h, u32 index, const result_action &action, std::string_v
     h->sink->prompt_changed();
 }
 
-// action is a copy: hiding and replacing the query clear the section it came from. item_key is
-// empty for a follow-up, which is never an invoke or a prompt
-void run_action(host *h, u32 index, const result_action &action, std::string_view item_key) {
+// true when the action's kind hides the window, which is left to the caller. action is a copy:
+// hiding and replacing the query clear the section it came from. item_key is empty for a
+// follow-up, which is never an invoke or a prompt
+bool run_action(host *h, u32 index, const result_action &action, std::string_view item_key) {
     // validation guarantees a payload, an action without one does nothing
     if (action.args.empty()) {
-        return;
+        return false;
     }
 
     host_instance &hi = h->instances[index];
     switch (action.kind) {
         case action_kind::spawn:
             start_process(h, hi.name, action.args, action.cwd.empty() ? h->paths.home : action.cwd);
-            set_shown(h, false, WINDOW_BY_HOST);
-            break;
+            return true;
         case action_kind::open:
             start_process(h, hi.name, spawn_open_argv(action.args[0]), h->paths.home);
-            set_shown(h, false, WINDOW_BY_HOST);
-            break;
+            return true;
         case action_kind::copy:
             h->sink->clipboard_copy(action.args[0], action.sensitive, h->cfg.sensitive_clear_seconds);
-            set_shown(h, false, WINDOW_BY_HOST);
-            break;
+            return true;
         case action_kind::set_query:
             // reported even when unchanged, which still puts the cursor at the end
             host_set_query(h, action.args[0]);
@@ -417,6 +415,7 @@ void run_action(host *h, u32 index, const result_action &action, std::string_vie
         default:
             break;
     }
+    return false;
 }
 
 struct finished_invoke final {
@@ -495,8 +494,9 @@ bool finish_invoke(host *h, finished_invoke *finished) {
             break;
     }
 
-    if (result.follow_up.has_value()) {
-        run_action(h, finished->instance, *result.follow_up, {});
+    // the disposition stands in for the hide of a follow-up kind that hides. the only other valid
+    // kind is set_query, whose new generation leaves nothing to dispose of
+    if (result.follow_up.has_value() && !run_action(h, finished->instance, *result.follow_up, {})) {
         return true;
     }
     switch (result.disposition) {
@@ -772,7 +772,9 @@ bool host_activate(host *h, u32 action) {
     const result_item &item = *found;
     const result_action chosen = item.actions[action];
     const std::string key = item.key;
-    run_action(h, s.instance, chosen, key);
+    if (run_action(h, s.instance, chosen, key)) {
+        set_shown(h, false, WINDOW_BY_HOST);
+    }
     return true;
 }
 

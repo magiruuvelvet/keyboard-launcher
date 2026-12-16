@@ -201,11 +201,12 @@ typedef struct kbl_host {
     /* a non-selectable row at the top of the generation's section. an empty or invalid UTF-8
      * message, or one beyond KBL_MAX_DIAGNOSTICS, is discarded. during invoke or submit, those for
      * the generation of the latest query are held until the call returns, and are shown only when
-     * it returns KBL_INVOKE_KEEP_RESULTS without a follow-up */
+     * it returns KBL_INVOKE_KEEP_RESULTS without a set_query follow-up */
     void (*diagnostic)(kbl_instance *instance, uint64_t generation, kbl_str message);
 
     /* worker thread during invoke or submit only. copies the action, a later call replaces it.
-     * invoke and prompt actions are rejected */
+     * invoke and prompt actions are rejected. the disposition replaces the hide of a spawn, open
+     * or copy, and is ignored after a set_query */
     void (*follow_up)(kbl_instance *instance, const kbl_action *action);
 
     /* translates message for the instance's plugin and replaces its placeholders. writes the
