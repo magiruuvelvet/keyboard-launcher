@@ -71,6 +71,23 @@ TEST_CASE("menu place: at the pointer, moved left to the screen's right edge", "
     CHECK(menu_place(anchor, MENU_WIDTH, MENU_HEIGHT).x == 920);
 }
 
+TEST_CASE("menu place: below a list item's text, moved left to the screen's right edge", "[menu_place]") {
+    menu_anchor anchor = anchor_in_window();
+    anchor.screen = menu_rect{100, 0, 900, 1000};
+    anchor.item = menu_rect{10, 250, 380, 44};
+    anchor.text_x = 950;
+
+    CHECK(menu_place(anchor, MENU_WIDTH, MENU_HEIGHT).x == 900);
+
+    // no wider than the screen, never left of its left edge
+    const menu_rect r = menu_place(anchor, 2000, MENU_HEIGHT);
+    CHECK(r.x == 100);
+    CHECK(r.width == 900);
+
+    anchor.screen = menu_rect{};
+    CHECK(menu_place(anchor, MENU_WIDTH, MENU_HEIGHT).x == 950);
+}
+
 TEST_CASE("menu place: moved up to the screen's bottom edge", "[menu_place]") {
     menu_anchor anchor = anchor_in_window();
     anchor.screen = menu_rect{0, 20, 1000, 300};

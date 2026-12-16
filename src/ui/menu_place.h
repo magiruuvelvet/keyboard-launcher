@@ -27,7 +27,8 @@ struct menu_anchor final {
 
 // below a list item's text, beside a grid cell, right if it fits inside the window and otherwise
 // left, or with its top left corner at the pointer, then moved left to fit inside the screen's
-// right edge. moved up to fit above the screen's bottom edge
+// right edge and up to fit above its bottom edge, never past its left or top edge. no wider than
+// the screen
 menu_rect menu_place(const menu_anchor &anchor, s32 width, s32 height);
 
 // the full-text label, gap away from the item: below a grid cell and centered on it, or below a

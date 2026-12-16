@@ -84,7 +84,9 @@ constexpr int DIAGNOSTIC_GAP = 2; // below each diagnostic
 constexpr int FOOTER_PADDING_H = 14;
 constexpr int FOOTER_PADDING_V = 7;
 constexpr int FOOTER_GAP = 18; // between hints
-constexpr int MENU_WIDTH = 260;
+// the menu frame fits its widest row within these, longer labels elide
+constexpr int MENU_MIN_WIDTH = 260;
+constexpr int MENU_MAX_WIDTH = 480;
 constexpr int MENU_GAP = 2;
 constexpr int MENU_PADDING_V = 4;
 constexpr int MENU_ROW_MARGIN = 4;
@@ -186,7 +188,8 @@ Theme::Theme(QObject *parent) : QObject(parent) {
     this->menu_row_margin = MENU_ROW_MARGIN;
     this->menu_row_padding_h = MENU_ROW_PADDING_H;
     this->dim_opacity = DIM_OPACITY;
-    this->menu_width = MENU_WIDTH;
+    this->menu_min_width = MENU_MIN_WIDTH;
+    this->menu_max_width = MENU_MAX_WIDTH;
     this->menu_gap = MENU_GAP;
     this->full_text_gap = FULL_TEXT_GAP;
     this->full_text_max_lines = FULL_TEXT_MAX_LINES;

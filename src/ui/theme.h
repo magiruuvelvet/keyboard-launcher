@@ -148,8 +148,9 @@ public:
     int full_text_inset_v = 0;
 
     // C++ only
-    qreal dim_opacity = 1; // of the other items while the action menu is open
-    int menu_width = 0;    // of the menu frame
+    qreal dim_opacity = 1;  // of the other items while the action menu is open
+    int menu_min_width = 0; // of the menu frame
+    int menu_max_width = 0;
     int menu_gap = 0;      // between a grid cell and its menu
     int full_text_gap = 0; // between an item and its full-text label
     int header_height = 0;

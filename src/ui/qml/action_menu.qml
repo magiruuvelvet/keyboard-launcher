@@ -2,10 +2,13 @@ import QtQuick
 import QtQuick.Effects
 
 // C++ sets the flags, the transient parent and the geometry, which includes the shadow margin
+// the width follows what the rows' texts measured: fallback fonts give advances that a prediction
+// in C++ doesn't match
 Window {
     id: menu_window
 
     required property MenuModel menu
+    readonly property Item row_items: row_repeater
 
     visible: false
     color: "transparent"
@@ -36,6 +39,7 @@ Window {
         topPadding: Theme.menu_padding_v
 
         Repeater {
+            id: row_repeater
             model: menu_window.menu
 
             delegate: Item {
@@ -45,6 +49,8 @@ Window {
                 required property string kind
                 required property color background
                 required property color kind_color
+                // implicitWidth is the unelided width
+                readonly property real texts_width: label_text.implicitWidth + kind_text.implicitWidth
 
                 width: parent.width
                 height: Theme.menu_row_height
@@ -66,6 +72,7 @@ Window {
                     }
 
                     Text {
+                        id: label_text
                         anchors.left: parent.left
                         anchors.leftMargin: Theme.menu_row_padding_h
                         anchors.right: kind_text.left

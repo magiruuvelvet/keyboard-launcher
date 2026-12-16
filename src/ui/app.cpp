@@ -66,6 +66,31 @@ T *window_part(const QWindow *window, const char *property) {
     return qobject_cast<T *>(window->property(property).value<QObject *>());
 }
 
+// the menu frame fits its widest row's texts unelided, within the theme's bounds. the repeater
+// creates the rows as soon as the model resets, and a Text measures as soon as its text is set
+int menu_frame_width(const QWindow *menu, const Theme &t) {
+    const int max_width = std::max(t.menu_min_width, t.menu_max_width);
+    QObject *rows = menu->property("row_items").value<QObject *>();
+    if (rows == nullptr) {
+        return max_width;
+    }
+
+    qreal texts = 0;
+    const int count = rows->property("count").toInt();
+    for (int i = 0; i < count; ++i) {
+        QQuickItem *row = nullptr;
+        if (QMetaObject::invokeMethod(rows, "itemAt", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, i)) &&
+            row != nullptr) {
+            texts = std::max(texts, row->property("texts_width").toReal());
+        }
+    }
+
+    // mirrors the row layout of action_menu.qml
+    const int chrome = 2 * (t.border_width + t.menu_row_margin + t.menu_row_padding_h) + t.row_spacing;
+    const qreal width = std::ceil(chrome + texts);
+    return width >= max_width ? max_width : std::max(static_cast<int>(width), t.menu_min_width);
+}
+
 // ListView.Contain, or -1 for a view without it
 int contain_mode(const QObject *view) {
     const QMetaObject *meta = view->metaObject();
@@ -429,7 +454,9 @@ bool App::place_menu() {
     anchor.pointer_y = this->menu_offset.y();
 
     const Theme &t = *this->theme;
-    set_frame_geometry(this->menu, menu_place(anchor, t.menu_width, this->menu_model->frame_height()), t.shadow_margin);
+    const int width = menu_frame_width(this->menu, t);
+    const menu_rect frame = menu_place(anchor, width, this->menu_model->frame_height());
+    set_frame_geometry(this->menu, frame, t.shadow_margin);
     return true;
 }
 
