@@ -1,0 +1,1 @@
+kbd_launcher_feature_pkg(KBD_LAUNCHER_BUILD_PLUGIN_TOTP KBD_LAUNCHER_PLUGIN_TOTP "totp plugin" SODIUM libsodium)

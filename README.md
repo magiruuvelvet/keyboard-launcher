@@ -118,6 +118,16 @@ Lists the credentials of one Secret Service collection and copies a username or 
 | `username_skip_label_name` | `false` | Skip a username equal to the label's last component. Some basic password managers without username support might supply a bogus username that equals its entry label. |
 | `icon` | `password-copy` | Image of every item, an icon theme name or a path. |
 
+### totp
+
+Lists the entries of an encrypted TOTP database and copies the current or the next code. Decimal codes and Steam's format are supported. The first query offers an Unlock item that asks for the passphrase.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `database` | `totp.kltotp` | Database path, relative paths resolve against the config directory. |
+| `icon` | `dialog-password` | Image of entries without their own, an icon theme name or a path. |
+| `lock_after_seconds` | 300 | Lifetime of the key after an unlock, suspended time included. |
+
 ### unicode
 
 Shows a code point from its `U+` notation or searches code points by name.
@@ -154,6 +164,7 @@ Each option takes `AUTO`, `ON` or `OFF`, `AUTO` by default. `AUTO` builds the fe
 | `KBD_LAUNCHER_PLUGIN_DNS` | `dns` | `libcares` 1.28 or later |
 | `KBD_LAUNCHER_DNS_ICU` | `IDN` in `dns` | `icu-uc` |
 | `KBD_LAUNCHER_PLUGIN_PASS` | `pass` | `libsecret-1` |
+| `KBD_LAUNCHER_PLUGIN_TOTP` | `totp` | `libsodium` |
 | `KBD_LAUNCHER_PLUGIN_UNICODE` | `unicode` | `icu-uc` |
 | `KBD_LAUNCHER_PLUGIN_VIRSH` | `virsh` | `libvirt` |
 | `KBD_LAUNCHER_MPV_THUMBNAILS` | `mpv` thumbnails | `libffmpegthumbnailer` |

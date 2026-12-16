@@ -69,7 +69,7 @@ add_dependencies(kbd_launcher_tests
 
 # bundled plugins share one output directory, the first built one gives it
 set(bundled_plugin_dir "")
-foreach(plugin IN ITEMS mpv unicode calc http_status freerdp uuid desktop_entries pass virsh dns)
+foreach(plugin IN ITEMS mpv unicode calc http_status freerdp uuid desktop_entries pass virsh dns totp)
     if(TARGET kbd_launcher_plugin_${plugin})
         target_sources(kbd_launcher_tests PRIVATE plugins/${plugin}_test.cpp)
         add_dependencies(kbd_launcher_tests kbd_launcher_plugin_${plugin})
@@ -104,6 +104,12 @@ if(TARGET kbd_launcher_plugin_dns)
         target_compile_definitions(kbd_launcher_tests PRIVATE KBD_LAUNCHER_DNS_ICU U_SHOW_CPLUSPLUS_API=0)
         target_link_libraries(kbd_launcher_tests PRIVATE PkgConfig::DNS_ICU)
     endif()
+endif()
+
+# codes, codecs, URIs and the file format are tested on the shared library, databases are written through it
+if(TARGET kbd_launcher_totp_core)
+    target_sources(kbd_launcher_tests PRIVATE plugins/totp_core_test.cpp)
+    target_link_libraries(kbd_launcher_tests PRIVATE kbd_launcher_totp_core)
 endif()
 
 if(KBD_LAUNCHER_BUILD_MPV_THUMBNAILS)

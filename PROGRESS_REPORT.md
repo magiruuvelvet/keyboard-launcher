@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: host prompt mode. Next: host diagnostics as message templates. Plans: 0001 at spec revision 42, impl 33; 0002 at 36, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 3, impl 4. The suite has 231 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `totp` plugin. Next: `keyboard-launcher-totp`. Plans: 0001 at spec revision 42, impl 33; 0002 at 36, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 4, impl 5. The suite has 258 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -72,10 +72,16 @@ The order is the intended implementation order and may be resorted.
 43. [x] UI: scroll indicator, shown while the result area overflows, no pointer input
 44. [x] 0002 plugins: virsh, libvirt, `KBD_LAUNCHER_PLUGIN_VIRSH`, test driver tests
 45. [x] ABI: `prompt` action kind, `submit` entry, UI prompt mode, input wiping
-46. [ ] 0005 plugins: totp, libsodium, `KBD_LAUNCHER_PLUGIN_TOTP`, in-tree SHA-1, database format, otpauth URIs, Steam format, lock deadline
+46. [x] 0005 plugins: totp, libsodium, `KBD_LAUNCHER_PLUGIN_TOTP`, in-tree SHA-1, database format, otpauth URIs, Steam format, lock deadline
 47. [ ] 0005: `keyboard-launcher-totp`, echo-off input, `--passphrase-fd`, lock file, `icons` directory copies
 
 ## Changelog
+
+- 2026-12-15: The `totp` database defaults to `totp.kltotp` in the config directory instead of below `XDG_DATA_HOME`. Core resolves no data directory, and reading the environment from a plugin would bypass the paths the host decided on.
+
+- 2026-12-15: `totp` copy actions that find the plugin locked or the entry gone return "keep results" instead of "keep shown". Diagnostics reported during invoke show only with keep results, so the specified reason would have been dropped.
+
+- 2026-12-15: The `totp` key lifetime counts suspended time. The monotonic clock stands still during suspend on Linux, which would have kept the key for hours after a lid close. The lock thread checks the wall clock as well, at least every 5 seconds.
 
 - 2026-12-15: An opt-in `KBD_LAUNCHER_NONDUMPABLE` makes the process non-dumpable and untraceable through `prctl` on Linux and `procctl` on FreeBSD, instead of locking secret buffers in memory. Qt's text input keeps unlockable copies of prompt input, which only a process-wide switch covers. Other BSDs have no such switch, and `RLIMIT_CORE` would pass on to spawned processes. The option therefore fails the configure step there.
 
