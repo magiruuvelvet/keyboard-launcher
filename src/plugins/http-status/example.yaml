@@ -1,8 +1,0 @@
-
-  # "http 40" lists 400 to 409, "http too large" the codes whose name holds both words
-  - name: "http-status"
-    title: "HTTP status codes"
-    plugin: "http-status"
-    triggers:
-      - match: "prefix"
-        pattern: "http "

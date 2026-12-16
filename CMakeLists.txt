@@ -92,7 +92,7 @@ add_subdirectory(src/core)
 add_subdirectory(src/plugins/builtin)
 add_subdirectory(src/plugins/desktop-entries)
 add_subdirectory(src/plugins/freerdp)
-add_subdirectory(src/plugins/http-status)
+add_subdirectory(src/plugins/status-codes)
 add_subdirectory(src/plugins/mpv)
 add_subdirectory(src/plugins/uuid)
 

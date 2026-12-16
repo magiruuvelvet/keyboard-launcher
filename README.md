@@ -84,10 +84,6 @@ Starts FreeRDP connections from a YAML file and copies their command lines.
 | `file` | required | Connection file, a `connections` list of entries with a `name` and an `argv` that starts with a FreeRDP client. |
 | `icon` | `preferences-desktop-remote-desktop` | Image of every item, an icon theme name or a path. |
 
-### http-status
-
-Lists the IANA HTTP status codes by code prefix or by name. It has no settings.
-
 ### mpv
 
 Searches a video library, draws random picks from it and plays videos in mpv through its IPC socket.
@@ -117,6 +113,14 @@ Lists the credentials of one Secret Service collection and copies a username or 
 | `username_attributes` | `[UserName, username, user]` | Attribute names tried in order for the username. |
 | `username_skip_label_name` | `false` | Skip a username equal to the label's last component. Some basic password managers without username support might supply a bogus username that equals its entry label. |
 | `icon` | `password-copy` | Image of every item, an icon theme name or a path. |
+
+### status-codes
+
+Lists the IANA HTTP status codes or the SMTP reply codes by code prefix or by name. One instance serves one protocol.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `protocol` | required | `http` or `smtp`. |
 
 ### totp
 

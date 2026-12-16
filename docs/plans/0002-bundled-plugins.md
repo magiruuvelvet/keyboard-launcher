@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 36, 2026-12-14. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 37, 2026-12-16. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 ## 1. Scope
 
@@ -15,7 +15,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 | `pass` | Credentials from one Secret Service collection. |
 | `calc` | Inline evaluation of arithmetic expressions and unit conversion. |
 | `unicode` | Code points by `U+` notation or by name. |
-| `http-status` | HTTP status codes by number or by name. |
+| `status-codes` | HTTP or SMTP status codes by number or by name. |
 | `uuid` | One random UUIDv7 or UUIDv4 per query. |
 | `desktop-entries` | Applications from desktop entry files in configured directories. |
 
@@ -725,17 +725,22 @@ Example settings: `terminal: ["foot"]` or `terminal: ["alacritty", "-e"]` with t
 
 Example trigger: regex `\.(.*)`. The query `.` lists every entry, and `.fire` filters by capture 1.
 
-## 11. http-status
+## 11. status-codes
 
-Lists HTTP status codes from a static built-in table. The plugin has no settings.
+Lists the status codes of one protocol from a static built-in table. An instance serves exactly one protocol.
 
-- The table holds every permanent entry of the IANA HTTP Status Code Registry, named as registered. Entries marked `(Unused)` (306, 418) and temporary registrations are left out. 510 is listed as `Not Extended`, without the registry's obsolescence remark.
+| Setting | Default | Meaning |
+|---|---|---|
+| `protocol` | required | `http` or `smtp`, the table the instance lists. A missing or other value fails `create`. |
+
+- The `http` table holds every permanent entry of the IANA HTTP Status Code Registry, named as registered. Entries marked `(Unused)` (306, 418) and temporary registrations are left out. 510 is listed as `Not Extended`, without the registry's obsolescence remark.
+- The `smtp` table holds the reply codes of RFC 5321 section 4.2.3 and the 521 and 556 codes of RFC 7504, with their texts as given there. The leading `<domain>` of 220, 221 and 421 and the parenthesized remarks are left out, such as `550 Requested action not taken: mailbox unavailable`.
 - Capture 1, without leading and trailing ASCII whitespace, is the filter. When it is non-empty and consists only of ASCII digits, an entry matches when its code starts with it. Otherwise the filter (section 2.1) runs over the name alone, and an empty filter lists every entry.
 - Items appear in ascending code order. The layout is `list`.
 - The key and title are the three-digit code, the subtitle is the name. Items carry no image and no completion.
 - The only action, "Copy", is a `copy` of the code, a space and the name, such as `404 Not Found`.
 
-Example trigger: prefix `http `.
+Example triggers: prefix `http ` for an `http` instance, prefix `smtp ` for an `smtp` instance.
 
 ## 12. uuid
 
@@ -797,4 +802,7 @@ Example trigger: regex `uuidgen(?:\s+(.*))?` with the help completion `uuidgen`.
 - Running `Exec` through `sh -c` was rejected because a missing program can then no longer be detected before spawning, and field code replacements would need shell quoting.
 - The Desktop Entry Specification's strict quoting was rejected because it refuses Wine entries and single-quoted `sh -c` scripts, which GLib and LXQt start.
 - Expanding `~` and environment variables in `Exec` arguments, as LXQt does for a fixed set of names, was rejected because GLib doesn't, so entries relying on it fail on GNOME anyway.
-- Listing `418 I'm a teapot` in `http-status` was rejected because HTTP only reserves the code against reuse and defines no meaning for it.
+- Listing `418 I'm a teapot` in the `status-codes` HTTP table was rejected because HTTP only reserves the code against reuse and defines no meaning for it.
+- Several protocols per `status-codes` instance were rejected because codes such as 250 or 550 mean different things in HTTP and SMTP, and a mixed list needs a protocol marker on every item.
+- A default `protocol` was rejected because an instance would then list HTTP codes behind any trigger without saying so in its configuration.
+- SMTP enhanced status codes (RFC 3463) were rejected because their `class.subject.detail` form needs a filter rule of its own, while the three-digit reply codes share the HTTP rules unchanged.

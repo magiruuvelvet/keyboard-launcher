@@ -1,6 +1,6 @@
 # Progress report
 
-Last updated 2026-12-15.
+Last updated 2026-12-16.
 
 This report tracks where the implementation stands relative to the plan. It is updated as items land, following these rules.
 
@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `totp` plugin. Next: `keyboard-launcher-totp`. Plans: 0001 at spec revision 43, impl 33; 0002 at 36, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 4, impl 5. The suite has 258 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `status-codes` plugin with SMTP reply codes. Next: `keyboard-launcher-totp`. Plans: 0001 at spec revision 43, impl 33; 0002 at 37, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 4, impl 5. The suite has 259 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -65,7 +65,7 @@ The order is the intended implementation order and may be resorted.
 36. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
 37. [x] 0002 plugins: dns, c-ares, `KBD_LAUNCHER_PLUGIN_DNS`, response code items, follow-up lookups, zone lines, `icon` setting, `KBD_LAUNCHER_DNS_ICU` IDN, `IDN` pseudo-type
 38. [x] 0002 plugins: pass, libsecret, `KBD_LAUNCHER_PLUGIN_PASS`, shared image setting reader
-39. [x] 0002 plugins: http-status, static IANA table
+39. [x] 0002 plugins: status-codes, `protocol` setting, static IANA HTTP table, RFC 5321 SMTP table
 40. [x] 0002 plugins: uuid, UUIDv7 and UUIDv4 by argument, version suggestions, Tab regenerates
 41. [ ] 0004: resize flash while typing (low priority)
 42. [x] 0003: `language` key, Qt-detected languages, `language` host service
@@ -76,6 +76,8 @@ The order is the intended implementation order and may be resorted.
 47. [ ] 0005: `keyboard-launcher-totp`, echo-off input, `--passphrase-fd`, lock file, `icons` directory copies
 
 ## Changelog
+
+- 2026-12-16: `http-status` became `status-codes` with a required `protocol` setting, `http` or `smtp`, one per instance. SMTP reply codes share the filter, items and copy format, which a second plugin would have duplicated. Codes like 550 mean different things per protocol, which rules out a mixed list.
 
 - 2026-12-16: An opt-in `clipboard.copy_hide_delay_ms` keeps the window mapped for that many milliseconds after a copy. Shitty workaround for broken XWayland bridges.
 

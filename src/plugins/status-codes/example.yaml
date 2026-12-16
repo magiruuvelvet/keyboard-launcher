@@ -1,0 +1,20 @@
+
+  # "http 40" lists 400 to 409, "http too large" the codes whose name holds both words
+  - name: "http-status"
+    title: "HTTP status codes"
+    plugin: "status-codes"
+    triggers:
+      - match: "prefix"
+        pattern: "http "
+    settings:
+      protocol: "http"
+
+  # "smtp 55" lists 550 to 556, "smtp mailbox" the codes whose name holds the word
+  - name: "smtp-status"
+    title: "SMTP status codes"
+    plugin: "status-codes"
+    triggers:
+      - match: "prefix"
+        pattern: "smtp "
+    settings:
+      protocol: "smtp"
