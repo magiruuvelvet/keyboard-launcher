@@ -26,7 +26,7 @@ using wall_time = std::chrono::system_clock::time_point;
 constexpr std::string_view DEFAULT_DATABASE = "totp.kltotp"; // in the config directory
 constexpr std::string_view DEFAULT_ICON = "dialog-password";
 constexpr u32 DEFAULT_LOCK_AFTER_SECONDS = 300;
-constexpr std::string_view TOOL_NAME = "keyboard-launcher-totp";
+constexpr std::string_view TOOL_NAME = "kbd-launcher-totp";
 
 constexpr kbl_str UNLOCK_ID = str_from("unlock");
 constexpr kbl_str COPY_ID = str_from("copy");
@@ -217,10 +217,8 @@ std::string subtitle_of(const totp_state &s, const totp_params &params) {
     }
 
     std::vector<std::string> parts;
-    if (params.algorithm == TOTP_ALGORITHM_SHA256) {
-        parts.emplace_back("SHA256");
-    } else if (params.algorithm == TOTP_ALGORITHM_SHA512) {
-        parts.emplace_back("SHA512");
+    if (params.algorithm != TOTP_ALGORITHM_SHA1) {
+        parts.emplace_back(totp_algorithm_name(params.algorithm));
     }
 
     if (params.digits != TOTP_DEFAULT_DIGITS) {

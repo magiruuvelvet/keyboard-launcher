@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <span>
+#include <string_view>
 
 // numbering of the database file's format and algorithm fields
 enum {
@@ -33,6 +34,9 @@ struct totp_params final {
     u8 digits = TOTP_DEFAULT_DIGITS;
     u32 period = TOTP_DEFAULT_PERIOD;
 };
+
+// SHA1, SHA256 or SHA512, SHA1 for an unknown number
+std::string_view totp_algorithm_name(u8 algorithm);
 
 // true when the combination is one an entry may hold
 bool totp_params_valid(const totp_params &params);

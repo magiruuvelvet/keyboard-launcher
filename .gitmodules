@@ -10,3 +10,7 @@
 	path = libs/rapidyaml
 	url = https://github.com/biojppm/rapidyaml
 	shallow = true
+[submodule "libs/wcwidth"]
+	path = libs/wcwidth
+	url = https://github.com/termux/wcwidth
+	shallow = true

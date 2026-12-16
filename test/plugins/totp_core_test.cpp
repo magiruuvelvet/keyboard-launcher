@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -330,6 +331,23 @@ TEST_CASE("totp: Steam URIs by type, encoder or forced mode", "[plugins][totp]")
     CHECK(uri_status("otpauth://steam/x?secret=MY&digits=6") == totp_uri_status::invalid_digits);
     CHECK(uri_status("otpauth://totp/x?secret=MY&encoder=steam&period=60") == totp_uri_status::invalid_period);
     CHECK(uri_status("otpauth://totp/x?secret=MY&encoder=yandex") == totp_uri_status::unknown_encoder);
+}
+
+TEST_CASE("totp: exported URIs carry every parameter and read back unchanged", "[plugins][totp]") {
+    const totp_params decimal{TOTP_FORMAT_DECIMAL, TOTP_ALGORITHM_SHA256, 8, 60};
+    CHECK(
+        totp_uri_format("a b/\xC3\xA9", decimal, test_totp_bytes("Hello!\xDE\xAD\xBE\xEF")) ==
+        "otpauth://totp/a%20b%2F%C3%A9?secret=JBSWY3DPEHPK3PXP&algorithm=SHA256&digits=8&period=60");
+
+    // secret lengths that leave each possible count of trailing bits
+    for (const std::string_view secret : {"f", "fo", "foo", "foob", "fooba"}) {
+        for (const totp_params &params : {decimal, STEAM}) {
+            const parsed_uri parsed = parse_uri(totp_uri_format("x", params, test_totp_bytes(secret)));
+            REQUIRE(parsed.status == totp_uri_status::ok);
+            CHECK(params_equal(parsed.params, params));
+            CHECK(parsed.secret == secret);
+        }
+    }
 }
 
 TEST_CASE("totp: otpauth URIs are refused", "[plugins][totp]") {

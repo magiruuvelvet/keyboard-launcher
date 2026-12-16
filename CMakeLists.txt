@@ -118,6 +118,7 @@ endif()
 
 if(KBD_LAUNCHER_BUILD_PLUGIN_TOTP)
     add_subdirectory(src/plugins/totp)
+    add_subdirectory(src/tools/totp)
 endif()
 
 kbd_launcher_generate_example_config(kbd_launcher_core "${CMAKE_CURRENT_SOURCE_DIR}/src/core/example_config.yaml")

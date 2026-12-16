@@ -112,6 +112,14 @@ if(TARGET kbd_launcher_totp_core)
     target_link_libraries(kbd_launcher_tests PRIVATE kbd_launcher_totp_core)
 endif()
 
+# image placement is tested without running the tool
+if(TARGET kbd_launcher_totp_tool)
+    target_sources(kbd_launcher_tests PRIVATE
+        tools/totp_icons_test.cpp
+        "${PROJECT_SOURCE_DIR}/src/tools/totp/totp_icons.cpp"
+    )
+endif()
+
 if(KBD_LAUNCHER_BUILD_MPV_THUMBNAILS)
     target_compile_definitions(kbd_launcher_tests PRIVATE KBD_LAUNCHER_MPV_THUMBNAILS)
 endif()

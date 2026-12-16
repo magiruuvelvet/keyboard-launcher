@@ -1,7 +1,7 @@
 
   # "otp" lists the entries of an encrypted TOTP database, "otp terms" filters by label. Enter
   # copies the current code. the first query offers an Unlock item that asks for the passphrase.
-  # keyboard-launcher-totp creates the database and manages its entries.
+  # kbd-launcher-totp creates the database and manages its entries.
   - name: "totp"
     title: "TOTP"
     plugin: "totp"

@@ -76,6 +76,28 @@ bool totp_base32_decode(std::string_view text, std::span<u8> out, std::size_t *l
     return true;
 }
 
+void totp_base32_encode(std::span<const u8> bytes, char *out) {
+    constexpr char ALPHABET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    u32 acc = 0;
+    u32 bits = 0;
+    std::size_t written = 0;
+
+    for (const u8 byte : bytes) {
+        acc = (acc << 8 | byte) & 0xfff;
+        bits += 8;
+        while (bits >= 5) {
+            bits -= 5;
+            out[written++] = ALPHABET[(acc >> bits) & 0x1f];
+        }
+    }
+
+    if (bits > 0) {
+        out[written] = ALPHABET[(acc << (5 - bits)) & 0x1f];
+    }
+
+    acc = 0;
+}
+
 bool totp_base64_decode(std::string_view text, std::span<u8> out, std::size_t *len) {
     const std::string_view body = trim_padding(text, " ");
     std::size_t written = 0;

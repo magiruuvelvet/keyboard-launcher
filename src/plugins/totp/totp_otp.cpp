@@ -37,6 +37,18 @@ std::size_t hmac(u8 algorithm, std::span<const u8> secret, const u8 message[8], 
 
 } // namespace
 
+std::string_view totp_algorithm_name(u8 algorithm) {
+    switch (algorithm) {
+        case TOTP_ALGORITHM_SHA256:
+            return "SHA256";
+        case TOTP_ALGORITHM_SHA512:
+            return "SHA512";
+        case TOTP_ALGORITHM_SHA1:
+        default:
+            return "SHA1";
+    }
+}
+
 bool totp_params_valid(const totp_params &params) {
     switch (params.format) {
         case TOTP_FORMAT_DECIMAL:

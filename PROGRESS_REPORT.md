@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `status-codes` plugin with SMTP reply codes. Next: `keyboard-launcher-totp`. Plans: 0001 at spec revision 43, impl 33; 0002 at 37, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 4, impl 5. The suite has 259 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `kbd-launcher-totp`. Next: i18n host diagnostics as message templates. Plans: 0001 at spec revision 43, impl 33; 0002 at 37, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 6, done. The suite has 265 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -21,7 +21,7 @@ Last landed: `status-codes` plugin with SMTP reply codes. Next: `keyboard-launch
 - [`docs/plans/0002-bundled-plugins.md`](docs/plans/0002-bundled-plugins.md) specifies the bundled plugins, referred to as 0002 below; [`0002-bundled-plugins-impl.md`](docs/plans/0002-bundled-plugins-impl.md) is its implementation part.
 - [`docs/plans/0003-i18n.md`](docs/plans/0003-i18n.md) specifies internationalization, referred to as 0003 below. Its catalogs are a draft until the catalog format is chosen.
 - [`docs/plans/0004-resize-flash.md`](docs/plans/0004-resize-flash.md) covers the window flashing while typing, referred to as 0004 below; [`0004-resize-flash-impl.md`](docs/plans/0004-resize-flash-impl.md) is its implementation part. It is a low-priority draft until investigated.
-- [`docs/plans/0005-totp.md`](docs/plans/0005-totp.md) specifies the `totp` plugin and its command line tool, referred to as 0005 below; [`0005-totp-impl.md`](docs/plans/0005-totp-impl.md) is its implementation part.
+- [`docs/plans/0005-totp.md`](docs/plans/0005-totp.md) specifies the `totp` plugin and its command line tool, referred to as 0005 below.
 
 ## TODO
 
@@ -73,9 +73,11 @@ The order is the intended implementation order and may be resorted.
 44. [x] 0002 plugins: virsh, libvirt, `KBD_LAUNCHER_PLUGIN_VIRSH`, test driver tests
 45. [x] ABI: `prompt` action kind, `submit` entry, UI prompt mode, input wiping
 46. [x] 0005 plugins: totp, libsodium, `KBD_LAUNCHER_PLUGIN_TOTP`, in-tree SHA-1, database format, otpauth URIs, Steam format, lock deadline
-47. [ ] 0005: `keyboard-launcher-totp`, echo-off input, `--passphrase-fd`, lock file, `icons` directory copies
+47. [x] 0005: `kbd-launcher-totp`, echo-off input, `--passphrase-fd`, `--secret-fd`, lock file, `icons` directory copies
 
 ## Changelog
+
+- 2026-12-16: `kbd-launcher-totp add` gains `--secret-fd`, and `--passphrase-fd` moved before the command. Secrets came only from `/dev/tty`, which left scripted imports no input at all. Descriptor reads take one line each in a fixed order, which lets a single descriptor carry the passphrase and the secret.
 
 - 2026-12-16: `http-status` became `status-codes` with a required `protocol` setting, `http` or `smtp`, one per instance. SMTP reply codes share the filter, items and copy format, which a second plugin would have duplicated. Codes like 550 mean different things per protocol, which rules out a mixed list.
 

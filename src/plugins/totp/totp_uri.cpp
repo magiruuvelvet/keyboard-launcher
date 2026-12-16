@@ -61,41 +61,19 @@ void wipe(std::string *text) {
     text->clear();
 }
 
-// a decimal number of at most 10 digits from 1 to max
-bool parse_decimal(std::string_view text, u32 max, u32 *out) {
-    if (text.empty() || text.size() > 10) {
-        return false;
-    }
-
-    u64 value = 0;
-
+// unreserved characters of RFC 3986 stay, every other byte becomes an escape
+void append_percent_encoded(std::string *out, std::string_view text) {
+    constexpr char HEX[] = "0123456789ABCDEF";
     for (const char c : text) {
-        if (!str_ascii_digit(c)) {
-            return false;
+        if (str_ascii_alpha(c) || str_ascii_digit(c) || c == '-' || c == '.' || c == '_' || c == '~') {
+            out->push_back(c);
+            continue;
         }
-        value = value * 10 + static_cast<u64>(c - '0');
+        const u8 byte = static_cast<u8>(c);
+        out->push_back('%');
+        out->push_back(HEX[byte >> 4]);
+        out->push_back(HEX[byte & 0x0f]);
     }
-
-    if (value < 1 || value > max) {
-        return false;
-    }
-
-    *out = static_cast<u32>(value);
-    return true;
-}
-
-bool parse_algorithm(std::string_view text, u8 *out) {
-    if (str_ascii_iequal(text, "SHA1")) {
-        *out = TOTP_ALGORITHM_SHA1;
-    } else if (str_ascii_iequal(text, "SHA256")) {
-        *out = TOTP_ALGORITHM_SHA256;
-    } else if (str_ascii_iequal(text, "SHA512")) {
-        *out = TOTP_ALGORITHM_SHA512;
-    } else {
-        return false;
-    }
-
-    return true;
 }
 
 const uri_param *find_param(const std::vector<uri_param> &params, std::string_view name) {
@@ -124,7 +102,7 @@ totp_uri_status read_params(const std::vector<uri_param> &params, totp_params *o
     out->algorithm = TOTP_ALGORITHM_SHA1;
     if (algorithm != nullptr) {
         decoded(algorithm, &value);
-        if (!parse_algorithm(value, &out->algorithm) || (steam && out->algorithm != TOTP_ALGORITHM_SHA1)) {
+        if (!totp_uri_algorithm(value, &out->algorithm) || (steam && out->algorithm != TOTP_ALGORITHM_SHA1)) {
             return totp_uri_status::invalid_algorithm;
         }
     }
@@ -133,7 +111,7 @@ totp_uri_status read_params(const std::vector<uri_param> &params, totp_params *o
     if (digits != nullptr) {
         decoded(digits, &value);
         u32 parsed = 0;
-        const bool in_range = parse_decimal(value, TOTP_MAX_DIGITS, &parsed) &&
+        const bool in_range = totp_uri_number(value, TOTP_MAX_DIGITS, &parsed) &&
                               (steam ? parsed == TOTP_STEAM_DIGITS : parsed >= TOTP_MIN_DIGITS);
         if (!in_range) {
             return totp_uri_status::invalid_digits;
@@ -145,7 +123,7 @@ totp_uri_status read_params(const std::vector<uri_param> &params, totp_params *o
     if (period != nullptr) {
         decoded(period, &value);
         u32 parsed = 0;
-        if (!parse_decimal(value, TOTP_MAX_PERIOD, &parsed) || (steam && parsed != TOTP_STEAM_PERIOD)) {
+        if (!totp_uri_number(value, TOTP_MAX_PERIOD, &parsed) || (steam && parsed != TOTP_STEAM_PERIOD)) {
             return totp_uri_status::invalid_period;
         }
         out->period = parsed;
@@ -155,6 +133,67 @@ totp_uri_status read_params(const std::vector<uri_param> &params, totp_params *o
 }
 
 } // namespace
+
+bool totp_uri_number(std::string_view text, u32 max, u32 *out) {
+    if (text.empty() || text.size() > 10) {
+        return false;
+    }
+
+    u64 value = 0;
+
+    for (const char c : text) {
+        if (!str_ascii_digit(c)) {
+            return false;
+        }
+        value = value * 10 + static_cast<u64>(c - '0');
+    }
+
+    if (value < 1 || value > max) {
+        return false;
+    }
+
+    *out = static_cast<u32>(value);
+    return true;
+}
+
+bool totp_uri_algorithm(std::string_view text, u8 *out) {
+    if (str_ascii_iequal(text, "SHA1")) {
+        *out = TOTP_ALGORITHM_SHA1;
+    } else if (str_ascii_iequal(text, "SHA256")) {
+        *out = TOTP_ALGORITHM_SHA256;
+    } else if (str_ascii_iequal(text, "SHA512")) {
+        *out = TOTP_ALGORITHM_SHA512;
+    } else {
+        return false;
+    }
+
+    return true;
+}
+
+std::string totp_uri_format(std::string_view label, const totp_params &params, std::span<const u8> secret) {
+    constexpr std::string_view PREFIX = "otpauth://totp/";
+    constexpr std::size_t PARAMS_BOUND = 96; // every parameter at its longest, names and separators included
+    const std::size_t secret_len = totp_base32_size(secret.size());
+
+    // reserved up front: a reallocation would leave a copy of the secret behind
+    std::string out;
+    out.reserve(PREFIX.size() + label.size() * 3 + secret_len + PARAMS_BOUND);
+    out.append(PREFIX);
+    append_percent_encoded(&out, label);
+    out.append("?secret=");
+    const std::size_t at = out.size();
+    out.resize(at + secret_len);
+    totp_base32_encode(secret, out.data() + at);
+    out.append("&algorithm=").append(totp_algorithm_name(params.algorithm));
+    out.append("&digits=").append(std::to_string(params.digits));
+    out.append("&period=").append(std::to_string(params.period));
+
+    if (params.format == TOTP_FORMAT_STEAM) {
+        out.append("&encoder=steam");
+    }
+
+    return out;
+}
 
 totp_uri_status totp_uri_parse(
     std::string_view uri, bool force_steam, totp_params *params, std::span<u8> secret, std::size_t *secret_len) {

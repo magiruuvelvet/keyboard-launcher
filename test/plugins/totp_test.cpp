@@ -111,7 +111,7 @@ TEST_CASE("totp: a missing database states the path and the command that creates
     CHECK(f.rec.items.empty());
     REQUIRE(f.rec.diagnostics.size() == 1);
     CHECK(f.rec.diagnostics[0].find(f.database) != std::string::npos);
-    CHECK(f.rec.diagnostics[0].find("keyboard-launcher-totp --database " + f.database + " init") != std::string::npos);
+    CHECK(f.rec.diagnostics[0].find("kbd-launcher-totp --database " + f.database + " init") != std::string::npos);
 }
 
 TEST_CASE("totp: the database defaults to the config directory", "[plugins][totp]") {
