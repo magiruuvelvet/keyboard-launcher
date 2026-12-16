@@ -211,8 +211,13 @@ bool parse_command_option(std::span<char *const> args, std::size_t *i, options *
     }
 
     if (name == "--icon" || name == "--file" || name == "--glyph") {
-        const u32 image = name == "--icon" ? IMAGE_ICON : name == "--file" ? IMAGE_FILE : IMAGE_GLYPH;
-        return taken_by(COMMAND_ADD | COMMAND_EDIT) && option_value(args, i, &value) && set_image(opt, image, value);
+        if (!taken_by(COMMAND_ADD | COMMAND_EDIT) || !option_value(args, i, &value)) {
+            return false;
+        }
+        // a value with '/' is a path, as in the plugins' icon settings
+        const bool is_path = value.find('/') != std::string::npos;
+        const u32 image = name == "--glyph" ? IMAGE_GLYPH : name == "--file" || is_path ? IMAGE_FILE : IMAGE_ICON;
+        return set_image(opt, image, std::move(value));
     }
 
     if (name == "--no-image") {
