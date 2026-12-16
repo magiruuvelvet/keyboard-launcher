@@ -9,8 +9,8 @@
 
 #include <QByteArray>
 #include <QColor>
+#include <QList>
 #include <QString>
-#include <QVariantMap>
 
 #include <algorithm>
 #include <initializer_list>
@@ -56,30 +56,20 @@ QString kind_name(row_kind kind) {
     }
 }
 
-QVariantMap hint_part(const QString &text, bool key) {
-    QVariantMap map;
-    map.insert(QStringLiteral("text"), text);
-    map.insert(QStringLiteral("is_key"), key);
-    map.insert(QStringLiteral("is_label"), !key);
-    return map;
-}
-
 // keys separated by KEY_SEPARATOR, then the label as given
-QVariantMap hint_text(std::initializer_list<std::string_view> keys, const QString &label) {
-    QVariantList parts;
+footer_hint hint_text(std::initializer_list<std::string_view> keys, const QString &label) {
+    footer_hint out;
     for (const std::string_view key : keys) {
-        if (!parts.isEmpty()) {
-            parts.push_back(hint_part(KEY_SEPARATOR, false));
+        if (!out.parts.isEmpty()) {
+            out.parts.push_back(footer_part{KEY_SEPARATOR, false});
         }
-        parts.push_back(hint_part(key_name(key), true));
+        out.parts.push_back(footer_part{key_name(key), true});
     }
-    parts.push_back(hint_part(label, false));
-    QVariantMap map;
-    map.insert(QStringLiteral("parts"), parts);
-    return map;
+    out.parts.push_back(footer_part{label, false});
+    return out;
 }
 
-QVariantMap hint(std::initializer_list<std::string_view> keys, std::string_view label) {
+footer_hint hint(std::initializer_list<std::string_view> keys, std::string_view label) {
     return hint_text(keys, ui_text("footer", label));
 }
 
@@ -333,7 +323,7 @@ void ResultModel::repaint_selection(const selection &old) {
 
 void ResultModel::refresh_footer() {
     const selection &s = this->shown_selection;
-    QVariantList next;
+    QList<footer_hint> next;
     u32 prompt_instance = 0;
     std::string_view prompt_text;
     if (this->h != nullptr && host_prompt(this->h, &prompt_instance, &prompt_text)) {
@@ -407,25 +397,26 @@ bool ResultModel::row_selected(const result_row &row, u32 item) const {
     return s.active && s.instance == row.instance && item == s.item;
 }
 
-QVariant ResultModel::cells(const result_row &row) const {
-    QVariantList list;
+QList<grid_cell> ResultModel::cells(const result_row &row) const {
+    QList<grid_cell> list;
     for (u32 i = row.index; i < row.index + row.count; ++i) {
         const result_item *item = item_at(this->h, row.instance, i);
         if (item == nullptr) {
             break;
         }
-        QVariantMap cell;
-        cell.insert(QStringLiteral("title"), ui_qstring(item->title));
-        cell.insert(QStringLiteral("subtitle"), ui_qstring(item->subtitle));
-        cell.insert(QStringLiteral("has_subtitle"), !item->subtitle.empty());
         const image_view view = this->images->lookup(item->image, image_place::grid);
-        cell.insert(QStringLiteral("image"), view.source);
-        cell.insert(QStringLiteral("image_width"), view.width);
-        cell.insert(QStringLiteral("image_height"), view.height);
         const bool selected = this->row_selected(row, i);
-        cell.insert(QStringLiteral("background"), selected ? this->theme->bg_selected : QColor{Qt::transparent});
-        cell.insert(QStringLiteral("opacity"), this->opacity(selected));
-        list.push_back(cell);
+        list.push_back(
+            grid_cell{
+                .title = ui_qstring(item->title),
+                .subtitle = ui_qstring(item->subtitle),
+                .has_subtitle = !item->subtitle.empty(),
+                .image = view.source,
+                .image_width = view.width,
+                .image_height = view.height,
+                .background = selected ? this->theme->bg_selected : QColor{Qt::transparent},
+                .opacity = this->opacity(selected),
+            });
     }
     return list;
 }
@@ -562,7 +553,7 @@ int ResultModel::footer_height() const {
     return this->rows.empty() ? 0 : this->theme->footer_height;
 }
 
-QVariantList ResultModel::footer() const {
+QList<footer_hint> ResultModel::footer() const {
     return this->hints;
 }
 
@@ -618,7 +609,7 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const {
         case ROLE_HAS_HINT:
             return selected && !item->completion.empty();
         case ROLE_CELLS:
-            return row.kind == row_kind::grid_row ? this->cells(row) : QVariant{QVariantList{}};
+            return QVariant::fromValue(row.kind == row_kind::grid_row ? this->cells(row) : QList<grid_cell>{});
         case ROLE_CELL_WIDTH:
             return this->cell_width;
         case ROLE_CELL_HEIGHT:

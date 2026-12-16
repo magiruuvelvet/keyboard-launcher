@@ -3,8 +3,7 @@ import QtQuick
 Rectangle {
     id: footer
 
-    // maps with parts: key caps and label texts in order
-    required property var hints
+    required property list<footer_hint> hints
 
     color: Theme.bg_window
 
@@ -28,7 +27,7 @@ Rectangle {
             delegate: Row {
                 id: entry
 
-                required property var modelData
+                required property footer_hint modelData
 
                 spacing: Theme.key_label_gap
 
@@ -39,7 +38,7 @@ Rectangle {
                     delegate: Row {
                         id: part
 
-                        required property var modelData
+                        required property footer_part modelData
 
                         anchors.verticalCenter: parent.verticalCenter
 
@@ -50,7 +49,7 @@ Rectangle {
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: part.modelData.is_label
+                            visible: !part.modelData.is_key
                             font: Theme.font_footer
                             color: Theme.fg_dim
                             text: part.modelData.text

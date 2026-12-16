@@ -1,10 +1,12 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 Item {
     id: row
 
     required property int row_height
-    required property var cells
+    required property list<grid_cell> cells
     required property int cell_width
     required property int cell_height
     required property int thumb_height
@@ -26,7 +28,7 @@ Item {
             delegate: Rectangle {
                 id: cell
 
-                required property var modelData
+                required property grid_cell modelData
                 readonly property alias title_truncated: title.truncated
                 readonly property alias subtitle_truncated: subtitle.truncated
 

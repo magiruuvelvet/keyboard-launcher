@@ -5,9 +5,11 @@
 #include "ui/result_rows.h"
 
 #include <QAbstractListModel>
+#include <QColor>
 #include <QHash>
+#include <QList>
+#include <QString>
 #include <QVariant>
-#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 #include <span>
@@ -16,6 +18,59 @@
 class ImageCache;
 class Theme;
 struct host;
+
+// typed value types let qmlsc compile the delegate bindings that read them to C++
+
+// a key cap or a label text of a footer hint
+struct footer_part final {
+    Q_GADGET
+    QML_VALUE_TYPE(footer_part)
+    Q_PROPERTY(QString text MEMBER text)
+    Q_PROPERTY(bool is_key MEMBER is_key)
+
+public:
+    QString text;
+    bool is_key = false;
+
+    bool operator==(const footer_part &) const = default;
+};
+
+struct footer_hint final {
+    Q_GADGET
+    QML_VALUE_TYPE(footer_hint)
+    Q_PROPERTY(QList<footer_part> parts MEMBER parts)
+
+public:
+    QList<footer_part> parts;
+
+    bool operator==(const footer_hint &) const = default;
+};
+
+// an item of a grid row
+struct grid_cell final {
+    Q_GADGET
+    QML_VALUE_TYPE(grid_cell)
+    Q_PROPERTY(QString title MEMBER title)
+    Q_PROPERTY(QString subtitle MEMBER subtitle)
+    Q_PROPERTY(bool has_subtitle MEMBER has_subtitle)
+    Q_PROPERTY(QString image MEMBER image)
+    Q_PROPERTY(int image_width MEMBER image_width)
+    Q_PROPERTY(int image_height MEMBER image_height)
+    Q_PROPERTY(QColor background MEMBER background)
+    Q_PROPERTY(qreal opacity MEMBER opacity)
+
+public:
+    QString title;
+    QString subtitle;
+    bool has_subtitle = false;
+    QString image;
+    int image_width = 0;
+    int image_height = 0;
+    QColor background;
+    qreal opacity = 1.0;
+
+    bool operator==(const grid_cell &) const = default;
+};
 
 // where the selected item is in the rows
 struct row_place final {
@@ -36,7 +91,7 @@ class ResultModel final : public QAbstractListModel {
     Q_PROPERTY(int separator_height READ separator_height NOTIFY layout_changed)
     Q_PROPERTY(int viewport_height READ viewport_height NOTIFY layout_changed)
     Q_PROPERTY(int footer_height READ footer_height NOTIFY layout_changed)
-    Q_PROPERTY(QVariantList footer READ footer NOTIFY footer_changed)
+    Q_PROPERTY(QList<footer_hint> footer READ footer NOTIFY footer_changed)
     // the view's scroll position, bound from QML
     Q_PROPERTY(qreal content_y READ content_y WRITE set_content_y NOTIFY content_y_changed)
     // the view's originY and contentHeight, bound from QML. the view estimates both for rows it
@@ -62,7 +117,7 @@ class ResultModel final : public QAbstractListModel {
     int content_height = 0;
     int viewport = 0;
     selection shown_selection; // position only, what data() renders
-    QVariantList hints;
+    QList<footer_hint> hints;
     bool menu_open = false;
     qreal scroll_y = 0;
     qreal view_origin = 0;
@@ -83,7 +138,7 @@ class ResultModel final : public QAbstractListModel {
     void all_rows_changed();
     void images_ready();
     bool row_selected(const result_row &row, u32 item) const;
-    QVariant cells(const result_row &row) const;
+    QList<grid_cell> cells(const result_row &row) const;
 
 public:
     enum {
@@ -156,7 +211,7 @@ public:
     int separator_height() const;
     int viewport_height() const;
     int footer_height() const;
-    QVariantList footer() const;
+    QList<footer_hint> footer() const;
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QVariant data(const QModelIndex &index, int role) const override;
