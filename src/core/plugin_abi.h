@@ -25,6 +25,16 @@ enum {
     KBL_ABI_VERSION = 1,
 };
 
+/* exceeding one drops the item, or discards and logs any other call */
+enum {
+    KBL_MAX_STR_LEN = 65536,
+    KBL_MAX_ACTIONS = 32,
+    KBL_MAX_ARGS = 4096,
+    KBL_MAX_DIAGNOSTICS = 4, /* per instance and generation */
+    KBL_MAX_TEXT_IMAGE_LEN = 64,
+    KBL_MAX_MESSAGE_ARGS = 32,
+};
+
 /* UTF-8. an empty string means the field is absent. strings from the host always have a
  * non-null ptr and ptr[len] == '\0'. strings to the host are read by len only and need no
  * terminator */
@@ -33,23 +43,19 @@ typedef struct kbl_str {
     size_t len;
 } kbl_str;
 
-/* exceeding one drops the item, or discards and logs any other call */
-enum {
-    KBL_MAX_STR_LEN = 65536,
-    KBL_MAX_ACTIONS = 32,
-    KBL_MAX_ARGS = 4096,
-    KBL_MAX_DIAGNOSTICS = 4, /* per instance and generation */
-    KBL_MAX_TEXT_IMAGE_LEN = 64,
-};
+/* opaque instance token, valid until destroy returns */
+typedef struct kbl_instance kbl_instance;
 
-/* image kinds start at 1, which makes a zero-initialized kind invalid for a non-empty image. file
- * is an absolute path, icon a freedesktop icon theme name, text a short text the host draws as a
- * glyph in the image slot */
-enum {
-    KBL_IMAGE_FILE = 1,
-    KBL_IMAGE_ICON = 2,
-    KBL_IMAGE_TEXT = 3,
-};
+/* captures[0] is the full query. regex triggers use PCRE2 syntax. capture_set runs parallel to
+ * captures: false for a regex group that took no part in the match, whose capture is empty.
+ * captures[0] and the prefix remainder are always set */
+typedef struct kbl_match {
+    kbl_str query;
+    uint32_t trigger_index;
+    const kbl_str *captures;
+    const bool *capture_set;
+    uint32_t capture_count;
+} kbl_match;
 
 /* kinds start at 1, which makes a zero-initialized action invalid */
 enum {
@@ -79,6 +85,15 @@ typedef struct kbl_action {
     kbl_str cwd;
 } kbl_action;
 
+/* image kinds start at 1, which makes a zero-initialized kind invalid for a non-empty image. file
+ * is an absolute path, icon a freedesktop icon theme name, text a short text the host draws as a
+ * glyph in the image slot */
+enum {
+    KBL_IMAGE_FILE = 1,
+    KBL_IMAGE_ICON = 2,
+    KBL_IMAGE_TEXT = 3,
+};
+
 /* image_kind is one of KBL_IMAGE_* and ignored when image is empty. actions[0] is the default action */
 typedef struct kbl_item {
     kbl_str key;
@@ -96,28 +111,24 @@ enum {
     KBL_LAYOUT_GRID = 1,
 };
 
-/* kbl_plugin.invoke and kbl_plugin.submit return value. keep shown re-runs the current query as a new generation, keep
- * results keeps the current generation, its selection and its view as they are, and shows the
- * diagnostics reported during invoke. any other value hides */
-enum {
-    KBL_INVOKE_HIDE = 0,
-    KBL_INVOKE_KEEP_SHOWN = 1,
-    KBL_INVOKE_KEEP_RESULTS = 2,
-};
+/* name is ASCII lowercase letters, digits and '_', starting with a letter */
+typedef struct kbl_arg {
+    kbl_str name;
+    kbl_str value;
+} kbl_arg;
 
-/* captures[0] is the full query. regex triggers use PCRE2 syntax. capture_set runs parallel to
- * captures: false for a regex group that took no part in the match, whose capture is empty.
- * captures[0] and the prefix remainder are always set */
-typedef struct kbl_match {
-    kbl_str query;
-    uint32_t trigger_index;
-    const kbl_str *captures;
-    const bool *capture_set;
-    uint32_t capture_count;
-} kbl_match;
-
-/* opaque instance token, valid until destroy returns */
-typedef struct kbl_instance kbl_instance;
+/* a source text with optional context. plural is empty for a message with a single form, which
+ * leaves count unused. otherwise the singular serves a count of 1, the plural every other count,
+ * and {count} stands for the count in decimal. {name} placeholders take the argument of that name,
+ * {{ and }} stand for literal braces */
+typedef struct kbl_message {
+    kbl_str context;
+    kbl_str singular;
+    kbl_str plural;
+    uint64_t count;
+    const kbl_arg *args;
+    uint32_t arg_count;
+} kbl_message;
 
 enum {
     KBL_MAX_YAML_SOURCE = 16777216, /* bytes, a larger source is a parse error */
@@ -154,44 +165,26 @@ typedef struct kbl_yaml_node {
     uint32_t count;
 } kbl_yaml_node;
 
-enum {
-    KBL_MAX_MESSAGE_ARGS = 32,
-};
-
-/* name is ASCII lowercase letters, digits and '_', starting with a letter */
-typedef struct kbl_arg {
-    kbl_str name;
-    kbl_str value;
-} kbl_arg;
-
-/* a source text with optional context. plural is empty for a message with a single form, which
- * leaves count unused. otherwise the singular serves a count of 1, the plural every other count,
- * and {count} stands for the count in decimal. {name} placeholders take the argument of that name,
- * {{ and }} stand for literal braces */
-typedef struct kbl_message {
-    kbl_str context;
-    kbl_str singular;
-    kbl_str plural;
-    uint64_t count;
-    const kbl_arg *args;
-    uint32_t arg_count;
-} kbl_message;
-
 /* host services. every entry is callable from any thread unless stated otherwise. calls for a
  * superseded generation are accepted and discarded */
 typedef struct kbl_host {
     /* index 0 is a scalar value or the first list element. false past the end or for an unknown
      * key. the string stays valid until destroy returns */
     bool (*setting)(kbl_instance *instance, kbl_str key, uint32_t index, kbl_str *out);
+
+    /* the number of values of a settings key, 1 for a string and 0 for an empty list. false for
+     * an unknown key or a null value, which tells an empty list apart from an absent key */
+    bool (*setting_count)(kbl_instance *instance, kbl_str key, uint32_t *count);
     uint32_t (*item_cap)(kbl_instance *instance);
 
     /* both stay valid until destroy returns */
     kbl_str (*private_dir)(kbl_instance *instance);
     kbl_str (*config_dir)(kbl_instance *instance);
 
-    /* worker thread during invoke or submit only. copies the action, a later call replaces it.
-     * invoke and prompt actions are rejected */
-    void (*follow_up)(kbl_instance *instance, const kbl_action *action);
+    /* the instance's preferred language tags in order, index 0 the most preferred, such as "de"
+     * or "pt-BR". false past the end, an empty list leaves only the plugin's source data. the
+     * string stays valid until destroy returns */
+    bool (*language)(kbl_instance *instance, uint32_t index, kbl_str *out);
     void (*log)(kbl_instance *instance, kbl_str message);
     bool (*is_canceled)(kbl_instance *instance, uint64_t generation);
 
@@ -211,19 +204,9 @@ typedef struct kbl_host {
      * it returns KBL_INVOKE_KEEP_RESULTS without a follow-up */
     void (*diagnostic)(kbl_instance *instance, uint64_t generation, kbl_str message);
 
-    /* both return null on failure and fill error unless it is null. duplicate keys, invalid
-     * UTF-8 and NUL bytes are errors, anchors, aliases and merge keys are resolved. the plugin
-     * frees the document with yaml_free, the host frees any it still holds after destroy */
-    kbl_yaml_doc *(*yaml_parse)(kbl_instance *instance, kbl_str source, kbl_yaml_error *error);
-
-    /* path is absolute or relative to config_dir */
-    kbl_yaml_doc *(*yaml_load)(kbl_instance *instance, kbl_str path, kbl_yaml_error *error);
-
-    /* false for an id outside the document. the strings stay valid until the document is freed */
-    bool (*yaml_node)(const kbl_yaml_doc *doc, uint32_t id, kbl_yaml_node *out);
-
-    /* null is ignored */
-    void (*yaml_free)(kbl_instance *instance, kbl_yaml_doc *doc);
+    /* worker thread during invoke or submit only. copies the action, a later call replaces it.
+     * invoke and prompt actions are rejected */
+    void (*follow_up)(kbl_instance *instance, const kbl_action *action);
 
     /* translates message for the instance's plugin and replaces its placeholders. writes the
      * UTF-8 result and a NUL into out only when capacity holds both, and returns the result's
@@ -242,15 +225,29 @@ typedef struct kbl_host {
      * strings are read by length, a null pointer counts as empty and null fields as none */
     bool (*filter_match)(kbl_str filter, const kbl_str *fields, uint32_t count);
 
-    /* the instance's preferred language tags in order, index 0 the most preferred, such as "de"
-     * or "pt-BR". false past the end, an empty list leaves only the plugin's source data. the
-     * string stays valid until destroy returns */
-    bool (*language)(kbl_instance *instance, uint32_t index, kbl_str *out);
+    /* both return null on failure and fill error unless it is null. duplicate keys, invalid
+     * UTF-8 and NUL bytes are errors, anchors, aliases and merge keys are resolved. the plugin
+     * frees the document with yaml_free, the host frees any it still holds after destroy */
+    kbl_yaml_doc *(*yaml_parse)(kbl_instance *instance, kbl_str source, kbl_yaml_error *error);
 
-    /* the number of values of a settings key, 1 for a string and 0 for an empty list. false for
-     * an unknown key or a null value, which tells an empty list apart from an absent key */
-    bool (*setting_count)(kbl_instance *instance, kbl_str key, uint32_t *count);
+    /* path is absolute or relative to config_dir */
+    kbl_yaml_doc *(*yaml_load)(kbl_instance *instance, kbl_str path, kbl_yaml_error *error);
+
+    /* false for an id outside the document. the strings stay valid until the document is freed */
+    bool (*yaml_node)(const kbl_yaml_doc *doc, uint32_t id, kbl_yaml_node *out);
+
+    /* null is ignored */
+    void (*yaml_free)(kbl_instance *instance, kbl_yaml_doc *doc);
 } kbl_host;
+
+/* kbl_plugin.invoke and kbl_plugin.submit return value. keep shown re-runs the current query as a
+ * new generation, keep results keeps the current generation, its selection and its view as they
+ * are, and shows the diagnostics reported during invoke. any other value hides */
+enum {
+    KBL_INVOKE_HIDE = 0,
+    KBL_INVOKE_KEEP_SHOWN = 1,
+    KBL_INVOKE_KEEP_RESULTS = 2,
+};
 
 /* all calls run serially on the instance's worker thread. host and instance stay valid until
  * destroy returns. a false return from create disables the instance without a destroy call. the

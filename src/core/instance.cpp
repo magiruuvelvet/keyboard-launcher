@@ -726,10 +726,11 @@ bool host_language(kbl_instance *instance, u32 index, kbl_str *out) {
 
 const kbl_host HOST_SERVICES = {
     host_setting,
+    host_setting_count,
     host_item_cap,
     host_private_dir,
     host_config_dir,
-    host_follow_up,
+    host_language,
     host_log,
     host_is_canceled,
     host_wait,
@@ -737,15 +738,14 @@ const kbl_host HOST_SERVICES = {
     host_push_items,
     host_set_image,
     host_diagnostic,
+    host_follow_up,
+    host_translate,
+    host_expand_path,
+    filter_match,
     host_yaml_parse,
     host_yaml_load,
     yaml_doc_node,
     host_yaml_free,
-    host_translate,
-    host_expand_path,
-    filter_match,
-    host_language,
-    host_setting_count,
 };
 
 const kbl_host *host_services() {
