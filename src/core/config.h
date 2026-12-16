@@ -52,6 +52,7 @@ struct config final {
     bool middle_click_paste = false;
     u32 items_per_section = 100;
     u32 sensitive_clear_seconds = 45;
+    u32 copy_hide_delay_ms = 0;            // 0 hides right away
     std::vector<std::string> plugin_paths; // absolute, "~" expanded
     std::vector<config_instance> instances;
 };

@@ -386,11 +386,11 @@ void report_missing(converter *c, id_type map, std::string_view where, std::stri
 }
 
 constexpr u32 INT_MAX_VALUE = 2147483647;
-constexpr std::string_view INT_EXPECTED = "an integer from 1 to 2147483647";
 constexpr std::string_view FRACTION_EXPECTED = "a number from 0 to 1";
 constexpr std::string_view BOOL_EXPECTED = "true or false";
 
-bool parse_positive_int(std::string_view text, u32 *out) {
+// digits only, from min to INT_MAX_VALUE
+bool parse_int(std::string_view text, u32 min, u32 *out) {
     if (text.empty()) {
         return false;
     }
@@ -404,7 +404,7 @@ bool parse_positive_int(std::string_view text, u32 *out) {
             return false;
         }
     }
-    if (value == 0) {
+    if (value < min) {
         return false;
     }
     *out = static_cast<u32>(value);
@@ -450,18 +450,19 @@ bool parse_decimal(std::string_view text, f64 *out) {
     return true;
 }
 
-void read_int_key(converter *c, id_type map, std::string_view where, std::string_view key, u32 *out) {
+void read_int_key(converter *c, id_type map, std::string_view where, std::string_view key, u32 min, u32 *out) {
     const id_type node = find(*c, map, key);
     if (node == NO_NODE) {
         return;
     }
     const std::string path = field(where, key);
+    const std::string expected = fmt::format("an integer from {} to {}", min, INT_MAX_VALUE);
     std::string text;
-    if (!read_scalar(c, node, path, INT_EXPECTED, &text)) {
+    if (!read_scalar(c, node, path, expected, &text)) {
         return;
     }
-    if (!parse_positive_int(text, out)) {
-        report_expected(c, node, path, INT_EXPECTED);
+    if (!parse_int(text, min, out)) {
+        report_expected(c, node, path, expected);
     }
 }
 
@@ -581,7 +582,7 @@ constexpr std::string_view ROOT_KEYS[] = {
 constexpr std::string_view WINDOW_KEYS[] = {"width", "max_height", "top"};
 constexpr std::string_view MOUSE_KEYS[] = {"middle_click_paste"};
 constexpr std::string_view LIMITS_KEYS[] = {"items_per_section"};
-constexpr std::string_view CLIPBOARD_KEYS[] = {"sensitive_clear_seconds"};
+constexpr std::string_view CLIPBOARD_KEYS[] = {"sensitive_clear_seconds", "copy_hide_delay_ms"};
 constexpr std::string_view INSTANCE_KEYS[] = {
     "name", "title", "plugin", "max_items", "private_dir", "triggers", "settings"};
 constexpr std::string_view TRIGGER_KEYS[] = {"match", "pattern", "completion"};
@@ -722,7 +723,7 @@ void convert_instance(converter *c, id_type node, std::string_view where, config
     if (!read_text_key(c, node, where, "plugin", &instance.plugin)) {
         report_missing(c, node, where, "plugin");
     }
-    read_int_key(c, node, where, "max_items", &instance.max_items);
+    read_int_key(c, node, where, "max_items", 1, &instance.max_items);
 
     std::size_t private_dir = NO_CHOICE;
     read_choice_key(c, node, where, "private_dir", PRIVATE_DIR_NAMES, &private_dir);
@@ -758,8 +759,8 @@ void convert_root(converter *c, id_type root, config *out) {
 
     const id_type window = open_section(c, root, "window", WINDOW_KEYS);
     if (window != NO_NODE) {
-        read_int_key(c, window, "window", "width", &out->window_width);
-        read_int_key(c, window, "window", "max_height", &out->window_max_height);
+        read_int_key(c, window, "window", "width", 1, &out->window_width);
+        read_int_key(c, window, "window", "max_height", 1, &out->window_max_height);
         read_fraction_key(c, window, "window", "top", &out->window_top);
     }
     convert_language(c, root, out);
@@ -769,11 +770,12 @@ void convert_root(converter *c, id_type root, config *out) {
     }
     const id_type limits = open_section(c, root, "limits", LIMITS_KEYS);
     if (limits != NO_NODE) {
-        read_int_key(c, limits, "limits", "items_per_section", &out->items_per_section);
+        read_int_key(c, limits, "limits", "items_per_section", 1, &out->items_per_section);
     }
     const id_type clipboard = open_section(c, root, "clipboard", CLIPBOARD_KEYS);
     if (clipboard != NO_NODE) {
-        read_int_key(c, clipboard, "clipboard", "sensitive_clear_seconds", &out->sensitive_clear_seconds);
+        read_int_key(c, clipboard, "clipboard", "sensitive_clear_seconds", 1, &out->sensitive_clear_seconds);
+        read_int_key(c, clipboard, "clipboard", "copy_hide_delay_ms", 0, &out->copy_hide_delay_ms);
     }
 
     convert_plugin_paths(c, root, out);

@@ -21,6 +21,11 @@ clipboard:
   # delay before a copied secret is cleared from the clipboard
   sensitive_clear_seconds: 45
 
+  # milliseconds the window stays shown after a copy, 0 hides it right away
+  # for XWayland bridges that drop X clipboard data when no window exists or has focus
+  # you don't need this workaround on native X11 and native Wayland
+  copy_hide_delay_ms: 0
+
 # replace with the directory that holds the bundled plugin libraries
 plugin_paths:
   - "/path/to/keyboard-launcher/plugins"

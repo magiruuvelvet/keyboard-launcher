@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 42, 2026-12-15. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 43, 2026-12-16. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -146,6 +146,7 @@ Every action has a `label` and a `kind`. Kinds:
 - When the window hides after an action, the query is cleared.
 - The host remains the clipboard owner after a `copy`, as X11 clipboard semantics require. Content is lost when the host exits, unless a clipboard manager has taken it over.
 - A `sensitive` copy also offers the target `x-kde-passwordManagerHint` with content `secret`, which tells clipboard managers not to record it. After `clipboard.sensitive_clear_seconds` the host gives up the selection, provided it still owns it with that content. The host overwrites its copy of the text in memory once it no longer owns the selection.
+- With a non-zero `clipboard.copy_hide_delay_ms`, the window stays mapped for that many milliseconds after a `copy` before it hides, ignoring key and click input meanwhile. The query is cleared at once, as on every hide.
 
 ## 7. Query routing and result presentation
 
@@ -269,6 +270,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | `mouse.middle_click_paste` | bool | false | A middle click pastes the primary selection into the query (section 7.4). |
 | `limits.items_per_section` | int | 100 | Default item cap per section. |
 | `clipboard.sensitive_clear_seconds` | int | 45 | Delay before a `sensitive` copy is cleared (section 6.3). |
+| `clipboard.copy_hide_delay_ms` | int ms, 0 or more | 0 | Keep the window shown this long after a `copy`, 0 disables it (section 6.3). |
 | `plugin_paths` | list of paths | empty | Directories searched for plugin libraries, in order. A leading `~` is expanded. |
 | `instances` | list | empty | Ordered instance list. Order defines section priority. |
 | `instances[].name` | string `[a-z0-9_-]+` | required | Unique instance identifier. Also names its private directory. |

@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `totp` plugin. Next: `keyboard-launcher-totp`. Plans: 0001 at spec revision 42, impl 33; 0002 at 36, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 4, impl 5. The suite has 258 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `totp` plugin. Next: `keyboard-launcher-totp`. Plans: 0001 at spec revision 43, impl 33; 0002 at 36, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 4, impl 5. The suite has 258 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -76,6 +76,8 @@ The order is the intended implementation order and may be resorted.
 47. [ ] 0005: `keyboard-launcher-totp`, echo-off input, `--passphrase-fd`, lock file, `icons` directory copies
 
 ## Changelog
+
+- 2026-12-16: An opt-in `clipboard.copy_hide_delay_ms` keeps the window mapped for that many milliseconds after a copy. Shitty workaround for broken XWayland bridges.
 
 - 2026-12-15: The `totp` database defaults to `totp.kltotp` in the config directory instead of below `XDG_DATA_HOME`. Core resolves no data directory, and reading the environment from a plugin would bypass the paths the host decided on.
 

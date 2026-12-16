@@ -193,6 +193,11 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
     QObject::connect(&this->label_timer, &QTimer::timeout, &this->label_timer, [this] {
         this->show_label();
     });
+
+    this->hide_timer.setSingleShot(true);
+    QObject::connect(&this->hide_timer, &QTimer::timeout, &this->hide_timer, [this] {
+        this->hide_window();
+    });
 }
 
 // the windows and the models outlive the app and may still signal as they go
@@ -292,6 +297,8 @@ void App::fit_height() {
 // the visibility report tells the host, like any hide it didn't ask for.
 // the popups go first, a popup must not outlive its parent's mapping.
 void App::hide_window() {
+    this->hide_after_copy = false;
+    this->hide_timer.stop();
     this->close_menu();
     this->hide_label(false);
     this->window->hide();
@@ -600,14 +607,24 @@ void App::selection_changed() {
 }
 
 void App::window_show() {
+    this->hide_after_copy = false;
+    this->hide_timer.stop();
     place_window(this->window, host_config(this->h.get()), *this->theme, this->model->window_height());
     this->window->show();
     this->window->raise();
     this->window->requestActivate();
 }
 
+// the host already counts the window as hidden while the delayed hide waits
 void App::window_hide() {
-    this->hide_window();
+    if (!this->hide_after_copy) {
+        this->hide_window();
+        return;
+    }
+    this->hide_after_copy = false;
+    this->close_menu();
+    this->hide_label(false);
+    this->hide_timer.start();
 }
 
 // the input holds the prompt meanwhile, leaving prompt mode reports the query again
@@ -638,6 +655,15 @@ void App::prompt_changed() {
 
 void App::clipboard_copy(std::string_view text, bool sensitive, u32 clear_seconds) {
     this->clipboard.copy(text, sensitive, clear_seconds);
+
+    // opt-in XWayland bridge workaround
+    // some XWayland bridges drop X clipboard data when no window exists or has focus for "security" reasons
+    const u32 delay_ms = this->h != nullptr ? host_config(this->h.get()).copy_hide_delay_ms : 0;
+    this->hide_after_copy = delay_ms != 0 && this->window->isVisible();
+    if (this->hide_after_copy) {
+        // config caps it at 2^31 - 1
+        this->hide_timer.setInterval(static_cast<int>(delay_ms));
+    }
 }
 
 void App::quit_requested() {
@@ -672,6 +698,10 @@ void App::wheel(int angle, int pixels) {
 }
 
 bool App::run_key(const key_action &action) {
+    // consumed: typed text must not become a query for a window the host counts as hidden
+    if (this->hide_timer.isActive()) {
+        return true;
+    }
     if (action.close_menu) {
         this->close_menu();
     }
@@ -785,7 +815,7 @@ bool App::over_input(QPointF at) const {
 // pastes anywhere
 void App::click(Qt::MouseButton button, QPointF press, QPointF release) {
     host *h = this->h.get();
-    if (h == nullptr) {
+    if (h == nullptr || this->hide_timer.isActive()) {
         return;
     }
 

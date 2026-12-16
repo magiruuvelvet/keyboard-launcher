@@ -61,6 +61,10 @@ class App final : public HostSink, public KeyTarget {
     QTimer label_timer;
     bool label_shown = false;
     selection label_item; // position the shown label belongs to
+    // set by a copy under clipboard.copy_hide_delay_ms: the next host hide waits for hide_timer,
+    // which ignores input meanwhile
+    bool hide_after_copy = false;
+    QTimer hide_timer;
 
     void reset_model();
     void report_visible();

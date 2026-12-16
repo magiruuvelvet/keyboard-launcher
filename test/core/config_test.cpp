@@ -58,6 +58,7 @@ TEST_CASE("config: empty sources are valid", "[config]") {
         CHECK(p.diagnostics.empty());
         CHECK(p.cfg.plugin_paths.empty());
         CHECK(p.cfg.instances.empty());
+        CHECK(p.cfg.copy_hide_delay_ms == 0);
     }
 }
 
@@ -75,6 +76,7 @@ limits:
 
 clipboard:
   sensitive_clear_seconds: 10
+  copy_hide_delay_ms: 250
 
 plugin_paths:
   - "~/.local/lib/keyboard-launcher/plugins"
@@ -117,6 +119,7 @@ instances:
     CHECK(cfg.middle_click_paste);
     CHECK(cfg.items_per_section == 50);
     CHECK(cfg.sensitive_clear_seconds == 10);
+    CHECK(cfg.copy_hide_delay_ms == 250);
     CHECK(cfg.plugin_paths == std::vector<std::string>{"/home/u/.local/lib/keyboard-launcher/plugins", "/opt/kbl"});
     REQUIRE(cfg.instances.size() == 2);
 
@@ -206,6 +209,11 @@ TEST_CASE("config: value formats", "[config]") {
         CHECK(parse("window:\n  top: 0\n").cfg.window_top == 0.0);
         CHECK(parse("window:\n  top: 1.000\n").cfg.window_top == 1.0);
         CHECK(parse("window:\n  width: 2147483647\n").cfg.window_width == 2147483647);
+        const parsed zero = parse("clipboard:\n  copy_hide_delay_ms: 0\n");
+        INFO(dump(zero));
+        CHECK(zero.diagnostics.empty());
+        CHECK(zero.cfg.copy_hide_delay_ms == 0);
+        CHECK(has(parse("window:\n  width: 0\n"), 2, "window.width: expected an integer from 1 to 2147483647"));
     }
     SECTION("rejected forms") {
         for (const std::string_view value : {"-1", "+5", "1e3", "0x10", "1.5", "", "null", "abc", "[1]", "{a: 1}"}) {
