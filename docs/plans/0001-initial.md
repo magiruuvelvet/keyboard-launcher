@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 50, 2026-12-17. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 51, 2026-12-17. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -103,19 +103,21 @@ Strings are UTF-8.
 
 ### 6.2 Image reference
 
-An image reference carries an explicit kind and a string. The kinds are:
+An image reference carries an explicit kind and a payload, plus a width and a height that only `buffer` uses. The kinds are:
 
 - `file`, an absolute file path to an image file the host can decode,
+- `buffer`, pixels in memory, `RGBA8` with straight alpha: four bytes per pixel in the order red, green, blue, alpha, rows top to bottom without padding. Width and height are each between 1 and the side limit of section 10.8, and the payload is exactly width × height × 4 bytes,
+- `svg`, an SVG document as raw XML. The host passes it to its toolkit unchecked, and a document the toolkit can't render shows the fallback,
 - `icon`, a freedesktop icon theme name,
 - `text`, a short UTF-8 text (limit in section 10.8), typically one grapheme cluster, which the host draws as a glyph.
 
-The host decodes, scales and caches images. Plugins never pass pixels.
+The host decodes, scales and caches images. `buffer` and `svg` payloads are bytes, not strings. They are exempt from the UTF-8 rule and the string length limit, and have their own limits in section 10.8.
 
 - A `text` image is drawn as one line in the theme's text color with the window font and the platform's font fallback, centered in its slot, its line height fitted to the slot's height and shrunk further if its width would not fit. The host does not check whether any installed font covers the text.
 
 - An item without an image, with an image that cannot be resolved or decoded, or with an image still being decoded shows the host's fallback image. The fallback is the same generic outlined glyph in a dim theme color for every plugin, drawn on the row or cell background without a filled area.
 - The host does not distinguish a pending image from an absent one. A plugin that delivers images late pushes its own pending image first, typically an icon theme name, and replaces it with `set image`. A plugin without per-item images may push one plugin-wide image, such as a logo, on every item.
-- Images keep their aspect ratio and are shown whole, centered in their slot, the rest of the slot stays blank. A file image in a grid cell may take the whole thumbnail area, every other image the icon size of its layout. A raster file image is never scaled above its own size, a vector or text image scales freely.
+- Images keep their aspect ratio and are shown whole, centered in their slot, the rest of the slot stays blank. A `file`, `buffer` or `svg` image in a grid cell may take the whole thumbnail area, every other image the icon size of its layout. A raster file image or a `buffer` image is never scaled above its own size, a vector file, `svg` or text image scales freely.
 
 Each instance receives from the host a private, writable directory for derived files such as thumbnails. Its kind is chosen per instance in the configuration (`private_dir`), not by the plugin.
 
@@ -413,10 +415,11 @@ The host passes a service table to `create`, plus an opaque instance token valid
 
 - Every generation-scoped service takes the instance token and a generation number.
 - Calls for superseded generations are accepted and discarded. Plugins never need to synchronize with the host to avoid stale updates.
-- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, a non-empty image with an unknown kind, a `file` image that is not an absolute path, a `text` image above its length limit, an action without a label, an unknown action kind, `spawn` without argv or with an empty program, `prompt` without exactly two non-empty payloads or from a plugin without `submit`, any other kind without exactly one non-empty payload, invalid UTF-8, or a limit from section 10.8 exceeded.
+- A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, a non-empty image with an unknown kind, a `file` image that is not an absolute path, a `buffer` image whose width, height or payload length breaks section 6.2, an `svg` image above its length limit, a `text` image above its length limit, an image payload beyond the generation's image payload quota, an action without a label, an unknown action kind, `spawn` without argv or with an empty program, `prompt` without exactly two non-empty payloads or from a plugin without `submit`, any other kind without exactly one non-empty payload, invalid UTF-8, or a limit from section 10.8 exceeded.
 - The `sensitive` flag is ignored on kinds other than `copy`, and `cwd` on kinds other than `spawn`.
 - `set image` for a key not in the generation's section, such as one beyond the item cap, is discarded. So is one with an image that would make the item a violation, which also gets logged.
-- The image kind is ignored when the image string is empty, which leaves the fallback image.
+- The image kind is ignored when the image payload is empty, which leaves the fallback image. Width and height are ignored on kinds other than `buffer`.
+- Accepted `buffer` and `svg` payloads of a pushed item or a `set image` count their bytes toward the image payload quota of their (instance, generation). Replacing or dropping an image doesn't return its bytes to the quota. An item or `set image` whose payload would exceed it is a violation, while later, smaller payloads may still fit.
 - `expand path` replaces a `~` that is the whole path or followed by `/` with the home directory of section 3.2. Every other path, including `~user` forms and relative paths, comes back unchanged. The output follows the buffer contract of the translate service ([`0003-i18n.md`](0003-i18n.md) section 4): UTF-8 plus a NUL, written only when the buffer holds both, and the length without the NUL returned either way. Invalid UTF-8 or a result above the string length limit (section 10.8) yields an empty result and 0, and is logged.
 - `filter match` splits the filter on ASCII whitespace into terms and matches when every term occurs as a substring of at least one field. ASCII letters compare case-insensitively, all other bytes exactly, with no locale or Unicode folding. A filter without terms matches. Strings are read by length, a null string counts as empty, and a null field list as no fields. Only a filter without terms matches no fields, which tells a plugin whether a filter has any term.
 - A generation remains current for an instance until the next query routed to that instance or a query that no longer selects it.
@@ -466,6 +469,9 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | Arguments per action | 4096 |
 | Diagnostics per (instance, generation) | 4 |
 | `text` image length | 64 bytes |
+| `buffer` image width and height | 1024 pixels each |
+| `svg` image length | 1 MiB |
+| Image payload quota per (instance, generation), `buffer` and `svg` | 64 MiB |
 | YAML source size | 16 MiB |
 
 - The host never blocks its UI thread on a plugin call, with one exception: `destroy` during reload and quit.
@@ -511,7 +517,9 @@ The bundled `desktop-entries` plugin ([`0002-bundled-plugins.md`](0002-bundled-p
 - Size-prefixed, append-only ABI structs were rejected for now in favor of strict versioning, since the plugin set is small and recompiling is cheap.
 - Passing plugins the home directory instead of an `expand path` service was rejected because every plugin would repeat the `~` rules.
 - A filter helper header for bundled plugins alone was rejected because out-of-tree plugins get only the ABI header and would repeat the filter rule.
-- Raw pixel or encoded-byte image transfer was rejected because file paths plus a host-provided directory suffice.
+- Encoded raster payloads such as PNG or JPEG, and further pixel formats, were rejected to keep a single in-memory raster form. A plugin decodes to `RGBA8` itself or writes a file to its private directory.
+- Width and height in a header inside the `buffer` payload were rejected because a byte convention can't be checked by a compiler. A row stride was rejected because tightly packed rows leave a single length rule.
+- Releasing replaced or dropped payload bytes from the quota was rejected because the host would need to track which copies are still referenced, while a generation's lifetime already bounds the counter.
 - A scheme prefix such as `text:` inside the image string was rejected because icon theme names may contain `:`, which makes the kind a guess.
 - A separate glyph field next to the image was rejected because two fields would describe one slot, and `set image` could not switch between them.
 - Cropping grid images to the thumbnail's aspect ratio was rejected because logos and banners lose most of their content.

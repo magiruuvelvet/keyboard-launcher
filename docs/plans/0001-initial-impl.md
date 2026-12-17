@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 36, 2026-12-17. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 37, 2026-12-17. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -70,6 +70,18 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 ## Translation
 
 - Host diagnostics become message templates with named arguments instead of formatted strings: config conversion and validation, plugin loader reasons, and `instance <name>: <reason>` in `host.cpp`. The host stores them unrendered, logs them and sends them over IPC rendered in the source language, and `src/ui` renders them through `i18n_translate` when shown. Nested texts such as the expected-value descriptions in `config_yaml.cpp` are translated before they become arguments, while third-party messages (PCRE2, rapidyaml) stay as delivered.
+
+## Buffer and SVG images
+
+- `plugin_abi.h`: `typedef struct kbl_image { uint32_t kind; kbl_str data; uint32_t width; uint32_t height; } kbl_image;` replaces `kbl_item::image` and `kbl_item::image_kind`. `set_image` becomes `(instance, generation, key, const kbl_image *image)`, a null `image` discarded and logged. Kinds renumber to `KBL_IMAGE_FILE = 1`, `KBL_IMAGE_BUFFER = 2`, `KBL_IMAGE_SVG = 3`, `KBL_IMAGE_ICON = 4`, `KBL_IMAGE_TEXT = 5`. New limits `KBL_MAX_BUFFER_IMAGE_SIDE = 1024`, `KBL_MAX_SVG_IMAGE_LEN = 1048576`, `KBL_MAX_IMAGE_PAYLOAD = 67108864`. The `kbl_str` comment notes that `kbl_image::data` of `buffer` and `svg` is bytes.
+- `results.h`: `image_kind` gains `buffer` and `svg`. `item_image` gains `width`, `height` and a 64-bit content digest computed once at copy time. `ref` holds the payload. The cache key and the ready list use the digest for both kinds instead of the payload.
+- `results_copy_image` takes `const kbl_image &`: no UTF-8 check and no string length limit for `buffer` and `svg`, side and exact length check for `buffer` before copying, length check for `svg`.
+- `instance.cpp`: `instance_staging` counts accepted payload bytes per generation and resets with it. `stage_items` and `stage_image` check under the staging lock, since copying runs outside it, and drop and log what exceeds the quota.
+- `image_provider.cpp`: `buffer` wraps the payload as `QImage::Format_RGBA8888`, converts to premultiplied and scales down on the decode pool, never up. `svg` goes through `QImageReader` on a `QBuffer` with format `svg` on the decode pool, sized like an `svg` file. `lookup` gives the thumbnail area to `file`, `buffer` and `svg` in grid cells. `result_model.cpp` extends its ready check from `file` to the two new kinds.
+- Bundled plugins, builtins and test fixtures: migrate every `item.image`, `item.image_kind` and `set_image` call to `kbl_image`. `str_setting_image` keeps its signature.
+- `test/core/results_test.cpp`: `buffer` sides 0, 1024 and 1025, length one byte short and one long, `svg` at 1 MiB and one byte above, non-UTF-8 `svg` accepted, width and height ignored on other kinds.
+- `test/core/instance_test.cpp`: quota reached exactly, then exceeded by a pushed item and by a `set_image`, with a smaller later payload still accepted, and a new generation starting from zero.
+- `test/core/plugin_abi_c.c` and `plugin_abi_test.cpp`: follow the new struct and kind values.
 
 ## Routing and results
 

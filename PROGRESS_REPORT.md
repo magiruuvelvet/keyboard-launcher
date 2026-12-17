@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `unicode` character mode. Next: host diagnostics as message templates. Plans: 0001 at spec revision 50, impl 36; 0002 at 39, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 279 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `unicode` character mode. Next: host diagnostics as message templates. Plans: 0001 at spec revision 51, impl 37; 0002 at 39, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 279 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -80,8 +80,11 @@ The order is the intended implementation order and may be resorted.
 49. [x] 0006: privileged plugins, root claims, settings trees, config-time validation, direct host calls, static plugin table
 50. [x] 0007: single `builtin` source, `src/builtins/`, `commands` setting, aliases
 51. [x] 0002 plugins: unicode character mode, one item per code point
+52. [ ] ABI: `kbl_image`, `buffer` and `svg` image kinds, image payload quota
 
 ## Changelog
+
+- 2026-12-17: Image references gain `buffer` (straight-alpha `RGBA8`, up to 1024 pixels per side) and `svg` (raw XML) kinds in a `kbl_image` struct, reversing the rejection of in-memory images. Plugins producing pixels or SVG in memory had to round-trip through files. A 64 MiB quota per instance and generation bounds the host's copies, and SVG validity stays with the UI toolkit.
 
 - 2026-12-17: Elided titles and subtitles show whole in a footer block above the key legend instead of a popup below the item, which covered the next row. The block grows the window, which resizes it while navigating (0004), and takes its room from the result area only at the height cap. An overlay hid rows, and shrinking the result view made them jump. The popup's code stays in the tree, disabled.
 
