@@ -18,3 +18,13 @@
         pattern: "uc "
     settings:
       mode: "name"
+
+  # "ch é" lists each code point typed after the prefix, spaces included
+  - name: "unicode-character"
+    title: "Unicode characters"
+    plugin: "unicode"
+    triggers:
+      - match: "prefix"
+        pattern: "ch "
+    settings:
+      mode: "character"

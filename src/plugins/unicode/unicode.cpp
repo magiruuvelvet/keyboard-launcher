@@ -7,12 +7,14 @@
 #include <unicode/utf8.h>
 #include <unicode/utypes.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <iterator>
 #include <new>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -92,10 +94,16 @@ constexpr control_alias CONTROL_ALIASES[] = {
     {0x009f, "APPLICATION PROGRAM COMMAND"},
 };
 
+enum class unicode_mode {
+    notation,
+    name,
+    character,
+};
+
 struct unicode_state final {
     const kbl_host *host;
     kbl_instance *instance;
-    bool by_name; // mode "name", otherwise "notation"
+    unicode_mode mode;
 };
 
 enum class parse_status {
@@ -231,7 +239,8 @@ void push_code_point(const unicode_state &s, u64 generation, UChar32 c) {
     const std::string copy_character = str_translate(s.host, s.instance, "Copy character");
     const std::string copy_name = str_translate(s.host, s.instance, "Copy name");
 
-    const kbl_str payloads[] = {str_from(character), str_from(title)};
+    const std::string notation_and_title = notation + ' ' + title;
+    const kbl_str payloads[] = {str_from(character), str_from(notation_and_title)};
     kbl_action actions[2] = {};
     u32 action_count = 0;
     const auto add_action = [&actions, &action_count](std::string_view label, const kbl_str *payload) {
@@ -317,27 +326,53 @@ void query_by_name(const unicode_state &s, u64 generation, kbl_str filter) {
     offer_aliases_below(&scan, static_cast<UChar32>(MAX_CODE_POINT + 1));
 }
 
+void query_by_character(const unicode_state &s, u64 generation, std::string_view text) {
+    u32 remaining = s.host->item_cap(s.instance);
+    // keys are unique within a generation, and a query holds few distinct code points
+    std::vector<UChar32> seen;
+    const s32 length = static_cast<s32>(text.size());
+    s32 offset = 0;
+    while (offset < length && remaining > 0) {
+        if (s.host->is_canceled(s.instance, generation)) {
+            return;
+        }
+        UChar32 c = 0;
+        U8_NEXT(text.data(), offset, length, c);
+        // captures are valid UTF-8, this only keeps the decoder's error value out
+        if (c < 0 || std::find(seen.begin(), seen.end(), c) != seen.end()) {
+            continue;
+        }
+        seen.push_back(c);
+        push_code_point(s, generation, c);
+        --remaining;
+    }
+}
+
 // false for an unknown mode
-bool read_mode(const kbl_host *host, kbl_instance *instance, bool *by_name) {
+bool read_mode(const kbl_host *host, kbl_instance *instance, unicode_mode *mode) {
     kbl_str value{};
     if (!host->setting(instance, str_from("mode"), 0, &value) || str_view(value) == "notation") {
-        *by_name = false;
+        *mode = unicode_mode::notation;
         return true;
     }
     if (str_view(value) == "name") {
-        *by_name = true;
+        *mode = unicode_mode::name;
+        return true;
+    }
+    if (str_view(value) == "character") {
+        *mode = unicode_mode::character;
         return true;
     }
     return false;
 }
 
 bool unicode_create(const kbl_host *host, kbl_instance *instance, void **state) {
-    bool by_name = false;
-    if (!read_mode(host, instance, &by_name)) {
-        host->log(instance, str_from("mode is neither \"notation\" nor \"name\""));
+    unicode_mode mode = unicode_mode::notation;
+    if (!read_mode(host, instance, &mode)) {
+        host->log(instance, str_from("mode is none of \"notation\", \"name\" and \"character\""));
         return false;
     }
-    *state = new (std::nothrow) unicode_state{host, instance, by_name};
+    *state = new (std::nothrow) unicode_state{host, instance, mode};
     if (*state == nullptr) {
         host->log(instance, str_from("out of memory"));
         return false;
@@ -352,11 +387,19 @@ void unicode_destroy(void *state) {
 void unicode_query(void *state, u64 generation, const kbl_match *match) {
     const unicode_state &s = *static_cast<const unicode_state *>(state);
     const bool captured = match->capture_count > 1 && match->capture_set[1];
-    if (s.by_name) {
-        query_by_name(s, generation, captured ? match->captures[1] : str_from(""));
-        return;
+    const std::string_view capture = captured ? str_view(match->captures[1]) : std::string_view{};
+    switch (s.mode) {
+        case unicode_mode::name:
+            query_by_name(s, generation, str_from(capture));
+            return;
+        case unicode_mode::character:
+            query_by_character(s, generation, capture);
+            return;
+        case unicode_mode::notation:
+        default:
+            break;
     }
-    const std::string_view digits = captured ? str_view(match->captures[1]) : std::string_view{};
+    const std::string_view digits = capture;
 
     const kbl_arg args[] = {{str_from("digits"), str_from(digits)}};
     u32 value = 0;
@@ -390,7 +433,7 @@ constexpr kbl_plugin UNICODE_PLUGIN = [] {
     plugin.abi_version = KBL_ABI_VERSION;
     plugin.id = str_from("unicode");
     plugin.name = str_from("Unicode");
-    plugin.description = str_from("Look up code points by U+ notation or name");
+    plugin.description = str_from("Look up code points by U+ notation, name or character");
     plugin.create = unicode_create;
     plugin.destroy = unicode_destroy;
     plugin.query = unicode_query;

@@ -102,10 +102,12 @@ TEST_CASE("unicode: copy actions", "[plugins][unicode]") {
         }
         return out;
     };
-    CHECK(actions("0041") == std::vector<std::string>{"Copy character=A", "Copy name=LATIN CAPITAL LETTER A"});
-    CHECK(actions("0301") == std::vector<std::string>{"Copy character=\xCC\x81", "Copy name=COMBINING ACUTE ACCENT"});
-    CHECK(actions("D800") == std::vector<std::string>{"Copy name=<surrogate-D800>"});
-    CHECK(actions("0000") == std::vector<std::string>{"Copy name=NULL"});
+    CHECK(actions("0041") == std::vector<std::string>{"Copy character=A", "Copy name=U+0041 LATIN CAPITAL LETTER A"});
+    CHECK(
+        actions("0301") ==
+        std::vector<std::string>{"Copy character=\xCC\x81", "Copy name=U+0301 COMBINING ACUTE ACCENT"});
+    CHECK(actions("D800") == std::vector<std::string>{"Copy name=U+D800 <surrogate-D800>"});
+    CHECK(actions("0000") == std::vector<std::string>{"Copy name=U+0000 NULL"});
 }
 
 TEST_CASE("unicode: an unknown mode fails create", "[plugins][unicode]") {
@@ -142,5 +144,28 @@ TEST_CASE("unicode: name mode", "[plugins][unicode]") {
     }
     SECTION("code point labels never match") {
         CHECK(run("private-use", "name").items.empty());
+    }
+}
+
+TEST_CASE("unicode: character mode", "[plugins][unicode]") {
+    SECTION("every code point in input order, repeats dropped") {
+        CHECK(keys_of(run("aba", "character")) == std::vector<std::string>{"U+0061", "U+0062"});
+    }
+    SECTION("a sequence is listed as its code points") {
+        // U+1F44D THUMBS UP SIGN, then U+1F3FD EMOJI MODIFIER FITZPATRICK TYPE-4
+        const recorder rec = run("\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD", "character");
+        CHECK(keys_of(rec) == std::vector<std::string>{"U+1F44D", "U+1F3FD"});
+        REQUIRE(rec.items.size() == 2);
+        CHECK(rec.items[0].title == "THUMBS UP SIGN");
+    }
+    SECTION("spaces are looked up verbatim") {
+        CHECK(keys_of(run(" x ", "character")) == std::vector<std::string>{"U+0020", "U+0078"});
+    }
+    SECTION("items stop at the cap") {
+        CHECK(run("abcdef", "character", 3).items.size() == 3);
+    }
+    SECTION("an empty or unset capture yields nothing") {
+        CHECK(run("", "character").items.empty());
+        CHECK(run(std::nullopt, "character").items.empty());
     }
 }

@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 38, 2026-12-17. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 39, 2026-12-17. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 ## 1. Scope
 
@@ -14,7 +14,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 | `virsh` | List, boot and shut down libvirt domains and open them in a viewer. |
 | `pass` | Credentials from one Secret Service collection. |
 | `calc` | Inline evaluation of arithmetic expressions and unit conversion. |
-| `unicode` | Code points by `U+` notation or by name. |
+| `unicode` | Code points by `U+` notation, by name or by character. |
 | `status-codes` | HTTP or SMTP status codes by number or by name. |
 | `uuid` | One random UUIDv7 or UUIDv4 per query. |
 | `desktop-entries` | Applications from desktop entry files in configured directories. |
@@ -565,13 +565,13 @@ Example trigger: regex `(?=.*\d)[\d\s.+\-*/^()a-zA-Z]+`.
 
 ## 9. unicode
 
-Looks up Unicode code points by their `U+` notation or searches them by name.
+Looks up Unicode code points by their `U+` notation or by the characters themselves, or searches them by name.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `mode` | `notation` | `notation` reads capture 1 as hexadecimal digits, `name` as a filter over names. Any other value fails `create`. |
+| `mode` | `notation` | `notation` reads capture 1 as hexadecimal digits, `name` as a filter over names, `character` as the characters to look up. Any other value fails `create`. |
 
-- Every item has layout `list`. Its key and subtitle are the normalized notation: `U+`, then the value in uppercase hex padded to at least four digits. Title, image and actions follow sections 9.3 to 9.5.
+- Every item has layout `list`. Its key and subtitle are the normalized notation: `U+`, then the value in uppercase hex padded to at least four digits. Title, image and actions follow sections 9.4 to 9.6.
 - Name data comes from the Unicode version the system provides, which the plugin does not pin.
 
 ### 9.1 Notation mode
@@ -582,11 +582,19 @@ Looks up Unicode code points by their `U+` notation or searches them by name.
 
 ### 9.2 Name mode
 
-- Capture 1 filters (section 2.1) over a single field: the code point's Name property, or for a code point without one, its control alias from section 9.3. Code points with neither, which carry only a code point label, never match.
+- Capture 1 filters (section 2.1) over a single field: the code point's Name property, or for a code point without one, its control alias from section 9.4. Code points with neither, which carry only a code point label, never match.
 - A filter without terms yields no items, unlike section 2.1, since listing code points from `U+0020` on helps nobody.
 - Items are pushed in ascending code point order and stop at the item cap. The search stops early once the generation is canceled.
 
-### 9.3 Title
+### 9.3 Character mode
+
+- Capture 1 is taken verbatim, without trimming. Whitespace is looked up like any other character, which keeps `U+0020`, `U+00A0` and `U+3000` reachable.
+- An empty or unset capture yields no items.
+- Every code point of the capture yields one item, in input order. A code point that already yielded an item in the same query yields none again, since keys are unique within a generation.
+- Items stop at the item cap.
+- A sequence of several code points, such as an emoji ZWJ sequence, a flag or a combining sequence, is listed as its code points, without a name for the whole sequence.
+
+### 9.4 Title
 
 The title is the first of these that exists:
 
@@ -594,22 +602,22 @@ The title is the first of these that exists:
 2. Its first alias of type `control` in `NameAliases.txt`, such as `CHARACTER TABULATION` for `U+0009`.
 3. Its code point label from the Unicode Standard: `<control-0080>`, `<private-use-E000>`, `<surrogate-D800>`, `<noncharacter-FDD0>` or `<reserved-0378>`.
 
-### 9.4 Image
+### 9.5 Image
 
 - A code point is printable when its general category is a letter, mark, number, punctuation or symbol (`L*`, `M*`, `N*`, `P*`, `S*`).
 - A printable code point gets a `text` image (0001 section 6.2) of the character itself. A combining mark (`M*`) is drawn on `U+25CC DOTTED CIRCLE`, since it has no base to attach to otherwise.
 - Every other code point gets no image and shows the fallback.
 
-### 9.5 Actions
+### 9.6 Actions
 
 | Label | Kind | Payload |
 |---|---|---|
 | Copy character | `copy` | The code point encoded as UTF-8, without the dotted circle. |
-| Copy name | `copy` | The title. |
+| Copy name | `copy` | The notation, a space and the title, such as `U+0041 LATIN CAPITAL LETTER A`. |
 
 - Surrogates have no UTF-8 encoding, and `U+0000` would end the text for most clipboard readers. Neither gets "Copy character", which leaves "Copy name" as the default.
 
-Example triggers: regex `(?i)u\+([0-9a-f]*)` with completion `U+` for notation mode, prefix `uc ` for a second instance in name mode.
+Example triggers: regex `(?i)u\+([0-9a-f]*)` with completion `U+` for notation mode, prefix `uc ` for a second instance in name mode, prefix `ch ` for a third in character mode.
 
 ## 10. desktop-entries
 
@@ -795,6 +803,10 @@ Example trigger: regex `uuidgen(?:\s+(.*))?` with the help completion `uuidgen`.
 - Telling `unicode` name searches from notation by the capture alone was rejected because a filter such as `face` is valid hex.
 - Searching code point labels in `unicode` name mode was rejected because a label only states a kind and the notation, which describes no particular character.
 - The character as the `unicode` subtitle was rejected because a `text` image shows it at icon size, where small marks and punctuation stay readable.
+- Looking up only the first code point in `unicode` character mode was rejected because a pasted sequence would silently hide its modifiers and joiners.
+- Grouping `unicode` character mode items per grapheme cluster was rejected because items have no grouping inside a section.
+- Names for named sequences and emoji sequences in `unicode` were rejected because ICU4C carries no such data, and a pinned table needs a generator and its own updates.
+- Trimming spaces in `unicode` character mode was rejected because `U+0020` would become unreachable.
 - A `.<file name>` completion for desktop entries was rejected because the filter reads only `Name` values, which the file name need not match.
 - Launching desktop entries through `xdg-open` was rejected because it opens a file by its MIME type, which many desktops map to a text editor rather than the application.
 - A launcher by default was rejected because what starts would then depend on the desktop environment, and desktop actions would still need the plugin's own `Exec` handling.

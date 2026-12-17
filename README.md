@@ -139,11 +139,11 @@ Lists the entries of an encrypted TOTP database and copies the current or the ne
 
 ### unicode
 
-Shows a code point from its `U+` notation or searches code points by name.
+Shows a code point from its `U+` notation, searches code points by name, or lists the code points of typed or pasted characters.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `mode` | `notation` | `notation` reads hexadecimal digits, `name` searches names. |
+| `mode` | `notation` | `notation` reads hexadecimal digits, `name` searches names, `character` lists every code point of the input. |
 
 ### uuid
 
