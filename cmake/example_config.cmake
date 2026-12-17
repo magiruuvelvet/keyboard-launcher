@@ -1,7 +1,7 @@
 # the text of --print-example-config: a header, then the instance snippets of every plugin that is
 # built, ordered by rank. registering from the plugin's own CMakeLists.txt leaves plugins that are
 # not built out of the text. ranks: mpv 10, freerdp 20, dns 30, virsh 40, pass 50, totp 55, unicode 70,
-# status-codes 75, uuid 77, desktop-entries 80, builtins 1000. calc takes 5, since it must come before every instance with an
+# status-codes 75, uuid 77, desktop-entries 80, builtin 1000. calc takes 5, since it must come before every instance with an
 # any trigger
 function(kbd_launcher_example_snippet rank file)
     if(NOT rank MATCHES "^[0-9]+$" OR rank GREATER 9999)

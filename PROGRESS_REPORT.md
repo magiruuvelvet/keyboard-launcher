@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: privileged plugins. Next: the single `builtin` source. Plans: 0001 at spec revision 45, impl 35; 0002 at 37, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 10, done; 0006 at 2, done; 0007 at 1, impl 2. The suite has 275 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: the single `builtin` source. Next: host diagnostics as message templates. Plans: 0001 at spec revision 47, impl 36; 0002 at 38, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 278 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -23,7 +23,7 @@ Last landed: privileged plugins. Next: the single `builtin` source. Plans: 0001 
 - [`docs/plans/0004-resize-flash.md`](docs/plans/0004-resize-flash.md) covers the window flashing while typing, referred to as 0004 below; [`0004-resize-flash-impl.md`](docs/plans/0004-resize-flash-impl.md) is its implementation part. It is a low-priority draft until investigated.
 - [`docs/plans/0005-totp.md`](docs/plans/0005-totp.md) specifies the `totp` plugin and its command line tool, referred to as 0005 below.
 - [`docs/plans/0006-privileged-plugins.md`](docs/plans/0006-privileged-plugins.md) specifies privileged plugins, compiled-in sources outside the plugin ABI, referred to as 0006 below.
-- [`docs/plans/0007-builtin.md`](docs/plans/0007-builtin.md) specifies the single `builtin` source, replacing 0001 section 9, referred to as 0007 below; [`0007-builtin-impl.md`](docs/plans/0007-builtin-impl.md) is its implementation part.
+- [`docs/plans/0007-builtin.md`](docs/plans/0007-builtin.md) specifies the single `builtin` source, replacing 0001 section 9, referred to as 0007 below.
 
 ## TODO
 
@@ -78,9 +78,13 @@ The order is the intended implementation order and may be resorted.
 47. [x] 0005: `kbd-launcher-totp`, echo-off input, `--passphrase-fd`, `--secret-fd`, lock file, `icons` directory copies
 48. [x] 0005 plugins: totp `obsolete` flag, `--obsolete` and `--no-obsolete`, `hide_obsolete` setting
 49. [x] 0006: privileged plugins, root claims, settings trees, config-time validation, direct host calls, static plugin table
-50. [ ] 0007: single `builtin` source, `src/builtins/`, `commands` setting, aliases
+50. [x] 0007: single `builtin` source, `src/builtins/`, `commands` setting, aliases
 
 ## Changelog
+
+- 2026-12-17: An invalid configuration at startup still selects its `interface.backend` when that key is valid. The degraded start had fallen back to the default `xcb` and ignored `auto`. A host without Qt's xcb platform then failed before it could show the errors that explain the fallback.
+
+- 2026-12-17: `builtin.quit`, `builtin.reload` and `builtin.help` became one `builtin` source whose `commands` setting lists the enabled commands with optional aliases. It takes only `any` triggers and routes by alias itself, exact for quit and reload, a prefix for help. One instance per command had cost a section and trigger each and tied item order to the instance list.
 
 - 2026-12-17: The CMake option `KBD_LAUNCHER_X11` became the `interface.backend` configuration key, `auto` or `xcb`, read once at startup. One binary now serves native Wayland and XWayland. Linux and the BSDs keep `xcb` as the default. Without Qt's xcb platform plugin, `xcb` fails at startup instead of at configure time.
 

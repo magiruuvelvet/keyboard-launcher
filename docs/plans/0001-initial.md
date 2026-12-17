@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 45, 2026-12-17. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 47, 2026-12-17. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -66,6 +66,7 @@ Client exit codes are `0` for success, `1` when no host is running, `2` for usag
 
 - `interface.backend` (section 8.2) selects the display platform: `xcb` runs the host as an X11 client, connecting through XWayland in a Wayland session, and `auto` leaves the choice to the UI toolkit. X11 permits the host to place, raise and focus its own window on demand, which Wayland forbids to ordinary clients, and `xcb` is therefore the default on Linux and the BSDs.
 - The backend is read once at startup. A reload doesn't change it, and a new value takes effect when the host restarts.
+- An invalid configuration at startup still selects the backend its `interface.backend` key states, unless that key is itself invalid or the file has a YAML syntax error. Its errors then show in a window on the backend the user chose (section 8.3).
 - The window is undecorated, stays above other windows and is excluded from taskbars and pagers.
 - On show, the window is centered horizontally on the screen containing the pointer and takes keyboard focus. Its top edge sits at the configured fraction of that screen's available height (`window.top`, section 8.2), and it stays there while the height follows the content.
 - The window hides on focus loss.
@@ -277,11 +278,11 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | `instances` | list | empty | Ordered instance list. Order defines section priority. |
 | `instances[].name` | string `[a-z0-9_-]+` | required | Unique instance identifier. Also names its private directory. |
 | `instances[].title` | string | `name` | Section header text. |
-| `instances[].plugin` | string | required | Plugin library base name, or a value a privileged plugin claims ([`0006-privileged-plugins.md`](0006-privileged-plugins.md) section 2), such as `builtin.<id>` (section 9). |
+| `instances[].plugin` | string | required | Plugin library base name, or a value a privileged plugin claims ([`0006-privileged-plugins.md`](0006-privileged-plugins.md) section 2), such as `builtin` (section 9). |
 | `instances[].max_items` | int | `limits.items_per_section` | Item cap for this instance's section. |
 | `instances[].private_dir` | `temporary` or `persistent` | `temporary` | Kind of the instance's private directory (section 6.2). |
 | `instances[].triggers` | list | required | Each entry has `match` (`any`, `prefix`, `regex`) and `pattern` (required unless `any`). |
-| `instances[].triggers[].completion` | string | none | Query that `builtin.help` offers for a `regex` trigger (section 9). |
+| `instances[].triggers[].completion` | string | none | Query that the `help` command offers for a `regex` trigger (section 9). |
 | `instances[].settings` | mapping | empty | Opaque to the host. Values are strings or lists of strings. Nested mappings are errors. A privileged plugin's instance takes a tree instead (0006 section 3). |
 
 - Every `int` is a decimal integer from 1 to 2147483647. A `number` is written as decimal digits with an optional fraction, such as `0.25`, without sign or exponent. A `bool` is the plain scalar `true` or `false`.
@@ -325,19 +326,15 @@ instances:
       extensions: ["mkv", "mp4", "webm"]
       socket: "~/.cache/mpv-socket"
 
-  - name: "quit"
+  - name: "builtin"
     title: "keyboard-launcher"
-    plugin: "builtin.quit"
+    plugin: "builtin"
     triggers:
-      - match: "regex"
-        pattern: "quit"
-
-  - name: "reload"
-    title: "keyboard-launcher"
-    plugin: "builtin.reload"
-    triggers:
-      - match: "regex"
-        pattern: "reload"
+      - match: "any"
+    settings:
+      commands:
+        - command: "quit"
+        - command: "reload"
 ```
 
 ### 8.3 Load and reload
@@ -358,28 +355,13 @@ instances:
 - The output is UTF-8 YAML that passes sections 8.1 and 8.2 unchanged. It depends only on the build, which means one binary always prints the same bytes.
 - Every top-level key appears with its default value. `window.top` shows `0.33`, since one third has no exact decimal form.
 - `plugin_paths` holds one absolute placeholder path with a comment asking the user to replace it. Until then, every bundled instance fails to load as in section 8.3, while the built-in sources work.
-- `instances` lists one instance per bundled plugin compiled into the binary, then `builtin.help` with the prefix `?`, `builtin.quit` and `builtin.reload`. Plugins not compiled in are absent from the example configuration.
+- `instances` lists one instance per bundled plugin compiled into the binary, then the single `builtin` instance of [`0007-builtin.md`](0007-builtin.md) section 6. Plugins not compiled in are absent from the example configuration.
 - Bundled instances follow the plugin table of [`0002-bundled-plugins.md`](0002-bundled-plugins.md) section 1, except that `calc` comes before every instance with an `any` trigger. Each one uses its plugin's example trigger and sets every required setting to an example value. Optional settings appear only where the default likely needs changing.
 - Comments explain only non-obvious values, such as a regex, a placeholder or a unit, and are at most two lines long. They stay in the source language, since the output is a file the user edits rather than window text.
 
 ## 9. Built-in sources
 
-Built-in sources are host-internal instances addressed as `builtin.<id>` and placed in the instance list like any other instance. They are served by a privileged plugin claiming the root `builtin` (0006). They take no settings, and any settings key is a configuration error.
-
-| Id | Item | Default action |
-|---|---|---|
-| `quit` | "Quit keyboard-launcher" | Terminate host, same as IPC `quit`. |
-| `reload` | "Reload keyboard-launcher" | Hide window, then reload, same as IPC `reload` (section 8.3). Diagnostics become host diagnostics (section 7.6). |
-| `help` | One per configured instance | `set_query` to the instance's help completion. Without one, copy the instance name. |
-
-- A `help` instance accepts only `prefix` triggers. Any other match type is a configuration error. Help therefore appears only for queries starting with its prefix.
-- An instance's help completion comes from its first trigger, in declared order, that offers one: a `prefix` trigger offers its pattern, a `regex` trigger its `completion` (section 8.2).
-- Every `help` item has the actions "Use prefix" (`set_query` to the instance's help completion), when the instance has one, and "Copy name" (`copy` of the instance name), in this order.
-- `help` lists every configured instance in configuration order, including itself and disabled instances. The title is the instance title. The subtitle holds the plugin name, its description and the instance's triggers, with a disabled instance's failure reason in place of the description. Empty parts are left out and the rest are joined by ` · `.
-- The plugin name is the descriptor's name, or the configured `plugin` value when there is no descriptor or its name is empty.
-- Triggers are shown as `any`, the literal prefix pattern, or `/pattern/` for `regex`, joined by `, `.
-- The completion is the instance's help completion, or none.
-- `help` filters the list with the text after its prefix (capture 1), matched against instance name, title and plugin name under the rule of the `filter match` service (section 10.3).
+The built-in commands `help`, `quit` and `reload` are served by the `builtin` source, specified in [`0007-builtin.md`](0007-builtin.md).
 
 ## 10. Plugin ABI
 

@@ -1,3 +1,4 @@
+#include "builtins/builtin.h"
 #include "core/config.h"
 #include "core/env.h"
 #include "core/example_config.h"
@@ -7,7 +8,6 @@
 #include "core/log.h"
 #include "core/nondumpable.h"
 #include "core/paths.h"
-#include "plugins/builtin/builtin.h"
 #include "ui/app.h"
 #include "ui/image_provider.h"
 #include "ui/menu_model.h"

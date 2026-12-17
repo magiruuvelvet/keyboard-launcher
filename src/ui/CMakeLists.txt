@@ -49,7 +49,7 @@ target_include_directories(kbd_launcher PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kbd_launcher PRIVATE
     kbd_launcher_first_party
     kbd_launcher_core
-    kbd_launcher_builtin
+    kbd_launcher_builtins
     Qt6::Gui
     Qt6::Qml
     Qt6::Quick

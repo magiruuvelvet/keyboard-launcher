@@ -82,7 +82,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
 add_subdirectory(src/core)
-add_subdirectory(src/plugins/builtin)
+add_subdirectory(src/builtins)
 add_subdirectory(src/plugins/desktop-entries)
 add_subdirectory(src/plugins/freerdp)
 add_subdirectory(src/plugins/status-codes)

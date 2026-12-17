@@ -225,6 +225,7 @@ void load_instances(host *h) {
         entry.title = source.title;
         const std::string &plugin_name = hi.privileged != nullptr ? hi.texts.name : hi.module.info.name;
         entry.plugin = plugin_name.empty() ? source.plugin : plugin_name;
+        entry.plugin_value = source.plugin;
         entry.description = hi.privileged != nullptr ? hi.texts.description : hi.module.info.description;
         entry.domain = instance_domain(hi);
         entry.triggers = source.triggers;

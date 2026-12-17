@@ -2,5 +2,5 @@
 
 #include "core/privileged.h"
 
-// the host-internal sources "builtin.quit", "builtin.reload" and "builtin.help"
+// the host-internal source "builtin" with the commands help, quit and reload
 const privileged_plugin &builtin_plugin();

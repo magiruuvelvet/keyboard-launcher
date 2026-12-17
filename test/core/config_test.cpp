@@ -8,6 +8,7 @@
 #include "test_scratch.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <fmt/format.h>
 
 #include <string>
 #include <string_view>
@@ -403,22 +404,60 @@ TEST_CASE("config: only regex triggers take a completion", "[config]") {
     CHECK(p.diagnostics.size() == 3);
 }
 
-TEST_CASE("config: builtin.help accepts only prefix triggers", "[config]") {
+TEST_CASE("config: builtin triggers and commands", "[config]") {
     const parsed p = parse(R"yaml(instances:
-  - name: "help"
-    plugin: "builtin.help"
+  - name: "a"
+    plugin: "builtin"
     triggers:
+      - match: any
       - match: prefix
         pattern: "?"
-      - match: any
       - match: regex
         pattern: "help(.*)"
+    settings:
+      commands:
+        - command: "help"
+          alias: "?"
+        - command: "exit"
+        - command: "quit"
+          shortcut: "q"
+        - command: "reload"
+          alias: ""
+        - command: "help"
+        - alias: "x"
+      other: 1
+  - name: "b"
+    plugin: "builtin.quit"
+    triggers: [{match: any}]
 )yaml");
 
     INFO(dump(p));
-    CHECK(has(p, 7, "instances[0].triggers[1].match: builtin.help accepts only prefix"));
-    CHECK(has(p, 8, "instances[0].triggers[2].match: builtin.help accepts only prefix"));
-    CHECK(p.diagnostics.size() == 2);
+    CHECK(has(p, 6, "instances[0].triggers[1].match: builtin accepts only any"));
+    CHECK(has(p, 8, "instances[0].triggers[2].match: builtin accepts only any"));
+    CHECK(has(p, 14, "instances[0].settings.commands[1].command: expected one of help, quit, reload"));
+    CHECK(has(p, 16, "instances[0].settings.commands[2]: unknown key 'shortcut'"));
+    CHECK(has(p, 18, "instances[0].settings.commands[3].alias: must not be empty"));
+    CHECK(has(p, 19, "instances[0].settings.commands[4].command: 'help' is already listed by settings.commands[0]"));
+    CHECK(has(p, 20, "instances[0].settings.commands[5]: missing key 'command'"));
+    CHECK(has(p, 21, "instances[0].settings: unknown key 'other'"));
+    CHECK(has(p, 23, "instances[1].plugin: unknown builtin 'builtin.quit', builtin takes its commands as settings"));
+    CHECK(p.diagnostics.size() == 9);
+}
+
+TEST_CASE("config: builtin without commands", "[config]") {
+    const parsed p = parse(R"yaml(instances:
+  - name: "a"
+    plugin: "builtin"
+    triggers: [{match: any}]
+  - name: "b"
+    plugin: "builtin"
+    triggers: [{match: any}]
+    settings:
+      commands:
+)yaml");
+
+    INFO(dump(p));
+    CHECK(p.diagnostics.empty());
 }
 
 TEST_CASE("config: a privileged plugin refuses a value it covers on the plugin line", "[config]") {
@@ -501,6 +540,29 @@ TEST_CASE("config: a privileged plugin's diagnostics fail the load", "[config]")
     std::vector<std::string> diagnostics;
     CHECK_FALSE(config_load(path, "/home/u", test_privileged_table(), &cfg, &diagnostics));
     CHECK(diagnostics == std::vector<std::string>{path + ":7: instances[0].settings: unknown key 'bad'"});
+    CHECK(cfg.instances.empty());
+}
+
+TEST_CASE("config: an invalid file still yields its interface backend", "[config]") {
+    const std::string_view other = INTERFACE_BACKEND_NAMES[0] == INTERFACE_BACKEND_DEFAULT ? INTERFACE_BACKEND_NAMES[1]
+                                                                                           : INTERFACE_BACKEND_NAMES[0];
+    const test_scratch_dir scratch;
+    const std::string path = paths_join(scratch.path, "config.yaml");
+    test_write_file(
+        path, fmt::format(
+                  R"yaml(interface:
+  backend: "{}"
+instances:
+  - name: "a"
+    plugin: "builtin.quit"
+    triggers: [{{match: any}}]
+)yaml",
+                  other));
+
+    config cfg;
+    std::vector<std::string> diagnostics;
+    CHECK_FALSE(config_load(path, "/home/u", test_privileged_table(), &cfg, &diagnostics));
+    CHECK(cfg.interface_backend == other);
     CHECK(cfg.instances.empty());
 }
 

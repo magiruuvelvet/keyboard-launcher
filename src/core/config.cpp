@@ -145,6 +145,7 @@ bool config_load(
     std::string error;
     if (!config_read_file(path, SIZE_MAX, &source, &error)) {
         diagnostics->push_back(config_format_diagnostic(path, config_diagnostic{0, error}));
+        out->interface_backend = INTERFACE_BACKEND_DEFAULT;
         return false;
     }
 
@@ -160,6 +161,8 @@ bool config_load(
         diagnostics->push_back(config_format_diagnostic(path, diagnostic));
     }
     if (!found.empty()) {
+        // the backend applies before the window that shows these errors exists
+        out->interface_backend = cfg.interface_backend;
         return false;
     }
     *out = std::move(cfg);

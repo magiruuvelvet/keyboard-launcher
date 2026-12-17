@@ -8,12 +8,13 @@
 #include <string_view>
 #include <vector>
 
-// one configured instance as the help builtin lists it
+// one configured instance as the builtin help command lists it
 struct catalog_entry final {
     std::string name;
     std::string title;
     // the descriptor's or privileged plugin's, the configured plugin value without a name
     std::string plugin;
+    std::string plugin_value; // instances[].plugin as configured
     // empty without a descriptor or an accepting privileged plugin, like description and domain
     std::string description;
     std::string domain;  // translates plugin and description

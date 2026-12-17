@@ -1,6 +1,6 @@
 # keyboard-launcher: privileged plugins
 
-Revision 2, 2026-12-17. Base specification: [`0001-initial.md`](0001-initial.md).
+Revision 3, 2026-12-17. Base specification: [`0001-initial.md`](0001-initial.md).
 
 > For consideration: a private directory shared by all instances of one privileged plugin, such as a cache for a script runtime. Each instance currently has only its own.
 
@@ -38,7 +38,7 @@ Revision 2, 2026-12-17. Base specification: [`0001-initial.md`](0001-initial.md)
 
 - The host services of 0001 section 10.3 are available with the same semantics, called directly instead of through the service table.
 - `invoke` and `submit` may ask the host to quit or to reload, with the effect of the IPC command of the same name. The request travels with the invoke result. A later request replaces an earlier one, and requests outside `invoke` and `submit` are discarded and logged.
-- Any thread may read the instance catalog: every configured instance in configuration order with its name, title, plugin name, description, translation domain, triggers and failure reason (0007 section 4). The host updates it on each load and on create failures.
+- Any thread may read the instance catalog: every configured instance in configuration order with its name, title, configured `plugin` value, plugin name, description, translation domain, triggers and failure reason (0007 section 4). The host updates it on each load and on create failures.
 - Items, images and actions are handed over in the host's own form. The checks of 0001 sections 10.3 and 10.8 on plugin-supplied data don't apply, and data violating 0001 section 6 is a defect of the plugin under the trust model. Generation, item cap and key uniqueness rules still apply.
 
 ## 6. Rejected alternatives

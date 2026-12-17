@@ -29,7 +29,7 @@ enum class private_dir_kind {
 struct config_trigger final {
     trigger_match match = trigger_match::any;
     std::string pattern;
-    std::string completion; // regex only, the query builtin.help offers for the trigger
+    std::string completion; // regex only, the query the builtin help command offers for the trigger
     u32 line = 0;
     u32 pattern_line = 0;
 };
@@ -104,8 +104,9 @@ bool config_parse(
 // plugins' judgment of the values they cover. true when no diagnostic was appended
 bool config_validate(const config &cfg, privileged_table privileged, std::vector<config_diagnostic> *diagnostics);
 
-// reads, parses and validates path. a missing or unreadable file is a diagnostic. out is only
-// written on success. diagnostics receive formatted lines ordered by line number
+// reads, parses and validates path. a missing or unreadable file is a diagnostic. out is written
+// in full on success. on failure, only interface_backend is written: the file's value when that
+// key converted, the default otherwise. diagnostics receive formatted lines ordered by line number
 bool config_load(
     const std::string &path, std::string_view home, privileged_table privileged, config *out,
     std::vector<std::string> *diagnostics);

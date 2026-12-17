@@ -1,0 +1,13 @@
+
+  # "?" lists every instance, "?uni" filters them
+  - name: "builtin"
+    title: "keyboard-launcher"
+    plugin: "builtin"
+    triggers:
+      - match: "any"
+    settings:
+      commands:
+        - command: "help"
+          alias: "?"
+        - command: "quit"
+        - command: "reload"

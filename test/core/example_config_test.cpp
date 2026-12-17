@@ -1,8 +1,8 @@
+#include "builtins/builtin.h"
 #include "core/config.h"
 #include "core/example_config.h"
 #include "core/plugin_loader.h"
 #include "core/privileged.h"
-#include "plugins/builtin/builtin.h"
 
 #include <catch2/catch_test_macros.hpp>
 

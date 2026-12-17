@@ -49,7 +49,11 @@ On native Wayland the keyboard launcher can't position itself on the screen, nor
 
 ### builtin
 
-`builtin.help` lists the configured instances and filters them, and takes only prefix triggers. `builtin.quit` quits the host, `builtin.reload` reloads the configuration. They have no settings.
+Offers the commands `help`, `quit` and `reload`. An instance accepts only `any` triggers and matches the query against each command's alias itself: `quit` quits the host and `reload` reloads the configuration when the query equals their alias, while `help` lists the configured instances when the query starts with its alias and filters them by the rest.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `commands` | empty | Enabled commands in order, each a mapping with `command` (`help`, `quit` or `reload`) and an optional `alias`, which defaults to the command name. |
 
 ### calc
 

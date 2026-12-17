@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 35, 2026-12-17. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 36, 2026-12-17. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -9,7 +9,8 @@ Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bu
 ## Module boundaries
 
 - `src/core` holds the host logic, including the plugin system, and is free of Qt.
-- `src/plugins/<name>` holds the bundled plugin libraries and is free of Qt. `src/plugins/builtin` is the only exception.
+- `src/plugins/<name>` holds the bundled plugin libraries and is free of Qt.
+- `src/builtins` holds the privileged plugins, linked into the host as the static `kbd_launcher_builtins`, and is free of Qt.
 - Bundled plugin libraries include `core/plugin_abi.h` and may also use the header-only `core/types.h` and the inline helpers of `core/str.h`. They link no core library. Out-of-tree plugins get `plugin_abi.h` alone.
 - `src/ui` is the Qt GUI application, with `src/ui/main.cpp` as the Qt entry point. It is the only module that converts between Qt and C++ types.
 - Core does not depend on `builtin`. `main()` passes the privileged plugins, `builtin` among them, to `config_load` and to the host, which uses them on every reload.
@@ -27,7 +28,7 @@ Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bu
 | `src/core/example_config.{h,yaml}` | `--print-example-config` text and its header. `cmake/example_config.cmake` joins the header with the `example.yaml` snippet of every built plugin in rank order and embeds the result as a generated core source. |
 | `src/core/spawn.h`, `spawn_posix.cpp` | Detached child start. |
 | `src/core/spawn_open_xdg.cpp` | `open` handler argv on Linux and the BSDs. |
-| `src/plugins/builtin/builtin.{h,cpp}` | The privileged plugin serving `builtin.quit`, `builtin.reload` and `builtin.help`. |
+| `src/builtins/builtin.{h,cpp}` | The privileged plugin serving `builtin` and its `help`, `quit` and `reload` commands. |
 | `src/ui/app.{h,cpp}` | Window placement and activation, focus loss, forwarding section, selection and query changes to the model. |
 | `src/ui/clipboard.{h,cpp}` | CLIPBOARD ownership, sensitive clear timer, overwritten text buffer. |
 | `src/ui/key_filter.{h,cpp}` | Event filter on the window and the menu window, Qt key conversion, wheel events. |

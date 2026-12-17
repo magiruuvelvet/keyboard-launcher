@@ -1,10 +1,10 @@
 # keyboard-launcher: bundled plugins
 
-Revision 37, 2026-12-16. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 38, 2026-12-17. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 ## 1. Scope
 
-This specification defines the plugins shipped with keyboard-launcher. Each is a plugin library under the 0001 ABI (0001 section 10). The `help` source is a built-in and is specified in 0001 section 9. Trigger patterns in the examples are suggestions, the configuration decides them.
+This specification defines the plugins shipped with keyboard-launcher. Each is a plugin library under the 0001 ABI (0001 section 10). Trigger patterns in the examples are suggestions, the configuration decides them.
 
 | Plugin | Purpose |
 |---|---|

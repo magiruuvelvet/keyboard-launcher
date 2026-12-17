@@ -9,6 +9,7 @@
 #include "core/selection.h"
 #include "core/str.h"
 #include "core/types.h"
+#include "core/yaml_doc.h"
 #include "test_privileged.h"
 #include "test_scratch.h"
 
@@ -20,6 +21,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <span>
@@ -504,7 +506,8 @@ TEST_CASE("host: load failures become host diagnostics, the rest still load", "[
     CHECK(
         diagnostics(h.get()) == std::vector<std::string>{
                                     "instance missing: " + plugin_file_name("nolib") + " not found in plugin_paths",
-                                    "instance unknown: unknown builtin 'nope'",
+                                    "instance unknown: unknown builtin 'builtin.nope', builtin takes its "
+                                    "commands as settings",
                                 });
 
     REQUIRE(pump(h.get(), [&h] {
@@ -1089,16 +1092,28 @@ constexpr std::string_view LANG_CONFIG = R"(instances:
 )";
 
 constexpr std::string_view QUIT_ECHO_CONFIG = R"(instances:
-  - name: "quit"
-    plugin: "builtin.quit"
+  - name: "builtin"
+    plugin: "builtin"
     triggers:
-      - match: "prefix"
-        pattern: "quit"
+      - match: "any"
+    settings:
+      commands:
+        - command: "quit"
   - name: "echo"
     plugin: "echo"
     triggers:
       - match: "any"
 )";
+
+// an instance "builtin" of the builtin source with settings given as YAML
+config_instance make_builtin(std::string_view settings) {
+    config_instance instance = make_instance("builtin", "builtin", {make_trigger(trigger_match::any, "")});
+    config_diagnostic error;
+    kbl_yaml_doc *doc = yaml_doc_parse(settings, &error);
+    REQUIRE(doc != nullptr);
+    instance.settings_doc = std::shared_ptr<const kbl_yaml_doc>{doc, yaml_doc_free};
+    return instance;
+}
 
 std::string missing_failure() {
     return fmt::format("instance missing: {} not found in plugin_paths", plugin_file_name("nolib"));
@@ -1333,14 +1348,15 @@ TEST_CASE("builtins: quit and reload", "[host][builtin]") {
 
     TestSink sink;
     config cfg;
-    cfg.instances = {
-        make_instance("quit", "builtin.quit", {make_trigger(trigger_match::prefix, "quit")}),
-        make_instance("reload", "builtin.reload", {make_trigger(trigger_match::prefix, "reload")}),
-    };
+    cfg.instances = {make_builtin(R"(commands:
+  - command: "quit"
+  - command: "reload"
+)")};
     host_ptr h = start_host(scratch, std::move(cfg), &sink);
 
     SECTION("quit") {
         show_with_item(h.get(), "quit");
+        CHECK(titles(h.get(), 0) == std::vector<std::string>{"Quit keyboard-launcher"});
         CHECK(host_activate(h.get(), 0));
         REQUIRE(pump(h.get(), [&sink] {
             return has_event(sink, "quit");
@@ -1348,11 +1364,8 @@ TEST_CASE("builtins: quit and reload", "[host][builtin]") {
     }
 
     SECTION("reload hides the window first") {
-        host_window_visible(h.get(), true);
-        host_set_query(h.get(), "reload");
-        REQUIRE(pump(h.get(), [&h] {
-            return !host_section(h.get(), 1).items.empty() && host_selection(h.get()).active;
-        }));
+        show_with_item(h.get(), "reload");
+        CHECK(titles(h.get(), 0) == std::vector<std::string>{"Reload keyboard-launcher"});
         sink.events.clear();
 
         CHECK(host_activate(h.get(), 0));
@@ -1360,7 +1373,7 @@ TEST_CASE("builtins: quit and reload", "[host][builtin]") {
             return has_event(sink, "instances");
         }));
         CHECK_FALSE(host_shown(h.get()));
-        CHECK(sink.events == std::vector<std::string>{"hide", "reset 1", "query ''", "instances", "diagnostics"});
+        CHECK(sink.events == std::vector<std::string>{"hide", "reset 0", "query ''", "instances", "diagnostics"});
         REQUIRE(host_instance_count(h.get()) == 2);
         CHECK(host_instance_name(h.get(), 1) == "echo");
     }
@@ -1371,7 +1384,10 @@ TEST_CASE("builtins: help lists every configured instance", "[host][builtin]") {
     TestSink sink;
     config cfg;
     cfg.instances = {
-        make_instance("help", "builtin.help", {make_trigger(trigger_match::prefix, "?")}),
+        make_builtin(R"(commands:
+  - command: "help"
+    alias: "?"
+)"),
         make_instance(
             "echo", "echo", {make_trigger(trigger_match::prefix, "e:"), make_trigger(trigger_match::regex, "x(.*)")}),
         make_instance("refused", "refuse", {make_trigger(trigger_match::any, "")}),
@@ -1396,27 +1412,33 @@ TEST_CASE("builtins: help lists every configured instance", "[host][builtin]") {
     const std::vector<result_item> &items = host_section(h.get(), 0).items;
     CHECK(
         titles(h.get(), 0) ==
-        std::vector<std::string>{"help title", "echo title", "refused title", "missing title", "regexed title"});
+        std::vector<std::string>{"builtin title", "echo title", "refused title", "missing title", "regexed title"});
 
     // descriptor names fall back to the configured plugin, failures replace descriptions
+    CHECK(items[0].subtitle == "Builtin · Builtin host commands · any");
     CHECK(items[1].subtitle == "echo · e:, /x(.*)/");
     CHECK(items[2].subtitle == "refuse · create failed · any");
     CHECK(items[3].subtitle == fmt::format("nolib · {} not found in plugin_paths · any", plugin_file_name("nolib")));
 
     CHECK(items[1].completion == "e:");
-    REQUIRE(items[1].actions.size() == 2);
+    REQUIRE(items[1].actions.size() == 3);
     CHECK(items[1].actions[0].kind == action_kind::set_query);
     CHECK(items[1].actions[0].args == std::vector<std::string>{"e:"});
     CHECK(items[1].actions[1].kind == action_kind::copy);
     CHECK(items[1].actions[1].args == std::vector<std::string>{"echo"});
-    // without a prefix, copying the name is the default action
+    // without a prefix, copying the instance name is the default action
     CHECK(items[2].completion.empty());
-    REQUIRE(items[2].actions.size() == 1);
+    REQUIRE(items[2].actions.size() == 2);
     CHECK(items[2].actions[0].kind == action_kind::copy);
     CHECK(items[2].actions[0].args == std::vector<std::string>{"refused"});
+    CHECK(items[2].actions[1].kind == action_kind::copy);
+    CHECK(items[2].actions[1].args == std::vector<std::string>{"refuse"});
+    // the configured plugin value, not the plugin name the subtitle shows
+    REQUIRE(items[0].actions.size() == 2);
+    CHECK(items[0].actions[1].args == std::vector<std::string>{"builtin"});
     // a regex trigger's completion serves like a prefix
     CHECK(items[4].completion == "U+");
-    REQUIRE(items[4].actions.size() == 2);
+    REQUIRE(items[4].actions.size() == 3);
     CHECK(items[4].actions[0].kind == action_kind::set_query);
     CHECK(items[4].actions[0].args == std::vector<std::string>{"U+"});
 
@@ -1435,4 +1457,38 @@ TEST_CASE("builtins: help lists every configured instance", "[host][builtin]") {
     sink.events.clear();
     CHECK(host_activate(h.get(), 0));
     CHECK(has_event(sink, "query 'e:'"));
+}
+
+TEST_CASE("builtins: aliases match in commands order, quit and reload exactly", "[host][builtin]") {
+    const test_scratch_dir scratch;
+    TestSink sink;
+    config cfg;
+    cfg.instances = {
+        make_builtin(R"(commands:
+  - command: "reload"
+    alias: "x"
+  - command: "help"
+    alias: "x"
+  - command: "quit"
+    alias: "x"
+)"),
+        make_instance("echo", "echo", {make_trigger(trigger_match::prefix, "e:")}),
+    };
+    host_ptr h = start_host(scratch, std::move(cfg), &sink);
+    host_window_visible(h.get(), true);
+
+    host_set_query(h.get(), "x");
+    REQUIRE(pump(h.get(), [&h] {
+        return !host_section(h.get(), 0).items.empty();
+    }));
+    CHECK(
+        titles(h.get(), 0) ==
+        std::vector<std::string>{"Reload keyboard-launcher", "builtin title", "echo title", "Quit keyboard-launcher"});
+
+    // the space is help's filter, which matches every instance
+    host_set_query(h.get(), "x ");
+    REQUIRE(pump(h.get(), [&h] {
+        return host_section(h.get(), 0).items.size() == 2;
+    }));
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"builtin title", "echo title"});
 }

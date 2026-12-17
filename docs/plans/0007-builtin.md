@@ -1,6 +1,6 @@
 # keyboard-launcher: builtin source
 
-Revision 1, 2026-12-17. Base specifications: [`0001-initial.md`](0001-initial.md), [`0006-privileged-plugins.md`](0006-privileged-plugins.md). This document replaces 0001 section 9.
+Revision 2, 2026-12-17. Base specifications: [`0001-initial.md`](0001-initial.md), [`0006-privileged-plugins.md`](0006-privileged-plugins.md). This document replaces 0001 section 9.
 
 ## 1. Scope
 
@@ -54,7 +54,7 @@ Example:
 | `help` | One per configured instance | `set_query` to the instance's help completion. Without one, copy the instance name. |
 
 - An instance's help completion comes from its first trigger, in declared order, that offers one: a `prefix` trigger offers its pattern, a `regex` trigger its `completion` (0001 section 8.2). A `builtin` instance has none.
-- Every `help` item has the actions "Use prefix" (`set_query` to the instance's help completion), when the instance has one, and "Copy name" (`copy` of the instance name), in this order.
+- Every `help` item has the actions "Use prefix" (`set_query` to the instance's help completion), when the instance has one, "Copy instance name" (`copy` of the instance's `name`) and "Copy plugin name" (`copy` of the instance's configured `plugin` value), in this order.
 - `help` lists every configured instance in configuration order, including its own and disabled instances. The title is the instance title. The subtitle holds the plugin name, its description and the instance's triggers, with a disabled instance's failure reason in place of the description. Empty parts are left out and the rest are joined by ` · `.
 - The plugin name is the descriptor's name or the name a privileged plugin gives (0006 section 2). Without either, or when it is empty, the configured `plugin` value takes its place.
 - Triggers are shown as `any`, the literal prefix pattern, or `/pattern/` for `regex`, joined by `, `.
