@@ -591,8 +591,7 @@ void App::follow_label() {
     }
 }
 
-// a Text lays out as soon as its text changes, its height reads back at once. the block overlays
-// the rows without scrolling them, the selected item's own texts may end up under it
+// a Text lays out as soon as its text changes, its height reads back at once
 void App::refresh_detail() {
     if (this->footer_title == nullptr || this->footer_subtitle == nullptr) {
         return;
@@ -610,7 +609,9 @@ void App::refresh_detail() {
     this->fit_detail();
 }
 
-// the texts also wrap anew when the window's width changes
+// the texts also wrap anew when the window's width changes. the window follows through
+// layout_changed. at the height cap the result view shrinks instead, which may push the selected
+// item out of view
 void App::fit_detail() {
     if (this->footer_title == nullptr || this->footer_subtitle == nullptr) {
         return;
@@ -626,7 +627,11 @@ void App::fit_detail() {
         height = static_cast<int>(std::ceil(texts)) + 2 * t.full_text_inset_v - t.border_width;
     }
 
+    const int viewport = this->model->viewport_height();
     this->model->set_detail_height(height);
+    if (this->model->viewport_height() != viewport) {
+        this->scroll_to_selection();
+    }
 }
 
 void App::follow_menu() {
@@ -855,9 +860,8 @@ bool App::item_under(QPointF at, u32 *instance, u32 *item) const {
     if (this->list == nullptr) {
         return false;
     }
-    // the footer's full-text block lies over the bottom of the view
     const QPointF in_view = this->list->mapFromScene(at);
-    if (!this->list->contains(in_view) || in_view.y() >= this->list->height() - this->model->detail_height()) {
+    if (!this->list->contains(in_view)) {
         return false;
     }
 

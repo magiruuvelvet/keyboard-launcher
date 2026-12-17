@@ -167,9 +167,7 @@ Window {
 
         Footer {
             id: footer
-            // overlaps the result area by the full-text block's height, drawn above the rows
             anchors.top: list.bottom
-            anchors.topMargin: root.results.footer_offset
             anchors.left: parent.left
             anchors.right: parent.right
             height: root.results.footer_height

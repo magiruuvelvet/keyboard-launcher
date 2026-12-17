@@ -92,7 +92,6 @@ class ResultModel final : public QAbstractListModel {
     Q_PROPERTY(int viewport_height READ viewport_height NOTIFY layout_changed)
     Q_PROPERTY(int footer_height READ footer_height NOTIFY layout_changed)
     Q_PROPERTY(int detail_height READ detail_height NOTIFY layout_changed)
-    Q_PROPERTY(int footer_offset READ footer_offset NOTIFY layout_changed)
     Q_PROPERTY(QList<footer_hint> footer READ footer NOTIFY footer_changed)
     // the view's scroll position, bound from QML
     Q_PROPERTY(qreal content_y READ content_y WRITE set_content_y NOTIFY content_y_changed)
@@ -117,8 +116,9 @@ class ResultModel final : public QAbstractListModel {
     int cell_height = 0;
     int thumb_height = 0;
     int content_height = 0;
-    int viewport = 0; // the result area, which the detail block overlays from below
-    int detail = 0;
+    int viewport = 0;
+    int detail = 0; // the detail block as shown, at most what is left below the height cap
+    int detail_wanted = 0;
     selection shown_selection; // position only, what data() renders
     QList<footer_hint> hints;
     bool menu_open = false;
@@ -185,8 +185,8 @@ public:
     // dims every row but the selected item, and switches the footer to the menu's keys
     void set_menu_open(bool open);
 
-    // the footer's full-text block above the key legend, 0 without one. it overlays the bottom of
-    // the result area instead of growing the window or moving rows, capped at the result area
+    // the footer's full-text block above the key legend, 0 without one. it grows the window up to
+    // the height cap, beyond which the result area gives up its room
     void set_detail_height(int height);
 
     // the items of instance whose rows overlap [top, bottom) in content coordinates
@@ -221,8 +221,6 @@ public:
     // the key legend plus the detail block
     int footer_height() const;
     int detail_height() const;
-    // of the footer's top edge from the result area's bottom edge, which the block overlaps
-    int footer_offset() const;
     QList<footer_hint> footer() const;
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;

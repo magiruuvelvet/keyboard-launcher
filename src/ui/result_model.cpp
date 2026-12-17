@@ -362,8 +362,10 @@ void ResultModel::refresh_layout() {
     }
     const int room = std::max(
         this->max_height - 2 * t.border_width - t.input_height - this->separator_height() - this->legend_height(), 0);
-    const int viewport = std::min(content, room);
-    const int detail = std::min(this->detail, viewport);
+    // the block grows the window, and only a window at its cap takes the block's room from the
+    // result area
+    const int detail = this->rows.empty() ? 0 : std::min(this->detail_wanted, room);
+    const int viewport = std::min(content, room - detail);
     if (content != this->content_height || viewport != this->viewport || detail != this->detail) {
         this->content_height = content;
         this->viewport = viewport;
@@ -378,11 +380,8 @@ int ResultModel::legend_height() const {
 }
 
 void ResultModel::set_detail_height(int height) {
-    const int detail = std::clamp(height, 0, this->viewport);
-    if (detail != this->detail) {
-        this->detail = detail;
-        emit this->layout_changed();
-    }
+    this->detail_wanted = std::max(height, 0);
+    this->refresh_layout();
 }
 
 // the exact content height decides whether the thumb shows, the view's extents where it sits:
@@ -552,7 +551,7 @@ int ResultModel::window_height() const {
            t.input_height +
            this->separator_height() +
            this->viewport +
-           this->legend_height();
+           this->footer_height();
 }
 
 int ResultModel::separator_height() const {
@@ -561,10 +560,6 @@ int ResultModel::separator_height() const {
 
 int ResultModel::viewport_height() const {
     return this->viewport;
-}
-
-int ResultModel::footer_offset() const {
-    return -this->detail;
 }
 
 int ResultModel::footer_height() const {
