@@ -680,6 +680,10 @@ bool App::prompting() const {
     return this->h != nullptr && host_prompt(this->h.get(), &instance, &text);
 }
 
+bool App::pointer_events() const {
+    return this->h == nullptr || host_config(this->h.get()).pointer_events;
+}
+
 // moves the view at once, a wheel notch by the desktop's lines per notch with a list row as the line
 void App::wheel(int angle, int pixels) {
     if (this->list == nullptr) {

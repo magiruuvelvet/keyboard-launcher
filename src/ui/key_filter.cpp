@@ -78,6 +78,9 @@ int press_slot(Qt::MouseButton button) {
 }
 
 void scroll(KeyTarget *target, const QEvent *event) {
+    if (!target->pointer_events()) {
+        return;
+    }
     const QWheelEvent *wheel = static_cast<const QWheelEvent *>(event);
     target->wheel(wheel->angleDelta().y(), wheel->pixelDelta().y());
 }
@@ -206,7 +209,7 @@ bool KeyFilter::handle_window_pointer(const QMouseEvent *event) {
             if (this->input_drag) {
                 return false;
             }
-            if (event->buttons() == Qt::NoButton) {
+            if (event->buttons() == Qt::NoButton && this->target->pointer_events()) {
                 this->target->hover(at);
             }
             return true;
@@ -221,7 +224,13 @@ bool KeyFilter::handle_window_pointer(const QMouseEvent *event) {
             }
             if (slot >= 0 && this->pressed.testFlag(button)) {
                 this->pressed &= ~button;
-                this->target->click(button, this->press_at[slot], at);
+                // middle-click paste belongs to the query input
+                const bool input_paste = button == Qt::MiddleButton &&
+                                         this->target->over_input(this->press_at[slot]) &&
+                                         this->target->over_input(at);
+                if (this->target->pointer_events() || input_paste) {
+                    this->target->click(button, this->press_at[slot], at);
+                }
             }
             return true;
         default:
@@ -241,12 +250,14 @@ bool KeyFilter::handle_menu_pointer(const QMouseEvent *event) {
             }
             return true;
         case QEvent::MouseMove:
-            this->target->menu_hover(at);
+            if (this->target->pointer_events()) {
+                this->target->menu_hover(at);
+            }
             return true;
         case QEvent::MouseButtonRelease:
             if (this->swallowed.testFlag(button)) {
                 this->swallowed &= ~button;
-            } else if (button == Qt::LeftButton) {
+            } else if (button == Qt::LeftButton && this->target->pointer_events()) {
                 this->target->menu_click(at);
             }
             return true;

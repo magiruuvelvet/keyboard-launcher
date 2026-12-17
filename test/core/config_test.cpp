@@ -74,6 +74,7 @@ TEST_CASE("config: full example", "[config]") {
   top: 0.25
 
 mouse:
+  pointer_events: false
   middle_click_paste: true
 
 limits:
@@ -121,6 +122,7 @@ instances:
     CHECK(cfg.window_width == 800);
     CHECK(cfg.window_max_height == 600);
     CHECK(cfg.window_top == 0.25);
+    CHECK(!cfg.pointer_events);
     CHECK(cfg.middle_click_paste);
     CHECK(cfg.items_per_section == 50);
     CHECK(cfg.sensitive_clear_seconds == 10);

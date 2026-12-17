@@ -121,6 +121,7 @@ public:
 
     bool menu_shown() const override;
     bool prompting() const override;
+    bool pointer_events() const override;
     bool run_key(const key_action &action) override;
     void wheel(int angle, int pixels) override;
     bool over_input(QPointF at) const override;

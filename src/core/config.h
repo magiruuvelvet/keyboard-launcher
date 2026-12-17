@@ -72,6 +72,7 @@ struct config final {
     u32 window_max_height = 640;
     f64 window_top = 1.0 / 3.0;
     std::string language; // a canonical tag, empty for auto
+    bool pointer_events = true;
     bool middle_click_paste = false;
     u32 items_per_section = 100;
     u32 sensitive_clear_seconds = 45;

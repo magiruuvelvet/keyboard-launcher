@@ -18,6 +18,9 @@ public:
     virtual bool menu_shown() const = 0;
     virtual bool prompting() const = 0;
 
+    // false leaves only the query input's own pointer handling and pressing to close the menu
+    virtual bool pointer_events() const = 0;
+
     // closes the menu if asked, then runs the command. false when the key still goes to the query
     // input
     virtual bool run_key(const key_action &action) = 0;
@@ -43,7 +46,8 @@ public:
 
 // handles every key, wheel and mouse button event of the window and every key and mouse event of
 // the menu window before their items see it. only left presses, drags and releases that start
-// over the query input reach it. wheel turns over the full-text label scroll the window
+// over the query input reach it. wheel turns over the full-text label scroll the window. without
+// pointer events, the rest is consumed with no effect, except a middle click on the query input
 class KeyFilter final : public QObject {
     QWindow *window;
     QWindow *menu;  // nullptr without a menu window

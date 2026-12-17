@@ -674,7 +674,7 @@ constexpr std::string_view ROOT_KEYS[] = {
     "interface", "window", "language", "mouse", "limits", "clipboard", "plugin_paths", "instances"};
 constexpr std::string_view INTERFACE_KEYS[] = {"backend"};
 constexpr std::string_view WINDOW_KEYS[] = {"width", "max_height", "top"};
-constexpr std::string_view MOUSE_KEYS[] = {"middle_click_paste"};
+constexpr std::string_view MOUSE_KEYS[] = {"pointer_events", "middle_click_paste"};
 constexpr std::string_view LIMITS_KEYS[] = {"items_per_section"};
 constexpr std::string_view CLIPBOARD_KEYS[] = {"sensitive_clear_seconds", "copy_hide_delay_ms"};
 constexpr std::string_view INSTANCE_KEYS[] = {
@@ -882,6 +882,7 @@ void convert_root(converter *c, id_type root, config *out) {
 
     const id_type mouse = open_section(c, root, "mouse", MOUSE_KEYS);
     if (mouse != NO_NODE) {
+        read_bool_key(c, mouse, "mouse", "pointer_events", &out->pointer_events);
         read_bool_key(c, mouse, "mouse", "middle_click_paste", &out->middle_click_paste);
     }
 

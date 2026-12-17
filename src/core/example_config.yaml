@@ -18,6 +18,8 @@ window:
 language: "auto"
 
 mouse:
+  # false ignores the pointer everywhere except in the query input
+  pointer_events: true
   middle_click_paste: false
 
 limits:

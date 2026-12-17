@@ -20,7 +20,7 @@ Random screenshots can be found in [docs/screenshots/](./docs/screenshots/). Som
 - plugin instances selected by `prefix`, `regex` (PCRE2) or `any` triggers
 - one section per instance, list or grid layout
 - Tab completion, action menu per item
-- basic mouse support, hover selection, opt-in middle-click paste
+- basic mouse support, hover selection, opt-in middle-click paste, can be turned off
 - images from the icon theme, image files or a character glyph
 - plugin diagnostics shown inline
 - plugins as shared libraries behind a C ABI

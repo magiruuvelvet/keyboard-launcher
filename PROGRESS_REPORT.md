@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `unicode` character mode. Next: host diagnostics as message templates. Plans: 0001 at spec revision 47, impl 36; 0002 at 39, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 279 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `unicode` character mode. Next: host diagnostics as message templates. Plans: 0001 at spec revision 48, impl 36; 0002 at 39, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 279 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -47,7 +47,7 @@ The order is the intended implementation order and may be resorted.
 16. [x] UI: theme, result model, diagnostic rows, QML delegates, footer hints, query binder, window shadow, height follows content
 17. [x] UI: key filter navigation and Enter, Tab, Alt tap, Ctrl+U, action menu popup window, key and placement tests
 18. [x] UI: image cache and provider, fallback glyph, aspect-preserving fit, visibility hints
-19. [x] UI: hover selects, left click runs the default action, right click and Menu key open the action menu, menu hover and click, outside press consumed, `mouse.middle_click_paste` config bool, clicks on diagnostic rows ignored
+19. [x] UI: hover selects, left click runs the default action, right click and Menu key open the action menu, menu hover and click, outside press consumed, `mouse.middle_click_paste` and `mouse.pointer_events` config bools, clicks on diagnostic rows ignored
 20. [x] QML source rules test
 21. [x] Core: platform `open` handler, Linux and BSD `xdg-open`
 22. [x] ABI: capture set flags

@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 47, 2026-12-17. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 48, 2026-12-17. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -213,6 +213,7 @@ An instance has one or more triggers, evaluated in declared order. The first mat
 - Left presses and drags in the query input place the text cursor and select text, as usual. Other buttons, and any click on a section header or on empty space, do nothing.
 - The wheel scrolls the result area. A wheel notch moves the result area at once by the desktop's configured lines per notch, a line being one list row. Devices that report a scroll distance move it by that distance. Pointer dragging does not scroll.
 - Diagnostic rows (section 7.6) are never selected. Navigation skips them, and a click on one does nothing.
+- With `mouse.pointer_events` disabled (section 8.2), the pointer has no effect beyond the query input and closing the action menu. Left presses and drags in the query input work as above, and a middle click whose press and release both land on it pastes under `mouse.middle_click_paste`. Hover, clicks on items and menu entries, and the wheel do nothing. A press outside the open action menu still closes it, with no other effect.
 - While any row is shown and the action menu is closed, a footer lists the keys that apply, in this order: Enter with the label of the selected item's first action if it has actions, Tab if it has a completion, Alt if it has more than one action, and Esc always. Without rows there is no footer.
 - A selected list item with a completion shows it next to the Tab key on its row.
 - A full-text label shows the selected item's whole title and subtitle when either is elided in its row or cell. It appears once the selection has rested on the item for 400 ms, without animation. Every selection change and every query edit hides it at once and restarts the delay. Pointer hover selects items, which makes the label serve pointer and keyboard alike.
@@ -270,6 +271,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | `window.max_height` | int px | 640 | Height cap before scrolling. The default fits a section header and three grid rows at the default width. |
 | `window.top` | number in [0, 1] | 1/3 | Top edge position as a fraction of the screen's available height. |
 | `language` | `auto` or language tag | `auto` | Language of the window text and of localized plugin data. `auto` follows the desktop session ([`0003-i18n.md`](0003-i18n.md) section 2). |
+| `mouse.pointer_events` | bool | true | The pointer acts on items, the action menu and the result area. False leaves only the query input (section 7.4). |
 | `mouse.middle_click_paste` | bool | false | A middle click pastes the primary selection into the query (section 7.4). |
 | `limits.items_per_section` | int | 100 | Default item cap per section. |
 | `clipboard.sensitive_clear_seconds` | int | 45 | Delay before a `sensitive` copy is cleared (section 6.3). |
