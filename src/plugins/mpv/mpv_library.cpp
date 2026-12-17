@@ -16,11 +16,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 
-namespace {
-
-// the length of name without its extension when the extension is listed, otherwise 0. a name
-// that is only an extension, such as ".mkv", has none
-std::size_t listed_stem_len(std::string_view name, std::span<const std::string> extensions) {
+std::size_t mpv_listed_stem_len(std::string_view name, std::span<const std::string> extensions) {
     const std::size_t dot = name.rfind('.');
     if (dot == std::string_view::npos || dot == 0) {
         return 0;
@@ -35,6 +31,8 @@ std::size_t listed_stem_len(std::string_view name, std::span<const std::string> 
 
     return 0;
 }
+
+namespace {
 
 bool is_listed_file(const std::string &path, const struct stat &link_info) {
     if (S_ISREG(link_info.st_mode)) {
@@ -78,7 +76,7 @@ bool scan_dir(
             continue;
         }
 
-        const std::size_t stem_len = listed_stem_len(name, rules.extensions);
+        const std::size_t stem_len = mpv_listed_stem_len(name, rules.extensions);
         if (stem_len == 0 || !is_listed_file(child_path, info)) {
             continue;
         }

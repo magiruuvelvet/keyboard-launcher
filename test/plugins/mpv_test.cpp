@@ -115,6 +115,7 @@ struct fake_mpv final {
     std::string path;
     std::string title_json = "\"Big Buck Bunny\""; // media-title data, empty for unavailable
     bool paused = false;
+    std::string playlist_json = "[]";
     std::string command_error = "success";
 
     int listen_fd = -1;
@@ -204,6 +205,8 @@ bool fake_serve(fake_mpv *f, int fd) {
                             ",\"request_id\":" +
                             id +
                             ",\"error\":\"success\"}\n");
+            } else if (line.find("[\"get_property\",\"playlist\"]") != std::string::npos) {
+                fake_send(fd, "{\"data\":" + f->playlist_json + ",\"request_id\":" + id + ",\"error\":\"success\"}\n");
             } else {
                 fake_send(fd, "{\"request_id\":" + id + ",\"error\":\"" + f->command_error + "\"}\n");
             }
@@ -513,24 +516,111 @@ TEST_CASE("mpv: paths expand a leading tilde and resolve against the config dire
 TEST_CASE("mpv: status mode", "[plugins][mpv]") {
     mpv_fixture f{"mpv intro.mkv", "other.mkv"};
 
-    SECTION("an unreachable mpv becomes a diagnostic above the search results") {
+    SECTION("an unreachable mpv becomes a diagnostic without search results") {
         test_run_plugin_query(&f.rec, "MPV");
         CHECK(f.rec.diagnostics == std::vector<std::string>{"mpv is not reachable at " + f.socket});
-        CHECK(keys_of(f.rec) == std::vector<std::string>{"mpv intro.mkv"});
+        CHECK(f.rec.items.empty());
     }
-    SECTION("the status item comes first") {
+    SECTION("a list of only the status item without a playlist") {
         fake_mpv mpv{f.socket};
         mpv.title_json = "\"Caf\\u00e9 \\ud83c\\udfac\"";
         fake_start(&mpv);
         test_run_plugin_query(&f.rec, "mpv");
         CHECK(f.rec.diagnostics.empty());
-        REQUIRE(f.rec.items.size() == 2);
+        CHECK(f.rec.layout == section_layout::list);
+        REQUIRE(f.rec.items.size() == 1);
         const result_item &status = f.rec.items[0];
         CHECK(status.title == "Café \xF0\x9F\x8E\xAC");
         CHECK(status.subtitle == "Playing");
         CHECK(status.image == item_image{image_kind::icon, "media-playback-pause"});
-        CHECK(status.completion.empty());
-        CHECK(f.rec.items[1].key == "mpv intro.mkv");
+        CHECK(status.completion == "mpv");
+    }
+    SECTION("a single playlist entry adds no items") {
+        fake_mpv mpv{f.socket};
+        mpv.playlist_json = R"([{"filename":"/v/a.mkv","current":true,"playing":true,"id":1}])";
+        fake_start(&mpv);
+        test_run_plugin_query(&f.rec, "mpv");
+        CHECK(keys_of(f.rec) == std::vector<std::string>{"/status"});
+    }
+    SECTION("Next and Previous appear only where the current entry has that neighbor") {
+        const auto keys_with = [&f](std::string_view playlist) {
+            fake_mpv mpv{f.socket};
+            mpv.playlist_json = playlist;
+            fake_start(&mpv);
+            f.rec.items.clear();
+            test_run_plugin_query(&f.rec, "mpv");
+            return keys_of(f.rec);
+        };
+
+        CHECK(
+            keys_with(R"([{"filename":"/v/a.mkv","current":true,"playing":true},{"filename":"/v/b.mkv"}])") ==
+            std::vector<std::string>{"/status", "/next", "/playlist/0//v/a.mkv", "/playlist/1//v/b.mkv"});
+        CHECK(
+            keys_with(R"([{"filename":"/v/a.mkv"},{"filename":"/v/b.mkv","current":true,"playing":true}])") ==
+            std::vector<std::string>{"/status", "/previous", "/playlist/0//v/a.mkv", "/playlist/1//v/b.mkv"});
+        CHECK(
+            keys_with(R"([{"filename":"/v/a.mkv"},{"filename":"/v/b.mkv"}])") ==
+            std::vector<std::string>{"/status", "/playlist/0//v/a.mkv", "/playlist/1//v/b.mkv"});
+    }
+    SECTION("between two entries, Next, Previous and one item per entry") {
+        fake_mpv mpv{f.socket};
+        mpv.paused = true;
+        mpv.playlist_json = R"([{"filename":")" +
+                            f.root +
+                            R"(/dir/a.mkv","id":1},)" +
+                            R"({"filename":")" +
+                            f.root +
+                            R"(-old/b.mkv","current":true,"playing":true,)" +
+                            R"("title":"Bee","id":2},)" +
+                            R"({"filename":"https://example.org/c.webm","id":3,"playlist-path":"/v/list.m3u"}])";
+        fake_start(&mpv);
+        test_run_plugin_query(&f.rec, "mpv");
+        CHECK(f.rec.diagnostics.empty());
+        CHECK(
+            keys_of(f.rec) == std::vector<std::string>{"/status", "/next", "/previous",
+                                  "/playlist/0/" + f.root + "/dir/a.mkv", "/playlist/1/" + f.root + "-old/b.mkv",
+                                  "/playlist/2/https://example.org/c.webm"});
+        REQUIRE(f.rec.items.size() == 6);
+
+        const result_item &next = f.rec.items[1];
+        CHECK(next.title == "Next");
+        CHECK(next.subtitle == "c");
+        const result_item &previous = f.rec.items[2];
+        CHECK(previous.title == "Previous");
+        CHECK(previous.subtitle == "a");
+
+        CHECK(f.rec.items[3].title == "a");
+        CHECK(f.rec.items[3].subtitle == "dir/a.mkv");
+        CHECK(f.rec.items[3].image == item_image{image_kind::icon, "video-x-generic"});
+        CHECK(f.rec.items[4].title == "Bee");
+        CHECK(f.rec.items[4].subtitle == f.root + "-old/b.mkv");
+        CHECK(f.rec.items[4].image == item_image{image_kind::icon, "media-playback-start"});
+        CHECK(f.rec.items[5].subtitle == "https://example.org/c.webm");
+        for (const result_item &item : f.rec.items) {
+            CHECK(item.completion == "mpv");
+        }
+    }
+    SECTION("while switching entries, the title shows the entry switched to") {
+        fake_mpv mpv{f.socket};
+        mpv.playlist_json = R"([{"filename":"/v/a.mkv","playing":true,"id":1},)"
+                            R"({"filename":"/v/b.mkv","current":true,"id":2}])";
+        fake_start(&mpv);
+        test_run_plugin_query(&f.rec, "mpv");
+        REQUIRE_FALSE(f.rec.items.empty());
+        CHECK(f.rec.items[0].title == "b");
+    }
+    SECTION("titles leave out a listed extension, ASCII case-insensitively") {
+        fake_mpv mpv{f.socket};
+        mpv.title_json = "\"Clip.MKV\"";
+        mpv.playlist_json = R"([{"filename":"/v/Clip.MKV","current":true,"playing":true},)"
+                            R"({"filename":"/v/other.avi"}])";
+        fake_start(&mpv);
+        test_run_plugin_query(&f.rec, "mpv");
+        REQUIRE(f.rec.items.size() == 4);
+        CHECK(f.rec.items[0].title == "Clip");
+        CHECK(f.rec.items[1].subtitle == "other.avi");
+        CHECK(f.rec.items[2].title == "Clip");
+        CHECK(f.rec.items[3].title == "other.avi");
     }
     SECTION("paused and without media") {
         fake_mpv mpv{f.socket};
@@ -552,17 +642,26 @@ TEST_CASE("mpv: status mode", "[plugins][mpv]") {
     }
 }
 
-TEST_CASE("mpv: toggle pause cycles pause and keeps the window shown", "[plugins][mpv]") {
+TEST_CASE("mpv: status mode actions send their command and keep the window shown", "[plugins][mpv]") {
     mpv_fixture f{};
     fake_mpv mpv{f.socket};
+    mpv.playlist_json = R"([{"filename":"/v/a.mkv"},{"filename":"/v/b.mkv","current":true,"playing":true},)"
+                        R"({"filename":"/v/c.mkv"}])";
     fake_start(&mpv);
     test_plugin_session session{&f.rec};
     test_session_query(&session, "mpv");
-    REQUIRE(f.rec.items.size() == 1);
-    CHECK(invoke(&session, f.rec.items[0], "Toggle pause") == KBL_INVOKE_KEEP_SHOWN);
-    const std::vector<std::string> received = received_by(&mpv);
-    REQUIRE_FALSE(received.empty());
-    CHECK(received.back().find("\"command\":[\"cycle\",\"pause\"]") != std::string::npos);
+    REQUIRE(f.rec.items.size() == 6);
+
+    const auto sends = [&mpv](u32 disposition, std::string_view command) {
+        CHECK(disposition == KBL_INVOKE_KEEP_SHOWN);
+        const std::vector<std::string> received = received_by(&mpv);
+        REQUIRE_FALSE(received.empty());
+        CHECK(received.back().find("\"command\":" + std::string{command}) != std::string::npos);
+    };
+    sends(invoke(&session, f.rec.items[0], "Toggle pause"), R"(["cycle","pause"])");
+    sends(invoke(&session, f.rec.items[1], "Next"), R"(["playlist-next"])");
+    sends(invoke(&session, f.rec.items[2], "Previous"), R"(["playlist-prev"])");
+    sends(invoke(&session, f.rec.items[5], "Jump to"), R"(["playlist-play-index","2"])");
     CHECK(f.rec.follow_ups.empty());
 }
 
@@ -719,6 +818,38 @@ TEST_CASE("mpv: a thumbnail is reused while its modification time matches the vi
         CHECK(test_recorded_images(f.rec).empty());
         CHECK(test_read_file(thumbnail) == "cached");
     }
+}
+
+TEST_CASE("mpv: playlist entries get a thumbnail only below the root", "[plugins][mpv]") {
+    mpv_fixture f{};
+    const std::string outside_dir = paths_join(f.scratch.path, "outside");
+    std::string error;
+    REQUIRE(paths_make_dirs(outside_dir, &error));
+    const std::string inside = paths_join(f.root, "in.mkv");
+    const std::string outside = paths_join(outside_dir, "out.mkv");
+
+    // valid cached thumbnails for both, so only the root decides
+    for (const std::string &source : {inside, outside}) {
+        test_write_file(source, "not a video");
+        const std::string thumbnail = paths_join(f.private_dir, expected_thumbnail_name(source));
+        test_write_file(thumbnail, "cached");
+        set_mtime(thumbnail, mtime_of(source));
+    }
+
+    fake_mpv mpv{f.socket};
+    mpv.playlist_json =
+        R"([{"filename":")" + inside + R"(","current":true,"playing":true},)" + R"({"filename":")" + outside + R"("}])";
+    fake_start(&mpv);
+    test_plugin_session session{&f.rec};
+    test_session_query(&session, "mpv");
+    REQUIRE(f.rec.items.size() == 4);
+    const std::string inside_key = f.rec.items[2].key;
+    make_visible(&session, {inside_key, f.rec.items[3].key});
+
+    const std::vector<image_update> images = test_recorded_images(f.rec);
+    REQUIRE(images.size() == 1);
+    CHECK(images[0].key == inside_key);
+    CHECK(images[0].image == item_image{image_kind::file, paths_join(f.private_dir, expected_thumbnail_name(inside))});
 }
 
 TEST_CASE("mpv: a generated thumbnail carries the video's modification time", "[plugins][mpv]") {

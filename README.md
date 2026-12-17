@@ -103,7 +103,7 @@ Searches a video library, draws random picks from it and plays videos in mpv thr
 | `player` | `mpv` | Player argv prefix. |
 | `random_prefix` | `mpv random` | Leading words that select random picks. |
 | `random_count` | 12 | Number of random picks. |
-| `status_query` | `mpv` | Words that show the player state. |
+| `status_query` | `mpv` | Words that show the player state, playlist navigation and the playlist. |
 | `timeout_ms` | 200 | Deadline for one IPC exchange. |
 | `append_keeps_shown` | `true` | Keep the results shown after "Add to playlist". |
 

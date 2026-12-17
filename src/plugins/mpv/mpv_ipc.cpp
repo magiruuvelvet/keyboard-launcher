@@ -13,6 +13,7 @@
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include <poll.h>
 #include <sys/socket.h>
@@ -385,10 +386,98 @@ bool parse_integer(json_cursor *c, s64 *out) {
     return true;
 }
 
+bool parse_flag(json_cursor *c, bool *out) {
+    if (consume_word(c, "true")) {
+        *out = true;
+        return true;
+    }
+    if (consume_word(c, "false")) {
+        *out = false;
+        return true;
+    }
+    return false;
+}
+
+// the members of an object after its opening brace, each value read by
+// member(json_cursor *, std::string_view key), which returns false on malformed input
+template<typename F>
+bool parse_members(json_cursor *c, F &&member) {
+    skip_space(c);
+    if (consume(c, '}')) {
+        return true;
+    }
+    std::string key;
+    for (;;) {
+        if (!parse_string(c, &key)) {
+            return false;
+        }
+        skip_space(c);
+        if (!consume(c, ':')) {
+            return false;
+        }
+        skip_space(c);
+        if (!member(c, std::string_view{key})) {
+            return false;
+        }
+        skip_space(c);
+        if (consume(c, '}')) {
+            return true;
+        }
+        if (!consume(c, ',')) {
+            return false;
+        }
+        skip_space(c);
+    }
+}
+
+bool parse_playlist_entry(json_cursor *c, u32 depth, mpv_playlist_entry *out) {
+    if (!consume(c, '{')) {
+        return false;
+    }
+    return parse_members(c, [depth, out](json_cursor *m, std::string_view key) {
+        const char next = peek(*m);
+        if (key == "filename" && next == '"') {
+            return parse_string(m, &out->filename);
+        }
+        if (key == "title" && next == '"') {
+            return parse_string(m, &out->title);
+        }
+        if (key == "current" && (next == 't' || next == 'f')) {
+            return parse_flag(m, &out->current);
+        }
+        if (key == "playing" && (next == 't' || next == 'f')) {
+            return parse_flag(m, &out->playing);
+        }
+        return skip_value(m, depth + 1);
+    });
+}
+
+// the elements of an array of playlist entries after its opening bracket
+bool parse_playlist(json_cursor *c, u32 depth, std::vector<mpv_playlist_entry> *out) {
+    skip_space(c);
+    if (consume(c, ']')) {
+        return true;
+    }
+    for (;;) {
+        if (!parse_playlist_entry(c, depth + 1, &out->emplace_back())) {
+            return false;
+        }
+        skip_space(c);
+        if (consume(c, ']')) {
+            return true;
+        }
+        if (!consume(c, ',')) {
+            return false;
+        }
+        skip_space(c);
+    }
+}
+
 enum class data_kind {
     none,
     string,
     boolean,
+    playlist,
     other,
 };
 
@@ -400,6 +489,7 @@ struct reply final {
     data_kind kind = data_kind::none;
     std::string text;
     bool flag = false;
+    std::vector<mpv_playlist_entry> playlist;
 };
 
 bool parse_member(json_cursor *c, std::string_view key, reply *out) {
@@ -415,15 +505,20 @@ bool parse_member(json_cursor *c, std::string_view key, reply *out) {
             out->kind = data_kind::string;
             return parse_string(c, &out->text);
         }
-        if (consume_word(c, "true")) {
+        if (parse_flag(c, &out->flag)) {
             out->kind = data_kind::boolean;
-            out->flag = true;
             return true;
         }
-        if (consume_word(c, "false")) {
-            out->kind = data_kind::boolean;
-            out->flag = false;
-            return true;
+        // any other array, as in an event, is skipped like every other value
+        if (peek(*c) == '[') {
+            json_cursor attempt = *c;
+            ++attempt.pos;
+            if (parse_playlist(&attempt, 1, &out->playlist)) {
+                *c = attempt;
+                out->kind = data_kind::playlist;
+                return true;
+            }
+            out->playlist.clear();
         }
         out->kind = data_kind::other;
     }
@@ -437,30 +532,11 @@ bool parse_reply(std::string_view line, reply *out) {
     if (!consume(&c, '{')) {
         return false;
     }
-    skip_space(&c);
-    if (!consume(&c, '}')) {
-        std::string key;
-        for (;;) {
-            if (!parse_string(&c, &key)) {
-                return false;
-            }
-            skip_space(&c);
-            if (!consume(&c, ':')) {
-                return false;
-            }
-            skip_space(&c);
-            if (!parse_member(&c, key, out)) {
-                return false;
-            }
-            skip_space(&c);
-            if (consume(&c, '}')) {
-                break;
-            }
-            if (!consume(&c, ',')) {
-                return false;
-            }
-            skip_space(&c);
-        }
+    const bool parsed = parse_members(&c, [out](json_cursor *m, std::string_view key) {
+        return parse_member(m, key, out);
+    });
+    if (!parsed) {
+        return false;
     }
     skip_space(&c);
     return c.pos == line.size();
@@ -527,9 +603,11 @@ bool status_exchange(connection *conn, mpv_status *out, std::string *cause) {
     std::string request;
     const std::string_view title_command[] = {"get_property", "media-title"};
     const std::string_view pause_command[] = {"get_property", "pause"};
+    const std::string_view playlist_command[] = {"get_property", "playlist"};
     append_command(&request, title_command, 1);
     append_command(&request, pause_command, 2);
-    reply replies[2];
+    append_command(&request, playlist_command, 3);
+    reply replies[3];
     if (!send_all(conn, request, cause) || !await_replies(conn, replies, cause)) {
         return false;
     }
@@ -551,6 +629,13 @@ bool status_exchange(connection *conn, mpv_status *out, std::string *cause) {
         return false;
     }
     out->paused = pause.flag;
+
+    reply &playlist = replies[2];
+    if (playlist.error != SUCCESS || playlist.kind != data_kind::playlist) {
+        *cause = "mpv replied to get_property playlist with " + playlist.error;
+        return false;
+    }
+    out->playlist = std::move(playlist.playlist);
     return true;
 }
 

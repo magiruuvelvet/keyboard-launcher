@@ -2,6 +2,7 @@
 
 #include "core/types.h"
 
+#include <cstddef>
 #include <span>
 #include <string>
 #include <string_view>
@@ -22,6 +23,10 @@ inline std::string_view mpv_video_stem(const mpv_video &video) {
 inline std::string_view mpv_video_name(const mpv_video &video) {
     return mpv_video_stem(video).substr(video.name_offset);
 }
+
+// the length of name without its extension when the extension is listed, otherwise 0. a name
+// that is only an extension, such as ".mkv", has none
+std::size_t mpv_listed_stem_len(std::string_view name, std::span<const std::string> extensions);
 
 struct mpv_scan_rules final {
     std::string root;

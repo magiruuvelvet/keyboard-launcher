@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `unicode` character mode. Next: host diagnostics as message templates. Plans: 0001 at spec revision 51, impl 37; 0002 at 39, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 279 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `mpv` status mode playlist. Next: host diagnostics as message templates. Plans: 0001 at spec revision 51, impl 37; 0002 at 40, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 279 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -81,8 +81,11 @@ The order is the intended implementation order and may be resorted.
 50. [x] 0007: single `builtin` source, `src/builtins/`, `commands` setting, aliases
 51. [x] 0002 plugins: unicode character mode, one item per code point
 52. [ ] ABI: `kbl_image`, `buffer` and `svg` image kinds, image payload quota
+53. [x] Plugins: mpv status mode `list` layout, playlist items, Jump to, entry thumbnails below `root`, Next and Previous items
 
 ## Changelog
+
+- 2026-12-17: `mpv` status mode became a `list` of the status item, Next and Previous items where the current entry has that neighbor, and one item per playlist entry, read through `get_property playlist`. It no longer appends search results, which were noise for the status words. While mpv switches entries, the status title shows the current entry, because `media-title` can still describe the one being left.
 
 - 2026-12-17: Image references gain `buffer` (straight-alpha `RGBA8`, up to 1024 pixels per side) and `svg` (raw XML) kinds in a `kbl_image` struct, reversing the rejection of in-memory images. Plugins producing pixels or SVG in memory had to round-trip through files. A 64 MiB quota per instance and generation bounds the host's copies, and SVG validity stays with the UI toolkit.
 

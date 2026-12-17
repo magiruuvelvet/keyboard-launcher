@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 39, 2026-12-17. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 40, 2026-12-17. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 ## 1. Scope
 
@@ -57,7 +57,7 @@ Searches a video library, draws random picks from it and plays videos in mpv, wh
 | `player` | `mpv` | Player argv prefix. |
 | `random_prefix` | `mpv random` | Leading words that select random mode. |
 | `random_count` | 12 | Number of distinct picks per random query. |
-| `status_query` | `mpv` | Words that select the status item. |
+| `status_query` | `mpv` | Words that select status mode. |
 | `timeout_ms` | 200 | Deadline for one IPC exchange. |
 | `append_keeps_shown` | `true` | "Add to playlist" returns "keep results" instead of "hide". |
 
@@ -73,17 +73,17 @@ Searches a video library, draws random picks from it and plays videos in mpv, wh
 
 The instance triggers on `any`. The plugin splits the query on ASCII whitespace into words and selects one of three modes. Mode selection compares whole query words with the words of `status_query` and `random_prefix`, ASCII case-insensitively.
 
-- Status mode applies when the words equal the words of `status_query`. A status item comes first, followed by the search results for the same words. When mpv is unreachable, the status item is replaced by a plugin diagnostic (section 2.4).
+- Status mode applies when the words equal the words of `status_query`. It shows the status item and the playlist (section 3.4), never search results. When mpv is unreachable, it shows only a plugin diagnostic (section 2.4).
 - Random mode applies when the leading words equal the words of `random_prefix`. The remaining words filter the candidates. Each generation draws `random_count` distinct items uniformly among the matching files, or all of them when fewer match, and pushes them in draw order.
 - Search mode applies otherwise. Every word filters the library, and results follow `order`.
 - `bytewise` orders by relative path bytewise.
 - `filesystem` keeps the walk order. A directory's files come in the order the filesystem lists them, then each subdirectory's walk in listing order. The order may change whenever the directory contents change.
 - `collate` orders by relative path, one path component at a time, so each directory's subtree stays contiguous. Components compare under the Unicode Collation Algorithm with the CLDR tailoring for `collation`, digit runs by numeric value. Ill-formed UTF-8 compares as U+FFFD, and paths that collate equal fall back to `bytewise`. A tag without collation data falls back to the root collation. `create` logs the tag, where it came from and the collation data that applies. A malformed tag fails `create`, as does `collate` in a build without collation support.
 - The filter (section 2.1) runs over the relative path without extension. A word only has to occur somewhere in it, across punctuation and word boundaries. `encore`, `remaster live` and `2019 par` match `Concerts/[Live 2019]-Encore (Remastered) part 2`, while `remastered3` doesn't.
-- The layout is `grid` in every mode.
+- The layout is `list` in status mode and `grid` in the others.
 - Only status mode contacts mpv. The plugin connects per query and per invoke and keeps no connection open in between.
 
-A random item's completion is the current query unchanged. Tab therefore re-runs the query (0001 section 7.4) and starts a new draw. Search items carry no completion.
+A random or status mode item's completion is the current query unchanged. Tab therefore re-runs the query (0001 section 7.4), which starts a new draw or refreshes the player state and playlist. Search items carry no completion.
 
 ### 3.3 Video items
 
@@ -100,17 +100,25 @@ A random item's completion is the current query unchanged. Tab therefore re-runs
 - Replacing waits after `quit` until the socket refuses connections or no longer exists, bounded by `timeout_ms`. Otherwise the exiting mpv could remove the socket of its successor. After the deadline the plugin logs and spawns anyway.
 - An error reply or timeout of `loadfile` is logged and nothing is started.
 
-### 3.4 Status item
+### 3.4 Status mode
 
-- The status item reads `media-title` and `pause`. Its title is the media title, its subtitle states whether playback is paused, and its image is the icon theme name `media-playback-pause` while playing or `media-playback-start` while paused.
+- One IPC exchange reads `media-title`, `pause` and `playlist`. An error reply to any of them counts as mpv not answering.
+- The status item comes first. Its title is the media title, its subtitle states whether playback is paused, and its image is the icon theme name `media-playback-pause` while playing or `media-playback-start` while paused.
 - An mpv without media reports `media-title` as unavailable. The title then states that nothing is playing.
+- While mpv switches entries, the current playlist entry is not the playing one and `media-title` may still describe the entry being left. The title is then the current entry's name.
+- The status item's title and every entry name leave out a trailing extension listed in `extensions`, together with its dot, compared ASCII case-insensitively.
 - Its only action, "Toggle pause", is an `invoke` that cycles `pause` and returns "keep shown". The re-run query then shows the new state.
+- A Next item follows when an entry comes after the current one, then a Previous item when an entry comes before it. Without a current entry, neither appears.
+- With two or more playlist entries, one item per entry follows in playlist order. All items count against the item cap.
+- Next and Previous each carry a single `invoke` action of the same label that sends `playlist-next` or `playlist-prev` without flags and returns "keep shown". Their subtitle is the name of the entry after or before the current one. Their images are the icon theme names `media-skip-forward` and `media-skip-backward`.
+- An entry's name is its `title`, else the last `/`-separated component of its `filename`, else the whole `filename`. An entry item's key is `/playlist/`, its 0-based index, `/` and its `filename`. The `filename` keeps a key bound to one file when the playlist changes between queries. Its title is the name and its subtitle the `filename`. A `filename` below `root` shows relative to it, which leaves out `root` and the `/` after it. The current entry shows the status item's image, the others `video-x-generic`.
+- An entry item's only action, "Jump to", is an `invoke` that sends `playlist-play-index` with the index from its key and returns "keep shown". An entry that moved since the query is not looked up again, and the index then plays whatever entry holds it now.
 
 ### 3.5 Thumbnails
 
-Thumbnails are a build option. Without it, every video item keeps the icon theme name `video-x-generic`.
+Thumbnails are a build option. They apply to video items and to playlist entry items whose `filename` lies below `root`, the latter without a library scan. Without the option, and for every other entry, items keep their icon.
 
-- Items are pushed at once with `video-x-generic` and receive their thumbnail through `set image`. Thumbnails are generated on plugin-owned threads, the latest visibility set first, and only for keys that became visible.
+- Items are pushed at once with their icon and receive their thumbnail through `set image`. Thumbnails are generated on plugin-owned threads, the latest visibility set first, and only for keys that became visible.
 - A thumbnail is a JPEG of the frame at 10 % of the video's duration, fitted within 512 by 512 pixels.
 - Thumbnails live in the private directory under a name that depends only on the source file: the 16 lowercase hex digits of the 64-bit FNV-1a hash of the absolute path, plus `.jpg`. A persistent private directory (0001 section 6.2) keeps them across reloads and restarts.
 - A thumbnail is valid while its modification time equals that of the source file. The plugin writes a new one under a temporary name in the same directory, sets its modification time and renames it into place.

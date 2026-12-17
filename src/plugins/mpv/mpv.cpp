@@ -13,26 +13,38 @@
 #endif
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
 #include <new>
 #include <random>
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
 namespace {
 
-constexpr std::string_view STATUS_KEY = "/status"; // no relative path starts with '/'
+// no relative path starts with '/'
+constexpr std::string_view STATUS_KEY = "/status";
+constexpr std::string_view NEXT_KEY = "/next";
+constexpr std::string_view PREVIOUS_KEY = "/previous";
+constexpr std::string_view PLAYLIST_KEY_PREFIX = "/playlist/";
+
 constexpr std::string_view VIDEO_ICON = "video-x-generic";
 constexpr std::string_view PLAYING_ICON = "media-playback-pause";
 constexpr std::string_view PAUSED_ICON = "media-playback-start";
+constexpr std::string_view NEXT_ICON = "media-skip-forward";
+constexpr std::string_view PREVIOUS_ICON = "media-skip-backward";
 
 constexpr kbl_str PLAY_ID = str_from("play");
 constexpr kbl_str APPEND_ID = str_from("append");
 constexpr kbl_str LOOP_ID = str_from("loop");
 constexpr kbl_str PAUSE_ID = str_from("pause");
+constexpr kbl_str NEXT_ID = str_from("next");
+constexpr kbl_str PREVIOUS_ID = str_from("previous");
+constexpr kbl_str JUMP_ID = str_from("jump");
 
 constexpr u32 DEFAULT_RANDOM_COUNT = 12;
 constexpr u32 DEFAULT_TIMEOUT_MS = 200;
@@ -248,6 +260,23 @@ std::string source_path(const mpv_state &s, const mpv_video &video) {
     return str_path_join(s.scan.root, video.path);
 }
 
+// path relative to the root when it lies below it, otherwise path unchanged
+std::string_view below_root(const mpv_state &s, std::string_view path) {
+    const std::string_view root = s.scan.root;
+    if (!path.starts_with(root)) {
+        return path;
+    }
+
+    std::string_view rest = path.substr(root.size());
+    if (!root.ends_with('/')) {
+        if (!rest.starts_with('/')) {
+            return path; // a sibling such as /videos-old below a root of /videos
+        }
+        rest.remove_prefix(1);
+    }
+    return rest.empty() ? path : rest;
+}
+
 std::string directory_path(const mpv_state &s, const mpv_video &video) {
     if (video.name_offset == 0) {
         return s.scan.root;
@@ -361,7 +390,70 @@ void push_videos(
     }
 }
 
-void push_status(const mpv_state &s, u64 generation) {
+// the prefix, the index, '/' and the filename. the filename ties a key to one video across
+// generations, which the thumbnail pool relies on when the playlist changes
+std::string playlist_key(std::size_t index, std::string_view filename) {
+    return std::string{PLAYLIST_KEY_PREFIX} + std::to_string(index) + "/" + std::string{filename};
+}
+
+// false for keys that playlist_key didn't produce
+bool parse_playlist_key(std::string_view key, std::size_t *index, std::string_view *filename) {
+    if (!key.starts_with(PLAYLIST_KEY_PREFIX)) {
+        return false;
+    }
+
+    key.remove_prefix(PLAYLIST_KEY_PREFIX.size());
+    const char *const end = key.data() + key.size();
+    const std::from_chars_result parsed = std::from_chars(key.data(), end, *index);
+    if (parsed.ec != std::errc{} || parsed.ptr == key.data() || parsed.ptr == end || *parsed.ptr != '/') {
+        return false;
+    }
+
+    *filename = key.substr(static_cast<std::size_t>(parsed.ptr + 1 - key.data()));
+    return true;
+}
+
+// a title shown in status mode, without a trailing listed extension and its dot
+std::string_view status_title(const mpv_state &s, std::string_view title) {
+    const std::size_t stem_len = mpv_listed_stem_len(title, s.scan.extensions);
+    return stem_len == 0 ? title : title.substr(0, stem_len);
+}
+
+// the entry's title, else the last component of its filename, which may be a URL
+std::string_view playlist_entry_name(const mpv_state &s, const mpv_playlist_entry &entry) {
+    if (!entry.title.empty()) {
+        return status_title(s, entry.title);
+    }
+    const std::string_view filename = entry.filename;
+    const std::size_t slash = filename.rfind('/');
+    if (slash == std::string_view::npos || slash + 1 == filename.size()) {
+        return status_title(s, filename);
+    }
+    return status_title(s, filename.substr(slash + 1));
+}
+
+kbl_action invoke_action(std::string_view label, const kbl_str *id) {
+    kbl_action action{};
+    action.label = str_from(label);
+    action.kind = KBL_ACTION_INVOKE;
+    action.args = id;
+    action.arg_count = 1;
+    return action;
+}
+
+kbl_item icon_item(std::string_view key, std::string_view title, std::string_view subtitle, std::string_view icon) {
+    kbl_item item{};
+    item.key = str_from(key);
+    item.title = str_from(title);
+    item.subtitle = str_from(subtitle);
+    item.image = str_from(icon);
+    item.image_kind = KBL_IMAGE_ICON;
+    return item;
+}
+
+// the status item, Next and Previous where the current entry has that neighbor, then with two or
+// more playlist entries one item per entry, up to cap items in total
+void push_status(const mpv_state &s, u64 generation, std::string_view query, u32 cap) {
     mpv_status status;
     std::string cause;
 
@@ -378,25 +470,78 @@ void push_status(const mpv_state &s, u64 generation) {
         return;
     }
 
-    const std::string title = status.has_title ? status.title : str_translate(s.host, s.instance, "Nothing is playing");
+    const std::span<const mpv_playlist_entry> playlist = status.playlist;
+    std::size_t current = playlist.size();
+    for (std::size_t i = 0; i < playlist.size(); ++i) {
+        if (playlist[i].current) {
+            current = i;
+            break;
+        }
+    }
+
+    // right after Next or Previous, media-title may still describe the entry being left
+    std::string title;
+    if (current < playlist.size() && !playlist[current].playing) {
+        title = playlist_entry_name(s, playlist[current]);
+    } else if (status.has_title) {
+        title = status_title(s, status.title);
+    } else {
+        title = str_translate(s.host, s.instance, "Nothing is playing");
+    }
+
     const std::string subtitle = str_translate(s.host, s.instance, status.paused ? "Paused" : "Playing");
-    const std::string label = str_translate(s.host, s.instance, "Toggle pause");
+    const std::string pause_label = str_translate(s.host, s.instance, "Toggle pause");
+    const std::string next_label = str_translate(s.host, s.instance, "Next");
+    const std::string previous_label = str_translate(s.host, s.instance, "Previous");
+    const std::string jump_label = str_translate(s.host, s.instance, "Jump to");
+    const std::string_view status_icon = status.paused ? PAUSED_ICON : PLAYING_ICON;
 
-    kbl_action action{};
-    action.label = str_from(label);
-    action.kind = KBL_ACTION_INVOKE;
-    action.args = &PAUSE_ID;
-    action.arg_count = 1;
+    const kbl_action pause_action = invoke_action(pause_label, &PAUSE_ID);
+    const kbl_action next_action = invoke_action(next_label, &NEXT_ID);
+    const kbl_action previous_action = invoke_action(previous_label, &PREVIOUS_ID);
+    const kbl_action jump_action = invoke_action(jump_label, &JUMP_ID);
 
-    kbl_item item{};
-    item.key = str_from(STATUS_KEY);
-    item.title = str_from(title);
-    item.subtitle = str_from(subtitle);
-    item.image = str_from(status.paused ? PAUSED_ICON : PLAYING_ICON);
-    item.image_kind = KBL_IMAGE_ICON;
-    item.actions = &action;
-    item.action_count = 1;
-    s.host->push_items(s.instance, generation, &item, 1);
+    const std::size_t entry_count = playlist.size() >= 2 ? std::min<std::size_t>(playlist.size(), cap) : 0;
+    std::vector<std::string> keys(entry_count); // items point into the keys
+    std::vector<kbl_item> items;
+    items.reserve(3 + entry_count);
+
+    kbl_item &status_item = items.emplace_back(icon_item(STATUS_KEY, title, subtitle, status_icon));
+    status_item.actions = &pause_action;
+    status_item.action_count = 1;
+
+    // without a current entry, neither neighbor is known
+    if (current + 1 < playlist.size()) {
+        const std::string_view next_name = playlist_entry_name(s, playlist[current + 1]);
+        kbl_item &next_item = items.emplace_back(icon_item(NEXT_KEY, next_label, next_name, NEXT_ICON));
+        next_item.actions = &next_action;
+        next_item.action_count = 1;
+    }
+    if (current > 0 && current < playlist.size()) {
+        const std::string_view previous_name = playlist_entry_name(s, playlist[current - 1]);
+        kbl_item &previous_item =
+            items.emplace_back(icon_item(PREVIOUS_KEY, previous_label, previous_name, PREVIOUS_ICON));
+        previous_item.actions = &previous_action;
+        previous_item.action_count = 1;
+    }
+
+    for (std::size_t i = 0; i < entry_count; ++i) {
+        const mpv_playlist_entry &entry = playlist[i];
+        keys[i] = playlist_key(i, entry.filename);
+        kbl_item &entry_item = items.emplace_back(icon_item(
+            keys[i], playlist_entry_name(s, entry), below_root(s, entry.filename),
+            i == current ? status_icon : VIDEO_ICON));
+        entry_item.actions = &jump_action;
+        entry_item.action_count = 1;
+    }
+
+    // Tab on the unchanged query refreshes the list
+    for (kbl_item &item : items) {
+        item.completion = str_from(query);
+    }
+
+    const u32 count = static_cast<u32>(std::min<std::size_t>(items.size(), cap));
+    s.host->push_items(s.instance, generation, items.data(), count);
 }
 
 void query_search(const mpv_state &s, u64 generation, std::string_view filter, u32 cap) {
@@ -480,10 +625,27 @@ void append(const mpv_state &s, const std::string &source) {
     }
 }
 
-void toggle_pause(const mpv_state &s) {
-    std::string cause;
-    const std::string_view command[] = {"cycle", "pause"};
+// the command behind a status mode action, empty for other actions
+std::span<const std::string_view> control_command(std::string_view id) {
+    static constexpr std::string_view PAUSE_COMMAND[] = {"cycle", "pause"};
+    static constexpr std::string_view NEXT_COMMAND[] = {"playlist-next"};
+    static constexpr std::string_view PREVIOUS_COMMAND[] = {"playlist-prev"};
 
+    if (id == str_view(PAUSE_ID)) {
+        return PAUSE_COMMAND;
+    }
+    if (id == str_view(NEXT_ID)) {
+        return NEXT_COMMAND;
+    }
+    if (id == str_view(PREVIOUS_ID)) {
+        return PREVIOUS_COMMAND;
+    }
+    return {};
+}
+
+// a command whose failure is only logged
+void send_command(const mpv_state &s, std::span<const std::string_view> command) {
+    std::string cause;
     if (mpv_ipc_command(s.socket, s.timeout_ms, command, &cause) != mpv_ipc_result::ok) {
         s.host->log(s.instance, str_from(cause));
     }
@@ -538,18 +700,21 @@ void mpv_destroy(void *state) {
 
 void mpv_query(void *state, u64 generation, const kbl_match *match) {
     mpv_state *s = static_cast<mpv_state *>(state);
-    s->host->set_layout(s->instance, generation, KBL_LAYOUT_GRID);
-
     const std::string_view query = str_view(match->query);
     const std::vector<std::string_view> words = str_words(query);
     std::string filter;
     const query_mode mode = select_mode(*s, words, &filter);
-    u32 cap = s->host->item_cap(s->instance);
+    const u32 cap = s->host->item_cap(s->instance);
 
-    if (mode == query_mode::status && cap > 0) {
-        push_status(*s, generation);
-        --cap;
+    if (mode == query_mode::status) {
+        s->host->set_layout(s->instance, generation, KBL_LAYOUT_LIST);
+        if (cap > 0) {
+            push_status(*s, generation, query, cap);
+        }
+        return;
     }
+
+    s->host->set_layout(s->instance, generation, KBL_LAYOUT_GRID);
     if (cap == 0 || !ensure_library(s, generation)) {
         return;
     }
@@ -563,8 +728,24 @@ void mpv_query(void *state, u64 generation, const kbl_match *match) {
 u32 mpv_invoke(void *state, kbl_str action_id, kbl_str item_key) {
     const mpv_state &s = *static_cast<const mpv_state *>(state);
     const std::string_view id = str_view(action_id);
-    if (id == str_view(PAUSE_ID)) {
-        toggle_pause(s);
+
+    // the re-run status query shows the new state
+    const std::span<const std::string_view> control = control_command(id);
+    if (!control.empty()) {
+        send_command(s, control);
+        return KBL_INVOKE_KEEP_SHOWN;
+    }
+
+    if (id == str_view(JUMP_ID)) {
+        std::size_t index = 0;
+        std::string_view filename;
+        if (!parse_playlist_key(str_view(item_key), &index, &filename)) {
+            s.host->log(s.instance, str_from("no playlist entry " + std::string{str_view(item_key)}));
+            return KBL_INVOKE_KEEP_SHOWN;
+        }
+        const std::string index_text = std::to_string(index);
+        const std::string_view command[] = {"playlist-play-index", index_text};
+        send_command(s, command);
         return KBL_INVOKE_KEEP_SHOWN;
     }
 
@@ -594,7 +775,19 @@ void mpv_visible(void *state, u64 generation, const kbl_str *keys, u32 count) {
     const mpv_state &s = *static_cast<const mpv_state *>(state);
     std::vector<mpv_thumb_request> requests;
     for (u32 i = 0; i < count; ++i) {
-        const mpv_video *video = find_video(s, str_view(keys[i]));
+        const std::string_view key = str_view(keys[i]);
+
+        // playlist entries need no library scan, a filename below the root is enough
+        std::size_t index = 0;
+        std::string_view filename;
+        if (parse_playlist_key(key, &index, &filename)) {
+            if (below_root(s, filename).size() != filename.size()) {
+                requests.push_back(mpv_thumb_request{key, std::string{filename}});
+            }
+            continue;
+        }
+
+        const mpv_video *video = find_video(s, key);
         if (video != nullptr) {
             requests.push_back(mpv_thumb_request{video->path, source_path(s, *video)});
         }
