@@ -72,6 +72,7 @@ TEST_CASE("config: full example", "[config]") {
   width: 800
   max_height: 600
   top: 0.25
+  hide_on_focus_loss: false
 
 mouse:
   pointer_events: false
@@ -122,6 +123,7 @@ instances:
     CHECK(cfg.window_width == 800);
     CHECK(cfg.window_max_height == 600);
     CHECK(cfg.window_top == 0.25);
+    CHECK(!cfg.hide_on_focus_loss);
     CHECK(!cfg.pointer_events);
     CHECK(cfg.middle_click_paste);
     CHECK(cfg.items_per_section == 50);

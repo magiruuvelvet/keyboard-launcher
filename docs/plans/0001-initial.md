@@ -69,7 +69,7 @@ Client exit codes are `0` for success, `1` when no host is running, `2` for usag
 - An invalid configuration at startup still selects the backend its `interface.backend` key states, unless that key is itself invalid or the file has a YAML syntax error. Its errors then show in a window on the backend the user chose (section 8.3).
 - The window is undecorated, stays above other windows and is excluded from taskbars and pagers.
 - On show, the window is centered horizontally on the screen containing the pointer and takes keyboard focus. Its top edge sits at the configured fraction of that screen's available height (`window.top`, section 8.2), and it stays there while the height follows the content.
-- The window hides on focus loss.
+- The window hides on focus loss, unless `window.hide_on_focus_loss` (section 8.2) is false.
 - The window has a fixed width. Its height follows the content up to a configured maximum, beyond which the result area scrolls.
 - While the result area's content is taller than the area, a scroll indicator sits at its right edge. Its length relative to its track is the visible fraction of the content, never below a minimum length, and its position follows the scroll offset, touching the track's top and bottom at the first and last scroll position. It takes no pointer input.
 - All text uses the font family that the system font configuration picks as the default. The font families in the mockup are only placeholders.
@@ -271,6 +271,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | `window.width` | int px | 810 | Fixed window width. |
 | `window.max_height` | int px | 640 | Height cap before scrolling. The default fits a section header and three grid rows at the default width. |
 | `window.top` | number in [0, 1] | 1/3 | Top edge position as a fraction of the screen's available height. |
+| `window.hide_on_focus_loss` | bool | true | Hide the window when it loses focus (section 4). A reload applies a new value right away. |
 | `language` | `auto` or language tag | `auto` | Language of the window text and of localized plugin data. `auto` follows the desktop session ([`0003-i18n.md`](0003-i18n.md) section 2). |
 | `mouse.pointer_events` | bool | true | The pointer acts on items, the action menu and the result area. False leaves only the query input (section 7.4). |
 | `mouse.middle_click_paste` | bool | false | A middle click pastes the primary selection into the query (section 7.4). |

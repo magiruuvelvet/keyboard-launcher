@@ -133,7 +133,8 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
     this->window->setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
 
     this->focus = QObject::connect(this->window, &QWindow::activeChanged, this->window, [this] {
-        if (!this->window->isActive() && this->window->isVisible()) {
+        const bool hides = this->h == nullptr || host_config(this->h.get()).hide_on_focus_loss;
+        if (hides && !this->window->isActive() && this->window->isVisible()) {
             this->hide_window();
         }
     });

@@ -673,7 +673,7 @@ id_type open_section(converter *c, id_type map, std::string_view key, std::span<
 constexpr std::string_view ROOT_KEYS[] = {
     "interface", "window", "language", "mouse", "limits", "clipboard", "plugin_paths", "instances"};
 constexpr std::string_view INTERFACE_KEYS[] = {"backend"};
-constexpr std::string_view WINDOW_KEYS[] = {"width", "max_height", "top"};
+constexpr std::string_view WINDOW_KEYS[] = {"width", "max_height", "top", "hide_on_focus_loss"};
 constexpr std::string_view MOUSE_KEYS[] = {"pointer_events", "middle_click_paste"};
 constexpr std::string_view LIMITS_KEYS[] = {"items_per_section"};
 constexpr std::string_view CLIPBOARD_KEYS[] = {"sensitive_clear_seconds", "copy_hide_delay_ms"};
@@ -876,6 +876,7 @@ void convert_root(converter *c, id_type root, config *out) {
         read_int_key(c, window, "window", "width", 1, &out->window_width);
         read_int_key(c, window, "window", "max_height", 1, &out->window_max_height);
         read_fraction_key(c, window, "window", "top", &out->window_top);
+        read_bool_key(c, window, "window", "hide_on_focus_loss", &out->hide_on_focus_loss);
     }
 
     convert_language(c, root, out);

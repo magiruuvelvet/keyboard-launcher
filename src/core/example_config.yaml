@@ -12,6 +12,7 @@ window:
   max_height: 640
   # top edge as a fraction of the screen's available height, the default is one third
   top: 0.33
+  hide_on_focus_loss: true
 
 # auto follows the desktop session, a tag such as "de" or "pt-BR" overrides it
 # for the window text and localized plugin data
