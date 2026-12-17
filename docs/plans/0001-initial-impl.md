@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 34, 2026-12-17. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 35, 2026-12-17. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -48,7 +48,7 @@ Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bu
 
 ## X11
 
-- With `KBD_LAUNCHER_X11` on, `main()` forces `QT_QPA_PLATFORM=xcb`. The host links no X11 library itself. Qt's xcb platform does all window management, with no XWayland-specific path.
+- `main()` loads the configuration before creating `QGuiApplication` and sets `QT_QPA_PLATFORM` to `interface.backend` unless it is `auto`. A failed load leaves the compiled-in default `INTERFACE_BACKEND_DEFAULT`. The host links no X11 library itself. Qt's xcb platform does all window management, with no XWayland-specific path.
 
 ## Event integration
 
@@ -80,7 +80,7 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 
 ## Child processes
 
-- `main()` keeps the `env_snapshot` from its xcb override. Spawn takes it from there through `host_params`.
+- `main()` keeps the `env_snapshot` from its backend override. Spawn takes it from there through `host_params`.
 - The parent builds the `char *` arrays for argv and `env_child_environment` and resolves the executable against `PATH` before `fork`. After `fork`, only async-signal-safe calls are made: `setsid`, a second `fork`, `chdir`, `open("/dev/null")`, `dup2`, closing all descriptors above 2, then `execve`. The intermediate child `_exit`s and the parent reaps it right away.
 ## UI
 

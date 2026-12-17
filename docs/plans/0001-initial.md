@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 44, 2026-12-17. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 45, 2026-12-17. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -64,7 +64,8 @@ Client exit codes are `0` for success, `1` when no host is running, `2` for usag
 
 ## 4. Display platform
 
-- The host always runs as an X11 client. In a Wayland session it connects through XWayland. This is a deliberate choice: X11 permits the host to place, raise and focus its own window on demand, which Wayland forbids to ordinary clients.
+- `interface.backend` (section 8.2) selects the display platform: `xcb` runs the host as an X11 client, connecting through XWayland in a Wayland session, and `auto` leaves the choice to the UI toolkit. X11 permits the host to place, raise and focus its own window on demand, which Wayland forbids to ordinary clients, and `xcb` is therefore the default on Linux and the BSDs.
+- The backend is read once at startup. A reload doesn't change it, and a new value takes effect when the host restarts.
 - The window is undecorated, stays above other windows and is excluded from taskbars and pagers.
 - On show, the window is centered horizontally on the screen containing the pointer and takes keyboard focus. Its top edge sits at the configured fraction of that screen's available height (`window.top`, section 8.2), and it stays there while the height follows the content.
 - The window hides on focus loss.
@@ -80,7 +81,7 @@ All processes started by the host (actions of kind `spawn` and `open`, section 6
 - The child is fully detached: new session, not a child of the host after startup (double fork or equivalent), stdin/stdout/stderr bound to `/dev/null`, no inherited file descriptors besides those three.
 - The working directory is the action's `cwd` if given, else `$HOME`. A `cwd` that is not an absolute path to a directory is a failure to start.
 - A program name containing `/` is a path, resolved against the working directory when relative. Any other name is searched in the `PATH` of the child's environment, or the system default search path without one. Relative `PATH` elements, including empty ones, are skipped.
-- The environment is the one the host was started with. Variables the host changes on itself to force X11 are restored to their original value, or removed if they were originally unset. In a Wayland session, launched applications therefore pick their native backend unless the user's environment says otherwise.
+- The environment is the one the host was started with. Variables the host changes on itself to force its display platform are restored to their original value, or removed if they were originally unset. In a Wayland session, launched applications therefore pick their native backend unless the user's environment says otherwise.
 - The host does not wait for, track or reap the launched program beyond what detaching requires.
 - Failure to start is logged. It is not reported to the plugin.
 
@@ -263,6 +264,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
+| `interface.backend` | `auto` or `xcb` | `xcb` on Linux and the BSDs, `auto` elsewhere | Display platform, read at startup only (section 4). |
 | `window.width` | int px | 810 | Fixed window width. |
 | `window.max_height` | int px | 640 | Height cap before scrolling. The default fits a section header and three grid rows at the default width. |
 | `window.top` | number in [0, 1] | 1/3 | Top edge position as a fraction of the screen's available height. |

@@ -55,7 +55,19 @@ struct config_instance final {
     u32 plugin_line = 0;
 };
 
+// values of interface.backend. "auto" leaves the choice to the UI toolkit
+constexpr std::string_view INTERFACE_BACKEND_AUTO = "auto";
+constexpr std::string_view INTERFACE_BACKEND_NAMES[] = {INTERFACE_BACKEND_AUTO, "xcb"};
+
+// X11 permits placing and activating the window on demand, which Wayland forbids to ordinary clients
+#if defined(KBD_LAUNCHER_PLATFORM_LINUX) || defined(KBD_LAUNCHER_PLATFORM_BSD)
+constexpr std::string_view INTERFACE_BACKEND_DEFAULT = "xcb";
+#else
+constexpr std::string_view INTERFACE_BACKEND_DEFAULT = INTERFACE_BACKEND_AUTO;
+#endif
+
 struct config final {
+    std::string_view interface_backend = INTERFACE_BACKEND_DEFAULT; // one of INTERFACE_BACKEND_NAMES
     u32 window_width = 810;
     u32 window_max_height = 640;
     f64 window_top = 1.0 / 3.0;

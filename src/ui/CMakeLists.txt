@@ -54,7 +54,3 @@ target_link_libraries(kbd_launcher PRIVATE
     Qt6::Qml
     Qt6::Quick
 )
-
-if(KBD_LAUNCHER_X11)
-    target_compile_definitions(kbd_launcher PRIVATE KBD_LAUNCHER_X11)
-endif()

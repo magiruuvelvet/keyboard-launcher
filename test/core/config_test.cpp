@@ -253,6 +253,20 @@ instances:
     }
 }
 
+TEST_CASE("config: interface.backend is auto or xcb", "[config]") {
+    for (const std::string_view value : {"auto", "xcb"}) {
+        const parsed p = parse(std::string{"interface:\n  backend: "} + std::string{value} + "\n");
+        INFO(dump(p));
+        CHECK(p.diagnostics.empty());
+        CHECK(p.cfg.interface_backend == value);
+    }
+    for (const std::string_view value : {"wayland", "XCB", "", "null", "[xcb]"}) {
+        const parsed p = parse(std::string{"interface:\n  backend: "} + std::string{value} + "\n");
+        INFO(value);
+        CHECK(has(p, 2, "interface.backend: expected one of auto, xcb"));
+    }
+}
+
 TEST_CASE("config: language is auto or a canonicalized tag", "[config]") {
     CHECK(parse("").cfg.language.empty());
     CHECK(parse("language: auto\n").cfg.language.empty());

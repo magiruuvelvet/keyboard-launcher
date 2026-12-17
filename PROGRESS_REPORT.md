@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: privileged plugins. Next: the single `builtin` source. Plans: 0001 at spec revision 44, impl 34; 0002 at 37, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 10, done; 0006 at 2, done; 0007 at 1, impl 2. The suite has 274 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: privileged plugins. Next: the single `builtin` source. Plans: 0001 at spec revision 45, impl 35; 0002 at 37, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 10, done; 0006 at 2, done; 0007 at 1, impl 2. The suite has 275 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -30,7 +30,7 @@ Last landed: privileged plugins. Next: the single `builtin` source. Plans: 0001 
 The order is the intended implementation order and may be resorted.
 
 1. [x] Build: Qt 6.9, QML module, PCRE2, rapidyaml
-2. [x] Build: `KBD_LAUNCHER_X11`, Qt xcb feature check
+2. [x] Config: `interface.backend`, xcb default on Linux and BSD
 3. [x] Plugin ABI header
 4. [x] Paths, log, env snapshot
 5. [x] Config: guarded parse, conversion, validation, UTF-8 check
@@ -81,6 +81,8 @@ The order is the intended implementation order and may be resorted.
 50. [ ] 0007: single `builtin` source, `src/builtins/`, `commands` setting, aliases
 
 ## Changelog
+
+- 2026-12-17: The CMake option `KBD_LAUNCHER_X11` became the `interface.backend` configuration key, `auto` or `xcb`, read once at startup. One binary now serves native Wayland and XWayland. Linux and the BSDs keep `xcb` as the default. Without Qt's xcb platform plugin, `xcb` fails at startup instead of at configure time.
 
 - 2026-12-17: `builtin.quit`, `builtin.reload` and `builtin.help` became one privileged plugin claiming the root `builtin` ahead of the single `builtin` source, since the builtin table was what privileged plugins replace. Settings keys on them are now configuration errors, and help's prefix-only rule moved from core into that plugin's validation. Test fixtures load as static plugins under plain base names.
 

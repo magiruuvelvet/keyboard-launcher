@@ -1,6 +1,12 @@
 # keyboard-launcher configuration, printed by `keyboard-launcher --print-example-config`.
 # top-level values are the defaults.
 
+interface:
+  # Qt platform backend, read once at startup: "auto" lets Qt decide,
+  # "xcb" runs as an X11 client (XWayland under Wayland).
+  # defaults to "xcb" on Linux and the BSDs, "auto" elsewhere
+  # backend: "auto"
+
 window:
   width: 810
   max_height: 640

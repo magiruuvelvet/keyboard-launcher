@@ -41,7 +41,7 @@ Random screenshots can be found in [docs/screenshots/](./docs/screenshots/). Som
 
 ## X11 mode under Wayland
 
-The CMake option `KBD_LAUNCHER_X11` (enabled by default on Linux and the \*BSD family) forces the `xcb` platform in Qt (`QT_QPA_PLATFORM`). When enabled, the keyboard launcher itself becomes a X11 client, while programs started with it inherit your environments `QT_QPA_PLATFORM` (including an unset variable). In other words: Qt programs started with the launcher use Wayland instead of being forced onto X11. This is only a hack to bypass certain Wayland protocol restrictions until Wayland becomes sane (hopefully).
+The configuration key `interface.backend` takes `auto` (Qt decides) or `xcb`, which forces the `xcb` platform in Qt (`QT_QPA_PLATFORM`). It defaults to `xcb` on Linux and the \*BSD family and to `auto` elsewhere, and is read only at startup, not on IPC `reload`. With `xcb`, the keyboard launcher itself becomes a X11 client, while programs started with it inherit your environments `QT_QPA_PLATFORM` (including an unset variable). In other words: Qt programs started with the launcher use Wayland instead of being forced onto X11. This is only a hack to bypass certain Wayland protocol restrictions until Wayland becomes sane (hopefully).
 
 On native Wayland the keyboard launcher can't position itself on the screen, nor can it activate (focus) itself. Depending on your compositor it will open on nonsensical screen positions and/or experience auto-focus issues when using the IPC `toggle` and `show` commands. Suggestions to improve this situation are welcome.
 

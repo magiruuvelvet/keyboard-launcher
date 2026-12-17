@@ -28,13 +28,6 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/platform.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/feature_pkg.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/example_config.cmake")
 
-set(_kbd_launcher_x11_default OFF)
-if(KBD_LAUNCHER_PLATFORM STREQUAL "LINUX" OR KBD_LAUNCHER_PLATFORM_BSD)
-    set(_kbd_launcher_x11_default ON)
-endif()
-option(KBD_LAUNCHER_X11 "Run as an X11 client through Qt's xcb platform, which allows placing and activating the window" ${_kbd_launcher_x11_default})
-unset(_kbd_launcher_x11_default)
-
 option(KBD_LAUNCHER_NONDUMPABLE "Keep the process from dumping core and from being traced by other processes of the user" OFF)
 # OpenBSD, NetBSD and DragonFly lack a per-process switch. RLIMIT_CORE would pass on to every spawned
 # process and leave tracing open

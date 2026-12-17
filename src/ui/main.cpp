@@ -220,15 +220,6 @@ bool prepare_host_dirs(const host_paths &paths, lock_ptr *lock) {
 }
 
 int run_host(int argc, char **argv) {
-    // the original values go to child processes
-    env_snapshot env;
-#ifdef KBD_LAUNCHER_X11
-    if (!env_override(&env, "QT_QPA_PLATFORM", "xcb")) {
-        log_write("", "cannot set QT_QPA_PLATFORM");
-        return EXIT_NO_HOST;
-    }
-#endif
-
     host_paths paths;
     lock_ptr lock;
     if (!resolve_paths(&paths) || !prepare_host_dirs(paths, &lock)) {
@@ -238,9 +229,15 @@ int run_host(int argc, char **argv) {
     host_params params;
     params.paths = paths;
     params.privileged = {&builtin_plugin()};
-    params.env = std::move(env);
     params.serve_ipc = true;
     config_load(paths.config_file, paths.home, params.privileged, &params.cfg, &params.config_errors);
+
+    if (const std::string_view backend = params.cfg.interface_backend; backend != INTERFACE_BACKEND_AUTO) {
+        if (!env_override(&params.env, "QT_QPA_PLATFORM", std::string{backend}.c_str())) {
+            log_write("", "cannot set QT_QPA_PLATFORM");
+            return EXIT_NO_HOST;
+        }
+    }
 
     QGuiApplication application{argc, argv};
 

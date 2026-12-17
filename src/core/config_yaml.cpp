@@ -671,7 +671,8 @@ id_type open_section(converter *c, id_type map, std::string_view key, std::span<
 }
 
 constexpr std::string_view ROOT_KEYS[] = {
-    "window", "language", "mouse", "limits", "clipboard", "plugin_paths", "instances"};
+    "interface", "window", "language", "mouse", "limits", "clipboard", "plugin_paths", "instances"};
+constexpr std::string_view INTERFACE_KEYS[] = {"backend"};
 constexpr std::string_view WINDOW_KEYS[] = {"width", "max_height", "top"};
 constexpr std::string_view MOUSE_KEYS[] = {"middle_click_paste"};
 constexpr std::string_view LIMITS_KEYS[] = {"items_per_section"};
@@ -861,21 +862,34 @@ void convert_root(converter *c, id_type root, config *out) {
     const yml::Tree &tree = *c->src->tree;
     check_keys(c, root, "", ROOT_KEYS);
 
+    const id_type ui = open_section(c, root, "interface", INTERFACE_KEYS);
+    if (ui != NO_NODE) {
+        std::size_t backend = NO_CHOICE;
+        read_choice_key(c, ui, "interface", "backend", INTERFACE_BACKEND_NAMES, &backend);
+        if (backend != NO_CHOICE) {
+            out->interface_backend = INTERFACE_BACKEND_NAMES[backend];
+        }
+    }
+
     const id_type window = open_section(c, root, "window", WINDOW_KEYS);
     if (window != NO_NODE) {
         read_int_key(c, window, "window", "width", 1, &out->window_width);
         read_int_key(c, window, "window", "max_height", 1, &out->window_max_height);
         read_fraction_key(c, window, "window", "top", &out->window_top);
     }
+
     convert_language(c, root, out);
+
     const id_type mouse = open_section(c, root, "mouse", MOUSE_KEYS);
     if (mouse != NO_NODE) {
         read_bool_key(c, mouse, "mouse", "middle_click_paste", &out->middle_click_paste);
     }
+
     const id_type limits = open_section(c, root, "limits", LIMITS_KEYS);
     if (limits != NO_NODE) {
         read_int_key(c, limits, "limits", "items_per_section", 1, &out->items_per_section);
     }
+
     const id_type clipboard = open_section(c, root, "clipboard", CLIPBOARD_KEYS);
     if (clipboard != NO_NODE) {
         read_int_key(c, clipboard, "clipboard", "sensitive_clear_seconds", 1, &out->sensitive_clear_seconds);
