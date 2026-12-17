@@ -23,7 +23,8 @@ set_source_files_properties(qml/grid_row.qml PROPERTIES QT_QML_SOURCE_TYPENAME G
 set_source_files_properties(qml/key_cap.qml PROPERTIES QT_QML_SOURCE_TYPENAME KeyCap)
 set_source_files_properties(qml/footer.qml PROPERTIES QT_QML_SOURCE_TYPENAME Footer)
 set_source_files_properties(qml/action_menu.qml PROPERTIES QT_QML_SOURCE_TYPENAME ActionMenu)
-set_source_files_properties(qml/full_text.qml PROPERTIES QT_QML_SOURCE_TYPENAME FullText)
+# the full-text label is disabled in favor of the footer's block, kept for reconsideration
+# set_source_files_properties(qml/full_text.qml PROPERTIES QT_QML_SOURCE_TYPENAME FullText)
 
 qt_add_qml_module(kbd_launcher
     URI kbd_launcher
@@ -37,7 +38,7 @@ qt_add_qml_module(kbd_launcher
         qml/key_cap.qml
         qml/footer.qml
         qml/action_menu.qml
-        qml/full_text.qml
+        # qml/full_text.qml
     SOURCES
         menu_model.h menu_model.cpp
         query_binder.h query_binder.cpp

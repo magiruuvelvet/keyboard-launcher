@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `unicode` character mode. Next: host diagnostics as message templates. Plans: 0001 at spec revision 48, impl 36; 0002 at 39, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 279 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `unicode` character mode. Next: host diagnostics as message templates. Plans: 0001 at spec revision 49, impl 36; 0002 at 39, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 279 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -44,7 +44,7 @@ The order is the intended implementation order and may be resorted.
 13. [x] Activation, invoke results, spawn, open, copy, sensitive copy
 14. [x] Builtin quit, reload, help; reload flow, degraded start
 15. [x] UI: window, placement, activation, focus loss, ESC closes the window
-16. [x] UI: theme, result model, diagnostic rows, QML delegates, footer hints, query binder, window shadow, height follows content
+16. [x] UI: theme, result model, diagnostic rows, QML delegates, footer hints, footer full-text block, query binder, window shadow, height follows content
 17. [x] UI: key filter navigation and Enter, Tab, Alt tap, Ctrl+U, action menu popup window, key and placement tests
 18. [x] UI: image cache and provider, fallback glyph, aspect-preserving fit, visibility hints
 19. [x] UI: hover selects, left click runs the default action, right click and Menu key open the action menu, menu hover and click, outside press consumed, `mouse.middle_click_paste` and `mouse.pointer_events` config bools, clicks on diagnostic rows ignored
@@ -82,6 +82,8 @@ The order is the intended implementation order and may be resorted.
 51. [x] 0002 plugins: unicode character mode, one item per code point
 
 ## Changelog
+
+- 2026-12-17: Elided titles and subtitles show whole in a footer block above the key legend instead of a popup below the item, which covered the next row. The block overlays the bottom of the result area. Growing the window would resize it while navigating, and shrinking the result view made the rows jump. The popup's code stays in the tree, disabled.
 
 - 2026-12-17: An invalid configuration at startup still selects its `interface.backend` when that key is valid. The degraded start had fallen back to the default `xcb` and ignored `auto`. A host without Qt's xcb platform then failed before it could show the errors that explain the fallback.
 

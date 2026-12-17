@@ -13,8 +13,11 @@ Window {
     readonly property ActionMenu action_menu: ActionMenu {
         menu: root.menu
     }
-    readonly property FullText full_text: FullText {}
+    // the full-text label is disabled in favor of the footer's block, kept for reconsideration
+    // readonly property FullText full_text: FullText {}
     readonly property Item result_list: list
+    readonly property Item footer_title: footer.title_text
+    readonly property Item footer_subtitle: footer.subtitle_text
 
     visible: false
     color: "transparent"
@@ -163,12 +166,16 @@ Window {
         }
 
         Footer {
+            id: footer
+            // overlaps the result area by the full-text block's height, drawn above the rows
             anchors.top: list.bottom
+            anchors.topMargin: root.results.footer_offset
             anchors.left: parent.left
             anchors.right: parent.right
             height: root.results.footer_height
             clip: true
             hints: root.results.footer
+            detail_height: root.results.detail_height
         }
     }
 }

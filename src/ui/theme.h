@@ -70,6 +70,7 @@ class Theme final : public QObject {
     Q_PROPERTY(int diagnostic_gap MEMBER diagnostic_gap CONSTANT)
     Q_PROPERTY(int footer_padding_h MEMBER footer_padding_h CONSTANT)
     Q_PROPERTY(int footer_gap MEMBER footer_gap CONSTANT)
+    Q_PROPERTY(int footer_height MEMBER footer_height CONSTANT)
     Q_PROPERTY(int menu_padding_v MEMBER menu_padding_v CONSTANT)
     Q_PROPERTY(int menu_row_margin MEMBER menu_row_margin CONSTANT)
     Q_PROPERTY(int menu_row_padding_h MEMBER menu_row_padding_h CONSTANT)
@@ -143,9 +144,11 @@ public:
 
     // derived from the fonts and the values above
     int menu_row_height = 0;
-    // between the full-text label's frame edge and its texts, the border included
+    // between the full-text label's frame edge and its texts, the border included. the vertical
+    // one also sets the footer's full-text block apart from the result area above it
     int full_text_inset_h = 0;
     int full_text_inset_v = 0;
+    int footer_height = 0; // the key legend, its top border included
 
     // C++ only
     qreal dim_opacity = 1;  // of the other items while the action menu is open
@@ -157,7 +160,6 @@ public:
     int list_row_height = 0;
     int cell_min_width = 0;
     int cell_text_height = 0; // a grid cell without its thumbnail
-    int footer_height = 0;
     int grid_icon_size = 0;
     int scroll_track_inset = 0; // from the top and bottom of the result area
     int scroll_thumb_min = 0;   // length

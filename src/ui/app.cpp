@@ -122,8 +122,12 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
       images(images),
       binder(window_part<QueryBinder>(window, "query_binder")),
       menu(window_part<QWindow>(window, "action_menu")),
-      label(window_part<QWindow>(window, "full_text")),
+      // the full-text label is disabled in favor of the footer's block, kept for reconsideration
+      // label(window_part<QWindow>(window, "full_text")),
+      label(nullptr),
       list(window_part<QQuickItem>(window, "result_list")),
+      footer_title(window_part<QQuickItem>(window, "footer_title")),
+      footer_subtitle(window_part<QQuickItem>(window, "footer_subtitle")),
       key_filter(window, this->menu, this->label, this) {
     this->window->setTitle(QStringLiteral("keyboard-launcher"));
     this->window->setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
@@ -140,12 +144,22 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
         this->follow_label();
     });
 
+    // a scroll creates the delegate a selection change found missing
     this->scroll = QObject::connect(this->model, &ResultModel::content_y_changed, this->window, [this] {
+        this->refresh_detail();
         this->follow_menu();
         this->follow_label();
     });
 
     this->images->follow_window(this->window);
+
+    if (this->footer_title != nullptr && this->footer_subtitle != nullptr) {
+        const auto fit = [this] {
+            this->fit_detail();
+        };
+        this->title_height = QObject::connect(this->footer_title, &QQuickItem::heightChanged, this->window, fit);
+        this->subtitle_height = QObject::connect(this->footer_subtitle, &QQuickItem::heightChanged, this->window, fit);
+    }
 
     // connections made with the timer as context end with it
     this->visible_timer.setSingleShot(true);
@@ -190,9 +204,10 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
 
     this->label_timer.setSingleShot(true);
     this->label_timer.setInterval(LABEL_DELAY_MS);
-    QObject::connect(&this->label_timer, &QTimer::timeout, &this->label_timer, [this] {
-        this->show_label();
-    });
+    // the full-text label is disabled in favor of the footer's block, kept for reconsideration
+    // QObject::connect(&this->label_timer, &QTimer::timeout, &this->label_timer, [this] {
+    //     this->show_label();
+    // });
 
     this->hide_timer.setSingleShot(true);
     QObject::connect(&this->hide_timer, &QTimer::timeout, &this->hide_timer, [this] {
@@ -208,6 +223,8 @@ App::~App() {
     QObject::disconnect(this->scroll);
     QObject::disconnect(this->menu_visibility);
     QObject::disconnect(this->edits);
+    QObject::disconnect(this->title_height);
+    QObject::disconnect(this->subtitle_height);
 }
 
 bool App::start(host_params params, std::string *error) {
@@ -266,6 +283,7 @@ void App::reset_model() {
     // config caps both at 2^31 - 1
     this->model->reset(this->h.get(), static_cast<int>(cfg.window_width), static_cast<int>(cfg.window_max_height));
     this->fit_height();
+    this->refresh_detail();
 }
 
 // the shown rows plus a margin of one viewport height above and below
@@ -468,8 +486,13 @@ bool App::place_menu() {
 }
 
 // the grid row's delegate holds a repeater of cells, a list row's delegate is the item
-bool App::selected_elided() {
+// the view creates delegates only around what it shows: a selection moved past them before the
+// scroll that follows it, or scrolled away from by the wheel, has none to ask
+App::text_fit App::selected_fit() {
     row_place place;
+    if (!this->model->selected_place(&place)) {
+        return TEXT_WHOLE;
+    }
     QQuickItem *delegate = this->selected_row(&place);
     const QObject *texts = delegate;
     if (delegate != nullptr && place.grid) {
@@ -480,8 +503,11 @@ bool App::selected_elided() {
                                                    Q_ARG(int, static_cast<int>(place.column)));
         texts = found ? cell : nullptr;
     }
-    return texts != nullptr &&
-           (texts->property("title_truncated").toBool() || texts->property("subtitle_truncated").toBool());
+    if (texts == nullptr) {
+        return TEXT_UNKNOWN;
+    }
+    const bool elided = texts->property("title_truncated").toBool() || texts->property("subtitle_truncated").toBool();
+    return elided ? TEXT_ELIDED : TEXT_WHOLE;
 }
 
 void App::hide_label(bool restart) {
@@ -515,7 +541,7 @@ void App::show_label() {
 bool App::place_label() {
     const result_item *item = host_selected_item(this->h.get());
     menu_anchor anchor;
-    if (item == nullptr || !this->selected_elided() || !this->selected_anchor(&anchor)) {
+    if (item == nullptr || this->selected_fit() != TEXT_ELIDED || !this->selected_anchor(&anchor)) {
         return false;
     }
 
@@ -565,6 +591,44 @@ void App::follow_label() {
     }
 }
 
+// a Text lays out as soon as its text changes, its height reads back at once. the block overlays
+// the rows without scrolling them, the selected item's own texts may end up under it
+void App::refresh_detail() {
+    if (this->footer_title == nullptr || this->footer_subtitle == nullptr) {
+        return;
+    }
+    const result_item *item = this->h != nullptr ? host_selected_item(this->h.get()) : nullptr;
+    // an unknown fit keeps the block as it is until a later call finds the delegate
+    const text_fit fit = item != nullptr ? this->selected_fit() : TEXT_WHOLE;
+    const bool shown = fit == TEXT_ELIDED || (fit == TEXT_UNKNOWN && this->detail_shown);
+    const bool has_subtitle = shown && !item->subtitle.empty();
+
+    this->detail_shown = shown;
+    this->footer_title->setProperty("text", shown ? ui_qstring(item->title) : QString{});
+    this->footer_subtitle->setProperty("text", has_subtitle ? ui_qstring(item->subtitle) : QString{});
+    this->footer_subtitle->setVisible(has_subtitle);
+    this->fit_detail();
+}
+
+// the texts also wrap anew when the window's width changes
+void App::fit_detail() {
+    if (this->footer_title == nullptr || this->footer_subtitle == nullptr) {
+        return;
+    }
+    int height = 0;
+    if (this->detail_shown) {
+        qreal texts = this->footer_title->height();
+        if (this->footer_subtitle->isVisible()) {
+            texts += this->footer_subtitle->height();
+        }
+        // the inset counts a border on both sides, the line below the block belongs to the legend
+        const Theme &t = *this->theme;
+        height = static_cast<int>(std::ceil(texts)) + 2 * t.full_text_inset_v - t.border_width;
+    }
+
+    this->model->set_detail_height(height);
+}
+
 void App::follow_menu() {
     if (!this->menu_open || this->h == nullptr) {
         return;
@@ -576,6 +640,7 @@ void App::follow_menu() {
 
 void App::section_reset(u32) {
     this->model->update();
+    this->refresh_detail();
     this->follow_menu();
     this->follow_label();
 }
@@ -583,6 +648,7 @@ void App::section_reset(u32) {
 void App::section_changed(u32 instance, const section_change &change) {
     this->model->update();
     this->model->update_images(instance, change.images);
+    this->refresh_detail();
     this->follow_menu();
     this->follow_label();
 }
@@ -596,12 +662,14 @@ void App::instances_replaced() {
 
 void App::host_diagnostics_changed() {
     this->model->update_host_diagnostics();
+    this->refresh_detail();
     this->follow_menu();
     this->follow_label();
 }
 
 void App::selection_changed() {
     this->model->update();
+    this->refresh_detail();
     this->follow_menu();
     this->hide_label(true);
 }
@@ -651,6 +719,7 @@ void App::prompt_changed() {
         this->binder->set_prompt(prompting, ui_qstring(text));
     }
     this->model->update();
+    this->refresh_detail();
 }
 
 void App::clipboard_copy(std::string_view text, bool sensitive, u32 clear_seconds) {
@@ -786,8 +855,9 @@ bool App::item_under(QPointF at, u32 *instance, u32 *item) const {
     if (this->list == nullptr) {
         return false;
     }
+    // the footer's full-text block lies over the bottom of the view
     const QPointF in_view = this->list->mapFromScene(at);
-    if (!this->list->contains(in_view)) {
+    if (!this->list->contains(in_view) || in_view.y() >= this->list->height() - this->model->detail_height()) {
         return false;
     }
 

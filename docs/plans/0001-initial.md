@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 48, 2026-12-17. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 49, 2026-12-17. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -216,10 +216,9 @@ An instance has one or more triggers, evaluated in declared order. The first mat
 - With `mouse.pointer_events` disabled (section 8.2), the pointer has no effect beyond the query input and closing the action menu. Left presses and drags in the query input work as above, and a middle click whose press and release both land on it pastes under `mouse.middle_click_paste`. Hover, clicks on items and menu entries, and the wheel do nothing. A press outside the open action menu still closes it, with no other effect.
 - While any row is shown and the action menu is closed, a footer lists the keys that apply, in this order: Enter with the label of the selected item's first action if it has actions, Tab if it has a completion, Alt if it has more than one action, and Esc always. Without rows there is no footer.
 - A selected list item with a completion shows it next to the Tab key on its row.
-- A full-text label shows the selected item's whole title and subtitle when either is elided in its row or cell. It appears once the selection has rested on the item for 400 ms, without animation. Every selection change and every query edit hides it at once and restarts the delay. Pointer hover selects items, which makes the label serve pointer and keyboard alike.
-- The label also hides when the action menu opens, when its item scrolls out of view and when the window hides, and it stays hidden while the menu is open. When results change under a shown label, it follows its item's new text and place as long as the item keeps its position and stays elided, and hides otherwise.
-- The label is a popup window that overlays the launcher window without moving any item, takes neither focus nor pointer input, and may extend past the window's frame. Below a grid cell it is centered on the cell and at most two cells and their gap wide. Below a list item its left edge sits on the item's text and it is at most the text area's width. Without room below the item on the screen it goes above it, and a label past the screen's left or right edge moves inward until it fits.
-- Title and subtitle wrap at word boundaries, or anywhere within a word longer than a line, and each shows at most 4 lines, the last one elided.
+- While the selected item's title or subtitle is elided in its row or cell, the footer shows both whole in a block above the key legend, at once and without animation, also while the action menu is open. Otherwise the block is absent. It follows the selection and its item's text as results change. Pointer hover selects items, which makes the block serve pointer and keyboard alike.
+- The block spans the window's width, with a line above it and another between it and the key legend. Title and subtitle wrap at word boundaries, or anywhere within a word longer than a line, and each shows at most 4 lines, the last one elided.
+- The block never changes the window's size and never scrolls the result area. It overlays the bottom of the result area, at most the whole result area, and may cover rows, the selected item's own texts included. The pointer over it hits no item.
 
 ### 7.5 Selection stability
 
@@ -240,7 +239,7 @@ A diagnostic is one UTF-8 message rendered in its own row style. It has no actio
 Prompt mode takes one line of secret input for an instance, such as a passphrase, outside the query.
 
 - Activating a `prompt` action enters prompt mode. The query and the current generation stay as they are, hidden behind the prompt.
-- The input is cleared, shows typed text masked, and shows the action's prompt text as its placeholder. The result area shows only the owning section's header. The action menu and the full-text label close.
+- The input is cleared, shows typed text masked, and shows the action's prompt text as its placeholder. The result area shows only the owning section's header. The action menu and the footer's full-text block close.
 - Text entered in prompt mode never becomes the query. It starts no generation, selects no instance and reaches no plugin except the owning instance through `submit` (section 10.6).
 - The host neither blocks nor specially handles input methods in prompt mode.
 - Editing keys, keyboard paste and Ctrl+U work on the input as on the query. A middle click pastes only under `mouse.middle_click_paste`. Navigation keys, Tab, an Alt tap and the Menu key do nothing.
@@ -533,8 +532,10 @@ The bundled `desktop-entries` plugin ([`0002-bundled-plugins.md`](0002-bundled-p
 - A debounce delay declared in the plugin descriptor was rejected because it delays every trigger of an instance, including ones that should answer instantly.
 - An action menu drawn inside the result area was rejected because a window with one or two rows can't hold the menu below its item.
 - Growing the window while the action menu is open was rejected because the frame would jump on every Alt tap.
-- A hover tooltip for elided text was rejected because hover already selects, and a selection-bound label serves keyboard users too.
-- A detail line above the footer for elided text was rejected because it either resizes the window while navigating or reserves an empty strip.
+- A hover tooltip for elided text was rejected because hover already selects, and selection-bound full text serves keyboard users too.
+- A footer block for elided text that grows the window was rejected because it resizes the window while navigating and one that reserves its room would leave an empty strip.
+- A full-text popup below the selected item, shown after a 400 ms rest, was rejected because it covered the next row or grid row.
+- A footer block that shrinks the result view and keeps the selection in view was rejected because the rows jumped by its height whenever the selection moved between elided and unelided items.
 - Expanding the selected cell in place was rejected because the result area clips it in the last shown row.
 - Scrolling elided text as a marquee was rejected because it is animation and slow to read.
 - A draggable scroll thumb with a clickable track was rejected because pointer dragging does not scroll, and the wheel and keyboard already reach every row.

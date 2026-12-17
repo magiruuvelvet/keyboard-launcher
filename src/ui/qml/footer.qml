@@ -1,9 +1,14 @@
 import QtQuick
 
+// the full-text block above the key legend. C++ sets its texts, reads back what they measured and
+// sets detail_height, 0 hides the block
 Rectangle {
     id: footer
 
     required property list<footer_hint> hints
+    required property int detail_height
+    readonly property Item title_text: title
+    readonly property Item subtitle_text: subtitle
 
     color: Theme.bg_window
 
@@ -15,44 +20,96 @@ Rectangle {
         color: Theme.border
     }
 
-    Row {
+    Item {
+        anchors.top: parent.top
         anchors.left: parent.left
-        anchors.leftMargin: Theme.footer_padding_h
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: Theme.footer_gap
+        anchors.right: parent.right
+        height: footer.detail_height
+        clip: true
 
-        Repeater {
-            model: footer.hints
+        Text {
+            id: title
+            anchors.top: parent.top
+            anchors.topMargin: Theme.full_text_inset_v
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.footer_padding_h
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.footer_padding_h
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            maximumLineCount: Theme.full_text_max_lines
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            font: Theme.font_title
+            color: Theme.fg
+        }
+        Text {
+            id: subtitle
+            anchors.top: title.bottom
+            anchors.left: title.left
+            anchors.right: title.right
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            maximumLineCount: Theme.full_text_max_lines
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            font: Theme.font_subtitle
+            color: Theme.fg_dim
+        }
+    }
 
-            delegate: Row {
-                id: entry
+    Item {
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Theme.footer_height
 
-                required property footer_hint modelData
+        // the same line as the footer's own top border while the full-text block is hidden
+        Rectangle {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: Theme.border_width
+            color: Theme.border
+        }
 
-                spacing: Theme.key_label_gap
+        Row {
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.footer_padding_h
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.footer_gap
 
-                Repeater {
-                    model: entry.modelData.parts
+            Repeater {
+                model: footer.hints
 
-                    // invisible children leave the row zero width
-                    delegate: Row {
-                        id: part
+                delegate: Row {
+                    id: entry
 
-                        required property footer_part modelData
+                    required property footer_hint modelData
 
-                        anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.key_label_gap
 
-                        KeyCap {
+                    Repeater {
+                        model: entry.modelData.parts
+
+                        // invisible children leave the row zero width
+                        delegate: Row {
+                            id: part
+
+                            required property footer_part modelData
+
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: part.modelData.is_key
-                            text: part.modelData.text
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: !part.modelData.is_key
-                            font: Theme.font_footer
-                            color: Theme.fg_dim
-                            text: part.modelData.text
+
+                            KeyCap {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: part.modelData.is_key
+                                text: part.modelData.text
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !part.modelData.is_key
+                                font: Theme.font_footer
+                                color: Theme.fg_dim
+                                text: part.modelData.text
+                            }
                         }
                     }
                 }

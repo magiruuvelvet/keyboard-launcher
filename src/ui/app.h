@@ -39,6 +39,10 @@ class App final : public HostSink, public KeyTarget {
     QWindow *menu;
     QWindow *label; // the full-text label, nullptr when the window declares none
     QQuickItem *list;
+    // the footer's full-text block
+    QQuickItem *footer_title;
+    QQuickItem *footer_subtitle;
+    bool detail_shown = false;
     KeyFilter key_filter;
     Clipboard clipboard;
     host_ptr h;
@@ -50,6 +54,8 @@ class App final : public HostSink, public KeyTarget {
     QMetaObject::Connection scroll;
     QMetaObject::Connection menu_visibility;
     QMetaObject::Connection edits;
+    QMetaObject::Connection title_height;
+    QMetaObject::Connection subtitle_height;
     bool menu_open = false;
     selection menu_item; // position the open menu belongs to
     // opened by a right click, with the pointer's offset to the item's top left corner
@@ -80,8 +86,14 @@ class App final : public HostSink, public KeyTarget {
     QQuickItem *selected_row(row_place *place);
     // the selected item's place in global coordinates. false when it is out of view
     bool selected_anchor(menu_anchor *out);
-    // the selected item's title or subtitle is elided in its row or cell
-    bool selected_elided();
+    enum text_fit {
+        TEXT_WHOLE,
+        TEXT_ELIDED,
+        TEXT_UNKNOWN,
+    };
+    // whether the selected item's title or subtitle is elided in its row or cell. unknown while
+    // the view holds no delegate for it, whole without a selected item in the rows
+    text_fit selected_fit();
     // hides the full-text label, and with restart starts its delay over
     void hide_label(bool restart);
     void show_label();
@@ -89,6 +101,11 @@ class App final : public HostSink, public KeyTarget {
     bool place_label();
     // after the rows, the scroll position or the window size changed
     void follow_label();
+    // shows the selected item's whole texts in the footer while either is elided, hides them
+    // otherwise. after the rows or the selection changed
+    void refresh_detail();
+    // sizes the block to its texts
+    void fit_detail();
     // false when the menu's item is out of view
     bool place_menu();
     // the item under a point of the window, false over anything else
@@ -99,8 +116,9 @@ class App final : public HostSink, public KeyTarget {
     void follow_menu();
 
 public:
-    // the window's query_binder, action_menu, full_text and result_list properties supply the query
-    // input, the menu window, the full-text label window and the result view
+    // the window's query_binder, action_menu, full_text, result_list, footer_title and
+    // footer_subtitle properties supply the query input, the menu window, the full-text label
+    // window, the result view and the footer's full-text block
     explicit App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *menu_model, ImageCache *images);
     ~App() override;
 
