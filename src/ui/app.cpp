@@ -155,7 +155,9 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
 
     if (this->footer_title != nullptr && this->footer_subtitle != nullptr) {
         const auto fit = [this] {
-            this->fit_detail();
+            if (!this->detail_updating) {
+                this->fit_detail();
+            }
         };
         this->title_height = QObject::connect(this->footer_title, &QQuickItem::heightChanged, this->window, fit);
         this->subtitle_height = QObject::connect(this->footer_subtitle, &QQuickItem::heightChanged, this->window, fit);
@@ -602,10 +604,14 @@ void App::refresh_detail() {
     const bool shown = fit == TEXT_ELIDED || (fit == TEXT_UNKNOWN && this->detail_shown);
     const bool has_subtitle = shown && !item->subtitle.empty();
 
+    // each text re-measures as soon as it is set. fitting in between would size the block to the
+    // new title and the old subtitle, one window resize per step
     this->detail_shown = shown;
+    this->detail_updating = true;
     this->footer_title->setProperty("text", shown ? ui_qstring(item->title) : QString{});
     this->footer_subtitle->setProperty("text", has_subtitle ? ui_qstring(item->subtitle) : QString{});
     this->footer_subtitle->setVisible(has_subtitle);
+    this->detail_updating = false;
     this->fit_detail();
 }
 

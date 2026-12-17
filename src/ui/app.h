@@ -43,6 +43,7 @@ class App final : public HostSink, public KeyTarget {
     QQuickItem *footer_title;
     QQuickItem *footer_subtitle;
     bool detail_shown = false;
+    bool detail_updating = false; // refresh_detail is setting the texts, which fits once at the end
     KeyFilter key_filter;
     Clipboard clipboard;
     host_ptr h;
