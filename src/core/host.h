@@ -55,19 +55,23 @@ public:
     virtual void quit_requested() = 0;
 };
 
-// an in-process source for "builtin.<id>". the descriptor is static
-struct host_builtin final {
-    std::string_view id;
+// a plugin descriptor linked into the binary, loaded under a base name without a library. the
+// descriptor is static
+struct host_static_plugin final {
+    std::string_view name;
     const kbl_plugin *plugin = nullptr;
 };
 
 struct host_params final {
     host_paths paths; // a reload reads paths.config_file
-    config cfg;       // validated
+    config cfg;       // validated against privileged
     // non-empty for an invalid configuration: no instance starts and these become the host
     // diagnostics, until a reload succeeds
     std::vector<std::string> config_errors;
-    std::vector<host_builtin> builtins;
+    // a plugin value resolves to the privileged plugin covering it, else to a static plugin of
+    // its name, else to a library in plugin_paths
+    std::vector<const privileged_plugin *> privileged;
+    std::vector<host_static_plugin> static_plugins;
     // the preferred languages the GUI toolkit derives from the session, as it reports them. the
     // configured language replaces them
     std::vector<std::string> detected_languages;
@@ -96,7 +100,7 @@ host_ptr host_create(host_params params, std::string *error);
 int host_wake_fd(const host *h);
 
 // runs a waiting IPC command, drains every instance into its section and reports the changes to
-// the sink, then completes finished invokes: a builtin's quit or reload request runs like the IPC
+// the sink, then completes finished invokes: a privileged plugin's quit or reload request runs like the IPC
 // command, a follow-up action runs as if activated, otherwise keep shown re-runs the current query
 // as a new generation, keep results resumes the generation the invoke canceled, leaving the
 // section and the selection as they are, and anything else hides the window.

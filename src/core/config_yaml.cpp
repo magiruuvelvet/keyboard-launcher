@@ -2,6 +2,7 @@
 
 #include "core/i18n.h"
 #include "core/paths.h"
+#include "core/privileged.h"
 #include "core/utf8.h"
 #include "core/yaml_doc.h"
 
@@ -19,6 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <memory>
 #include <new>
 #include <span>
 #include <string>
@@ -325,9 +327,100 @@ void with_document(std::string_view source, std::vector<config_diagnostic> *diag
     arena_release(&guard.arena);
 }
 
+} // namespace
+
+// a copy of the resolved tree, since strings handed to plugins need a NUL terminator, which
+// the in-place parse buffer lacks. children are contiguous, which makes child i first_child + i
+struct kbl_yaml_doc final {
+    struct node final {
+        u32 kind = KBL_YAML_NULL;
+        u32 line = 0;
+        u32 first_child = 0;
+        u32 count = 0;
+        // into pool, whose offset 0 holds the terminator of every empty string
+        std::size_t key = 0;
+        std::size_t key_len = 0;
+        std::size_t scalar = 0;
+        std::size_t scalar_len = 0;
+    };
+
+    std::vector<node> nodes;
+    std::string pool;
+};
+
+namespace {
+
+std::size_t pool_add(std::string *pool, std::string_view text) {
+    if (text.empty()) {
+        return 0;
+    }
+    const std::size_t offset = pool->size();
+    pool->append(text);
+    pool->push_back('\0');
+    return offset;
+}
+
+kbl_yaml_doc::node copy_node(const yaml_source &src, id_type id, bool entry, std::string *pool) {
+    const yml::Tree &tree = *src.tree;
+    kbl_yaml_doc::node out;
+    out.line = node_line(src, id);
+    if (tree.is_map(id)) {
+        out.kind = KBL_YAML_MAPPING;
+    } else if (tree.is_seq(id)) {
+        out.kind = KBL_YAML_SEQUENCE;
+    } else if (tree.has_val(id) && !tree.val_is_null(id)) {
+        out.kind = KBL_YAML_SCALAR;
+        const std::string_view text = view_of(tree.val(id));
+        out.scalar = pool_add(pool, text);
+        out.scalar_len = text.size();
+    }
+    if (entry) {
+        const std::string_view key = view_of(tree.key(id));
+        out.key = pool_add(pool, key);
+        out.key_len = key.size();
+    }
+    return out;
+}
+
+// a document whose root is a copy of the subtree at root, or a null node for NO_NODE. lines stay
+// those of src. breadth first, which places the children of every node next to each other.
+// nullptr when out of memory
+kbl_yaml_doc *build_doc(const yaml_source &src, id_type root) {
+    kbl_yaml_doc *doc = new (std::nothrow) kbl_yaml_doc{};
+    if (doc == nullptr) {
+        return nullptr;
+    }
+
+    const yml::Tree &tree = *src.tree;
+    doc->pool.assign(1, '\0');
+    doc->nodes.push_back(root == NO_NODE ? kbl_yaml_doc::node{} : copy_node(src, root, false, &doc->pool));
+    if (root == NO_NODE) {
+        return doc;
+    }
+
+    std::vector<id_type> sources{root};
+    for (std::size_t i = 0; i < sources.size(); ++i) {
+        const id_type id = sources[i];
+        const bool map = tree.is_map(id);
+        if (!map && !tree.is_seq(id)) {
+            continue;
+        }
+        // a source of at most KBL_MAX_YAML_SOURCE bytes keeps node counts far below UINT32_MAX
+        const u32 first = static_cast<u32>(doc->nodes.size());
+        for (id_type child = tree.first_child(id); child != NO_NODE; child = tree.next_sibling(child)) {
+            sources.push_back(child);
+            doc->nodes.push_back(copy_node(src, child, map, &doc->pool));
+        }
+        doc->nodes[i].first_child = first;
+        doc->nodes[i].count = static_cast<u32>(doc->nodes.size()) - first;
+    }
+    return doc;
+}
+
 struct converter final {
     const yaml_source *src;
     std::string_view home;
+    privileged_table privileged;
     std::vector<config_diagnostic> *diagnostics;
 };
 
@@ -720,7 +813,10 @@ void convert_instance(converter *c, id_type node, std::string_view where, config
     if (!read_text_key(c, node, where, "title", &instance.title)) {
         instance.title = instance.name;
     }
-    if (!read_text_key(c, node, where, "plugin", &instance.plugin)) {
+    if (const id_type plugin = find(*c, node, "plugin"); plugin != NO_NODE) {
+        instance.plugin_line = node_line(*c->src, plugin);
+        read_text(c, plugin, field(where, "plugin"), &instance.plugin);
+    } else {
         report_missing(c, node, where, "plugin");
     }
     read_int_key(c, node, where, "max_items", 1, &instance.max_items);
@@ -745,8 +841,16 @@ void convert_instance(converter *c, id_type node, std::string_view where, config
     }
 
     id_type settings = NO_NODE;
-    find_container(c, node, where, "settings", CONTAINER_MAP, &settings);
-    if (settings != NO_NODE) {
+    const bool settings_ok = find_container(c, node, where, "settings", CONTAINER_MAP, &settings);
+    if (privileged_find(c->privileged, instance.plugin) != nullptr) {
+        // the plugin judges the tree at validation
+        kbl_yaml_doc *doc = settings_ok ? build_doc(*c->src, settings) : nullptr;
+        if (doc != nullptr) {
+            instance.settings_doc = std::shared_ptr<const kbl_yaml_doc>{doc, yaml_doc_free};
+        } else if (settings_ok) {
+            report(c, settings != NO_NODE ? settings : node, field(where, "settings"), "out of memory");
+        }
+    } else if (settings != NO_NODE) {
         convert_settings(c, settings, field(where, "settings"), &instance);
     }
 
@@ -808,94 +912,17 @@ void convert(converter *c, id_type root, config *out) {
 } // namespace
 
 bool config_parse(
-    std::string_view source, std::string_view home, config *out, std::vector<config_diagnostic> *diagnostics) {
+    std::string_view source, std::string_view home, privileged_table privileged, config *out,
+    std::vector<config_diagnostic> *diagnostics) {
     const std::size_t before = diagnostics->size();
-    with_document(source, diagnostics, [home, out, diagnostics](const yaml_source &src, id_type root) {
-        converter c{&src, home, diagnostics};
+    with_document(source, diagnostics, [home, privileged, out, diagnostics](const yaml_source &src, id_type root) {
+        converter c{&src, home, privileged, diagnostics};
         convert(&c, root, out);
     });
     return diagnostics->size() == before;
 }
 
-// a copy of the resolved tree, since strings handed to plugins need a NUL terminator, which
-// the in-place parse buffer lacks. children are contiguous, which makes child i first_child + i
-struct kbl_yaml_doc final {
-    struct node final {
-        u32 kind = KBL_YAML_NULL;
-        u32 line = 0;
-        u32 first_child = 0;
-        u32 count = 0;
-        // into pool, whose offset 0 holds the terminator of every empty string
-        std::size_t key = 0;
-        std::size_t key_len = 0;
-        std::size_t scalar = 0;
-        std::size_t scalar_len = 0;
-    };
-
-    std::vector<node> nodes;
-    std::string pool;
-};
-
 namespace {
-
-std::size_t pool_add(std::string *pool, std::string_view text) {
-    if (text.empty()) {
-        return 0;
-    }
-    const std::size_t offset = pool->size();
-    pool->append(text);
-    pool->push_back('\0');
-    return offset;
-}
-
-kbl_yaml_doc::node copy_node(const yaml_source &src, id_type id, bool entry, std::string *pool) {
-    const yml::Tree &tree = *src.tree;
-    kbl_yaml_doc::node out;
-    out.line = node_line(src, id);
-    if (tree.is_map(id)) {
-        out.kind = KBL_YAML_MAPPING;
-    } else if (tree.is_seq(id)) {
-        out.kind = KBL_YAML_SEQUENCE;
-    } else if (tree.has_val(id) && !tree.val_is_null(id)) {
-        out.kind = KBL_YAML_SCALAR;
-        const std::string_view text = view_of(tree.val(id));
-        out.scalar = pool_add(pool, text);
-        out.scalar_len = text.size();
-    }
-    if (entry) {
-        const std::string_view key = view_of(tree.key(id));
-        out.key = pool_add(pool, key);
-        out.key_len = key.size();
-    }
-    return out;
-}
-
-// breadth first, which places the children of every node next to each other
-void copy_tree(const yaml_source &src, id_type root, kbl_yaml_doc *doc) {
-    const yml::Tree &tree = *src.tree;
-    doc->pool.assign(1, '\0');
-    doc->nodes.push_back(root == NO_NODE ? kbl_yaml_doc::node{} : copy_node(src, root, false, &doc->pool));
-    if (root == NO_NODE) {
-        return;
-    }
-
-    std::vector<id_type> sources{root};
-    for (std::size_t i = 0; i < sources.size(); ++i) {
-        const id_type id = sources[i];
-        const bool map = tree.is_map(id);
-        if (!map && !tree.is_seq(id)) {
-            continue;
-        }
-        // a source of at most KBL_MAX_YAML_SOURCE bytes keeps node counts far below UINT32_MAX
-        const u32 first = static_cast<u32>(doc->nodes.size());
-        for (id_type child = tree.first_child(id); child != NO_NODE; child = tree.next_sibling(child)) {
-            sources.push_back(child);
-            doc->nodes.push_back(copy_node(src, child, map, &doc->pool));
-        }
-        doc->nodes[i].first_child = first;
-        doc->nodes[i].count = static_cast<u32>(doc->nodes.size()) - first;
-    }
-}
 
 constexpr std::size_t YAML_MAX_SOURCE = KBL_MAX_YAML_SOURCE;
 
@@ -907,21 +934,20 @@ kbl_yaml_doc *yaml_doc_parse(std::string_view source, config_diagnostic *error) 
         return nullptr;
     }
 
-    kbl_yaml_doc *doc = new (std::nothrow) kbl_yaml_doc{};
-    if (doc == nullptr) {
-        *error = config_diagnostic{0, "out of memory"};
-        return nullptr;
-    }
+    kbl_yaml_doc *doc = nullptr;
     std::vector<config_diagnostic> diagnostics;
-    with_document(source, &diagnostics, [doc, &diagnostics](const yaml_source &src, id_type root) {
+    with_document(source, &diagnostics, [&doc, &diagnostics](const yaml_source &src, id_type root) {
         if (diagnostics.empty()) {
-            copy_tree(src, root, doc);
+            doc = build_doc(src, root);
         }
     });
     if (!diagnostics.empty()) {
-        delete doc;
+        yaml_doc_free(doc);
         *error = std::move(diagnostics.front());
         return nullptr;
+    }
+    if (doc == nullptr) {
+        *error = config_diagnostic{0, "out of memory"};
     }
     return doc;
 }

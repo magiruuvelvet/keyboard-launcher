@@ -1,6 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 33, 2026-12-14. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 34, 2026-12-17. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bundled plugins are rebuilt alongside the host.
 
@@ -12,7 +12,7 @@ Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bu
 - `src/plugins/<name>` holds the bundled plugin libraries and is free of Qt. `src/plugins/builtin` is the only exception.
 - Bundled plugin libraries include `core/plugin_abi.h` and may also use the header-only `core/types.h` and the inline helpers of `core/str.h`. They link no core library. Out-of-tree plugins get `plugin_abi.h` alone.
 - `src/ui` is the Qt GUI application, with `src/ui/main.cpp` as the Qt entry point. It is the only module that converts between Qt and C++ types.
-- Core does not depend on `builtin`. `main()` passes the builtin descriptors to the host as a table keyed by id.
+- Core does not depend on `builtin`. `main()` passes the privileged plugins, `builtin` among them, to `config_load` and to the host, which uses them on every reload.
 
 ## Source tree
 
@@ -22,11 +22,12 @@ Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bu
 | `src/core/yaml_doc.h` | Plugin YAML documents, implemented in `config_yaml.cpp` next to the guarded parse and the rule pass the configuration shares. |
 | `src/core/i18n.{h,cpp}` | Qt-free translation lookup, plural selection and placeholder substitution. The lookup finds nothing until catalogs exist. |
 | `src/core/filter.{h,cpp}` | `filter_match`, which is the `kbl_host` entry itself and is called directly by `help`. |
-| `src/core/catalog.{h,cpp}` | Instance list that `help` reads, shared with builtin workers. |
+| `src/core/catalog.{h,cpp}` | Instance list that `help` reads, shared with privileged plugins. |
+| `src/core/privileged.{h,cpp}` | Privileged plugin interface, claim lookup and the empty-rest rule. Core only, outside the plugin ABI. |
 | `src/core/example_config.{h,yaml}` | `--print-example-config` text and its header. `cmake/example_config.cmake` joins the header with the `example.yaml` snippet of every built plugin in rank order and embeds the result as a generated core source. |
 | `src/core/spawn.h`, `spawn_posix.cpp` | Detached child start. |
 | `src/core/spawn_open_xdg.cpp` | `open` handler argv on Linux and the BSDs. |
-| `src/plugins/builtin/builtin.{h,cpp}` | `quit`, `reload` and `help` descriptors. |
+| `src/plugins/builtin/builtin.{h,cpp}` | The privileged plugin serving `builtin.quit`, `builtin.reload` and `builtin.help`. |
 | `src/ui/app.{h,cpp}` | Window placement and activation, focus loss, forwarding section, selection and query changes to the model. |
 | `src/ui/clipboard.{h,cpp}` | CLIPBOARD ownership, sensitive clear timer, overwritten text buffer. |
 | `src/ui/key_filter.{h,cpp}` | Event filter on the window and the menu window, Qt key conversion, wheel events. |
@@ -61,7 +62,9 @@ rapidyaml's error callbacks must not return, so with exceptions off the parse gu
 
 ## Plugin ABI, host side
 
-- Builtin sources implement the same descriptor and run on the same worker machinery. They reach the host through two core functions outside the ABI, both taking the instance token: `instance_request`, called during `invoke`, returns a quit or reload request with the invoke result, and `instance_catalog` returns the `Catalog` the host fills on every load and updates on create failures.
+- Privileged plugins run on the same worker machinery as library plugins. `instance_params` carries either a `kbl_plugin` or a `privileged_plugin` plus the `config_instance` its `create` receives, and the worker converts dispositions only for `kbl_plugin`. They reach the host through C++ functions in `instance.h` taking the instance token: one per host service, sharing the staging code of the `kbl_host` entries, plus `instance_request`, called during `invoke` or `submit`, which returns a quit or reload request with the invoke result, and `instance_catalog`, which returns the `Catalog` the host fills on every load and updates on create failures.
+- A covered `plugin` value keeps its settings as `config_instance::settings_doc`, built from the configuration's tree by the same copy as plugin YAML documents, which keeps configuration file lines. `config_validate` prefixes the plugin's instance-relative messages with `instances[<i>].`.
+- `host_params::static_plugins` loads linked-in descriptors under plain base names after privileged claims and before `plugin_paths`. It serves the host test fixtures.
 
 ## Translation
 

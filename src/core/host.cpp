@@ -8,6 +8,7 @@
 #include "core/instance.h"
 #include "core/log.h"
 #include "core/plugin_loader.h"
+#include "core/privileged.h"
 #include "core/secret.h"
 #include "core/spawn.h"
 #include "core/trigger.h"
@@ -31,7 +32,9 @@ struct host_instance final {
     std::string name;
     std::string title;
     std::vector<trigger> triggers;
-    plugin_module module;      // empty for builtins, declared before instance, which it outlives
+    const privileged_plugin *privileged = nullptr; // set once it accepted the plugin value
+    privileged_texts texts;                        // of privileged
+    plugin_module module;      // empty for privileged plugins, declared before instance, which it outlives
     std::string temporary_dir; // removed after destroy, empty for a persistent directory
     instance_ptr instance;     // null once disabled
     section results;
@@ -54,7 +57,8 @@ struct host final {
     // paths.temporary_root is the only tree the host removes anything from
     // paths.home is the working directory of spawned processes without a cwd
     host_paths paths;
-    std::vector<host_builtin> builtins;
+    std::vector<const privileged_plugin *> privileged;
+    std::vector<host_static_plugin> static_plugins;
     config cfg; // of the running instances
     std::vector<std::string> detected_languages;
     std::vector<std::string> languages; // resolved from cfg and detected_languages
@@ -67,7 +71,7 @@ struct host final {
     bool shown = false;
     u64 last_generation = 0;
     std::string query;
-    Catalog catalog; // read by builtin workers, declared before the instances that use it
+    Catalog catalog; // read by privileged plugins, declared before the instances that use it
     std::vector<host_instance> instances;
     std::vector<const section *> sections; // into instances, which never grows between reloads
     std::vector<std::string> diagnostics;
@@ -85,29 +89,29 @@ void notify_host(void *context) {
     }
 }
 
-bool is_builtin(const config_instance &source) {
-    return source.plugin.starts_with(CONFIG_BUILTIN_PREFIX);
-}
-
-// a builtin's module gets the descriptor and its info, without a library
-bool resolve_plugin(const host *h, const config_instance &source, plugin_module *module, std::string *error) {
+// privileged claims come first, then static plugins, then plugin_paths. a static plugin's module
+// gets the descriptor and its info, without a library
+bool resolve_plugin(const host *h, const config_instance &source, host_instance *out, std::string *error) {
     const std::string_view name = source.plugin;
-    if (!is_builtin(source)) {
-        return plugin_load(h->cfg.plugin_paths, name, module, error);
+    if (const privileged_plugin *privileged = privileged_find(h->privileged, name); privileged != nullptr) {
+        // host_params.cfg is trusted to be validated, but an empty rest never reaches accept
+        if (!privileged_check_rest(name, error) || !privileged->accept(name, &out->texts, error)) {
+            return false;
+        }
+        out->privileged = privileged;
+        return true;
     }
 
-    const std::string_view id = name.substr(CONFIG_BUILTIN_PREFIX.size());
-    for (const host_builtin &builtin : h->builtins) {
-        if (builtin.id == id) {
-            if (!plugin_read_descriptor(builtin.plugin, &module->info, error)) {
+    for (const host_static_plugin &plugin : h->static_plugins) {
+        if (plugin.name == name) {
+            if (!plugin_read_descriptor(plugin.plugin, &out->module.info, error)) {
                 return false;
             }
-            module->descriptor = builtin.plugin;
+            out->module.descriptor = plugin.plugin;
             return true;
         }
     }
-    *error = fmt::format("unknown builtin '{}'", id);
-    return false;
+    return plugin_load(h->cfg.plugin_paths, name, &out->module, error);
 }
 
 bool prepare_private_dir(
@@ -136,13 +140,10 @@ void remove_temporary_dir(const host *h, host_instance *hi) {
     hi->temporary_dir.clear();
 }
 
-// the translation namespace of an instance's texts, empty without a valid descriptor. builtins
-// share the host's
-std::string instance_domain(const config_instance &source, const plugin_module &module) {
-    if (module.info.id.empty()) {
-        return {};
-    }
-    return is_builtin(source) ? std::string{I18N_HOST_DOMAIN} : module.info.id;
+// the translation namespace of an instance's texts, empty without a valid descriptor or an
+// accepting privileged plugin
+const std::string &instance_domain(const host_instance &hi) {
+    return hi.privileged != nullptr ? hi.texts.domain : hi.module.info.id;
 }
 
 // false with error when the instance stays disabled
@@ -157,7 +158,7 @@ bool load_instance(host *h, const config_instance &source, host_instance *out, s
         out->triggers.push_back(std::move(compiled));
     }
 
-    if (!resolve_plugin(h, source, &out->module, error)) {
+    if (!resolve_plugin(h, source, out, error)) {
         return false;
     }
 
@@ -173,7 +174,11 @@ bool load_instance(host *h, const config_instance &source, host_instance *out, s
     instance_params start;
     start.name = source.name;
     start.plugin = out->module.descriptor;
-    start.domain = instance_domain(source, out->module);
+    start.privileged = out->privileged;
+    if (out->privileged != nullptr) {
+        start.source = source;
+    }
+    start.domain = instance_domain(*out);
     start.settings = source.settings;
     start.languages = h->languages;
     start.item_cap = config_item_cap(h->cfg, source);
@@ -182,7 +187,7 @@ bool load_instance(host *h, const config_instance &source, host_instance *out, s
     start.home = h->paths.home;
     start.notify.fn = notify_host;
     start.notify.context = h;
-    start.catalog = is_builtin(source) ? &h->catalog : nullptr;
+    start.catalog = out->privileged != nullptr ? &h->catalog : nullptr;
     out->instance = instance_start(std::move(start));
     if (out->instance == nullptr) {
         *error = "out of memory";
@@ -218,9 +223,10 @@ void load_instances(host *h) {
         catalog_entry &entry = entries.emplace_back();
         entry.name = source.name;
         entry.title = source.title;
-        entry.plugin = hi.module.info.name.empty() ? source.plugin : hi.module.info.name;
-        entry.description = hi.module.info.description;
-        entry.domain = instance_domain(source, hi.module);
+        const std::string &plugin_name = hi.privileged != nullptr ? hi.texts.name : hi.module.info.name;
+        entry.plugin = plugin_name.empty() ? source.plugin : plugin_name;
+        entry.description = hi.privileged != nullptr ? hi.texts.description : hi.module.info.description;
+        entry.domain = instance_domain(hi);
         entry.triggers = source.triggers;
 
         if (loaded) {
@@ -428,7 +434,7 @@ struct finished_invoke final {
 bool reload(host *h) {
     config cfg;
     std::vector<std::string> errors;
-    if (!config_load(h->paths.config_file, h->paths.home, &cfg, &errors)) {
+    if (!config_load(h->paths.config_file, h->paths.home, h->privileged, &cfg, &errors)) {
         diagnostics_replace(&h->diagnostics, std::move(errors));
         h->sink->host_diagnostics_changed();
         return false;
@@ -568,7 +574,8 @@ host_ptr host_create(host_params params, std::string *error) {
 
     h->sink = params.sink;
     h->paths = std::move(params.paths);
-    h->builtins = std::move(params.builtins);
+    h->privileged = std::move(params.privileged);
+    h->static_plugins = std::move(params.static_plugins);
     h->detected_languages = std::move(params.detected_languages);
     h->child_environment = env_child_environment(params.env);
     h->wake = wake_open(error);

@@ -1,8 +1,6 @@
 #pragma once
 
-#include "core/host.h"
+#include "core/privileged.h"
 
-#include <span>
-
-// the host-internal sources "quit", "reload" and "help", for host_params.builtins
-std::span<const host_builtin> builtin_table();
+// the host-internal sources "builtin.quit", "builtin.reload" and "builtin.help"
+const privileged_plugin &builtin_plugin();

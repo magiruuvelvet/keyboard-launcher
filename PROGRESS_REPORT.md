@@ -1,6 +1,6 @@
 # Progress report
 
-Last updated 2026-12-16.
+Last updated 2026-12-17.
 
 This report tracks where the implementation stands relative to the plan. It is updated as items land, following these rules.
 
@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `totp` obsolete flag. Next: i18n host diagnostics as message templates. Plans: 0001 at spec revision 43, impl 33; 0002 at 37, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 10, done. The suite has 267 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: privileged plugins. Next: the single `builtin` source. Plans: 0001 at spec revision 44, impl 34; 0002 at 37, impl 23; 0003 at 4, catalogs a draft; 0004 a draft at 1; 0005 at 10, done; 0006 at 2, done; 0007 at 1, impl 2. The suite has 274 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -22,6 +22,8 @@ Last landed: `totp` obsolete flag. Next: i18n host diagnostics as message templa
 - [`docs/plans/0003-i18n.md`](docs/plans/0003-i18n.md) specifies internationalization, referred to as 0003 below. Its catalogs are a draft until the catalog format is chosen.
 - [`docs/plans/0004-resize-flash.md`](docs/plans/0004-resize-flash.md) covers the window flashing while typing, referred to as 0004 below; [`0004-resize-flash-impl.md`](docs/plans/0004-resize-flash-impl.md) is its implementation part. It is a low-priority draft until investigated.
 - [`docs/plans/0005-totp.md`](docs/plans/0005-totp.md) specifies the `totp` plugin and its command line tool, referred to as 0005 below.
+- [`docs/plans/0006-privileged-plugins.md`](docs/plans/0006-privileged-plugins.md) specifies privileged plugins, compiled-in sources outside the plugin ABI, referred to as 0006 below.
+- [`docs/plans/0007-builtin.md`](docs/plans/0007-builtin.md) specifies the single `builtin` source, replacing 0001 section 9, referred to as 0007 below; [`0007-builtin-impl.md`](docs/plans/0007-builtin-impl.md) is its implementation part.
 
 ## TODO
 
@@ -75,8 +77,12 @@ The order is the intended implementation order and may be resorted.
 46. [x] 0005 plugins: totp, libsodium, `KBD_LAUNCHER_PLUGIN_TOTP`, in-tree SHA-1, database format, otpauth URIs, Steam format, lock deadline
 47. [x] 0005: `kbd-launcher-totp`, echo-off input, `--passphrase-fd`, `--secret-fd`, lock file, `icons` directory copies
 48. [x] 0005 plugins: totp `obsolete` flag, `--obsolete` and `--no-obsolete`, `hide_obsolete` setting
+49. [x] 0006: privileged plugins, root claims, settings trees, config-time validation, direct host calls, static plugin table
+50. [ ] 0007: single `builtin` source, `src/builtins/`, `commands` setting, aliases
 
 ## Changelog
+
+- 2026-12-17: `builtin.quit`, `builtin.reload` and `builtin.help` became one privileged plugin claiming the root `builtin` ahead of the single `builtin` source, since the builtin table was what privileged plugins replace. Settings keys on them are now configuration errors, and help's prefix-only rule moved from core into that plugin's validation. Test fixtures load as static plugins under plain base names.
 
 - 2026-12-16: The `totp` database format moved to version 2, which adds a `u32` flags field to every entry. Version 1 had no room for per-entry attributes such as hiding obsolete entries. Readers accept both versions, writes produce only version 2, and unknown flag bits refuse the file instead of being dropped by the next rewrite.
 

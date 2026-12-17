@@ -26,7 +26,6 @@
 #include <cstddef>
 #include <cstdio>
 #include <new>
-#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -238,11 +237,10 @@ int run_host(int argc, char **argv) {
 
     host_params params;
     params.paths = paths;
-    const std::span<const host_builtin> builtins = builtin_table();
-    params.builtins.assign(builtins.begin(), builtins.end());
+    params.privileged = {&builtin_plugin()};
     params.env = std::move(env);
     params.serve_ipc = true;
-    config_load(paths.config_file, paths.home, &params.cfg, &params.config_errors);
+    config_load(paths.config_file, paths.home, params.privileged, &params.cfg, &params.config_errors);
 
     QGuiApplication application{argc, argv};
 

@@ -9,8 +9,7 @@
 #include "core/selection.h"
 #include "core/str.h"
 #include "core/types.h"
-#include "plugins/builtin/builtin.h"
-
+#include "test_privileged.h"
 #include "test_scratch.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -367,24 +366,23 @@ kbl_plugin make_prompt_plugin(bool submit) {
 const kbl_plugin PROMPT_PLUGIN = make_prompt_plugin(true);
 const kbl_plugin NO_SUBMIT_PLUGIN = make_prompt_plugin(false);
 
-// the test sources followed by the real ones
-std::vector<host_builtin> make_builtins() {
-    std::vector<host_builtin> out = {
-        {"echo", &ECHO_PLUGIN},
-        {"visible", &VISIBLE_PLUGIN},
-        {"refuse", &REFUSE_PLUGIN},
-        {"dir", &DIR_PLUGIN},
-        {"act", &ACT_PLUGIN},
-        {"lang", &LANG_PLUGIN},
-        {"prompt", &PROMPT_PLUGIN},
-        {"no_submit", &NO_SUBMIT_PLUGIN},
-    };
-    const std::span<const host_builtin> real = builtin_table();
-    out.insert(out.end(), real.begin(), real.end());
-    return out;
-}
+// "test" stands behind the privileged claim of the same name
+const std::vector<host_static_plugin> STATIC_PLUGINS = {
+    {"echo", &ECHO_PLUGIN},
+    {"visible", &VISIBLE_PLUGIN},
+    {"refuse", &REFUSE_PLUGIN},
+    {"dir", &DIR_PLUGIN},
+    {"act", &ACT_PLUGIN},
+    {"lang", &LANG_PLUGIN},
+    {"prompt", &PROMPT_PLUGIN},
+    {"no_submit", &NO_SUBMIT_PLUGIN},
+    {"test", &ECHO_PLUGIN},
+};
 
-const std::vector<host_builtin> BUILTINS = make_builtins();
+void add_test_plugins(host_params *params) {
+    params->privileged = test_privileged_table();
+    params->static_plugins = STATIC_PLUGINS;
+}
 
 host_paths scratch_paths(const std::string &root) {
     host_paths paths;
@@ -417,14 +415,14 @@ config_instance make_instance(std::string name, std::string plugin, std::vector<
 }
 
 config_instance echo_any(std::string name) {
-    return make_instance(std::move(name), "builtin.echo", {make_trigger(trigger_match::any, "")});
+    return make_instance(std::move(name), "echo", {make_trigger(trigger_match::any, "")});
 }
 
 host_ptr start_host(const test_scratch_dir &scratch, config cfg, TestSink *sink) {
     host_params params;
     params.paths = scratch_paths(scratch.path);
     params.cfg = std::move(cfg);
-    params.builtins = BUILTINS;
+    add_test_plugins(&params);
     params.sink = sink;
     std::string error;
     host_ptr h = host_create(std::move(params), &error);
@@ -497,7 +495,7 @@ TEST_CASE("host: load failures become host diagnostics, the rest still load", "[
     cfg.instances = {
         make_instance("missing", "nolib", {make_trigger(trigger_match::any, "")}),
         make_instance("unknown", "builtin.nope", {make_trigger(trigger_match::any, "")}),
-        make_instance("refused", "builtin.refuse", {make_trigger(trigger_match::any, "")}),
+        make_instance("refused", "refuse", {make_trigger(trigger_match::any, "")}),
         echo_any("echo"),
     };
     host_ptr h = start_host(scratch, std::move(cfg), &sink);
@@ -528,9 +526,9 @@ TEST_CASE("host: routing and generations", "[host]") {
     TestSink sink;
     config cfg;
     cfg.instances = {
-        make_instance("a", "builtin.echo", {make_trigger(trigger_match::prefix, "a ")}),
+        make_instance("a", "echo", {make_trigger(trigger_match::prefix, "a ")}),
         make_instance(
-            "b", "builtin.echo",
+            "b", "echo",
             {make_trigger(trigger_match::prefix, "x"), make_trigger(trigger_match::regex, "b (\\w+)(-)?")}),
         echo_any("rest"),
     };
@@ -577,7 +575,7 @@ TEST_CASE("host: visibility hints carry changed key sets of the current generati
     TestSink sink;
     config cfg;
     cfg.instances = {
-        make_instance("v", "builtin.visible", {make_trigger(trigger_match::regex, "(\\w) (\\w)")}),
+        make_instance("v", "visible", {make_trigger(trigger_match::regex, "(\\w) (\\w)")}),
     };
     host_ptr h = start_host(scratch, std::move(cfg), &sink);
     const section &results = host_section(h.get(), 0);
@@ -621,8 +619,8 @@ TEST_CASE("host: selection follows generations and navigation", "[host]") {
     TestSink sink;
     config cfg;
     cfg.instances = {
-        make_instance("a", "builtin.echo", {make_trigger(trigger_match::prefix, "a ")}),
-        make_instance("b", "builtin.echo", {make_trigger(trigger_match::prefix, "b ")}),
+        make_instance("a", "echo", {make_trigger(trigger_match::prefix, "a ")}),
+        make_instance("b", "echo", {make_trigger(trigger_match::prefix, "b ")}),
         echo_any("rest"),
     };
     host_ptr h = start_host(scratch, std::move(cfg), &sink);
@@ -771,7 +769,7 @@ TEST_CASE("host: activation runs every action kind", "[host]") {
     TestSink sink;
     config cfg;
     cfg.sensitive_clear_seconds = 7;
-    cfg.instances = {make_instance("act", "builtin.act", {make_trigger(trigger_match::any, "")})};
+    cfg.instances = {make_instance("act", "act", {make_trigger(trigger_match::any, "")})};
     host_ptr h = start_host(scratch, std::move(cfg), &sink);
     take_act_invokes();
 
@@ -909,7 +907,7 @@ TEST_CASE("host: prompt mode keeps its input away from the query and submits it"
     TestSink sink;
     config cfg;
     cfg.instances = {
-        make_instance("prompt", "builtin.prompt", {make_trigger(trigger_match::any, "")}),
+        make_instance("prompt", "prompt", {make_trigger(trigger_match::any, "")}),
         echo_any("echo"),
     };
     host_ptr h = start_host(scratch, std::move(cfg), &sink);
@@ -982,7 +980,7 @@ TEST_CASE("host: a prompt item from a plugin without submit is dropped", "[host]
     const test_scratch_dir scratch;
     TestSink sink;
     config cfg;
-    cfg.instances = {make_instance("no_submit", "builtin.no_submit", {make_trigger(trigger_match::any, "")})};
+    cfg.instances = {make_instance("no_submit", "no_submit", {make_trigger(trigger_match::any, "")})};
     host_ptr h = start_host(scratch, std::move(cfg), &sink);
 
     host_set_query(h.get(), "q");
@@ -998,8 +996,8 @@ TEST_CASE("host: private directories", "[host]") {
     TestSink sink;
     config cfg;
     cfg.instances = {
-        make_instance("temp", "builtin.dir", {make_trigger(trigger_match::any, "")}),
-        make_instance("kept", "builtin.dir", {make_trigger(trigger_match::any, "")}),
+        make_instance("temp", "dir", {make_trigger(trigger_match::any, "")}),
+        make_instance("kept", "dir", {make_trigger(trigger_match::any, "")}),
     };
     cfg.instances[1].private_dir = private_dir_kind::persistent;
 
@@ -1063,11 +1061,11 @@ namespace {
 
 constexpr std::string_view MIXED_CONFIG = R"(instances:
   - name: "echo"
-    plugin: "builtin.echo"
+    plugin: "echo"
     triggers:
       - match: "any"
   - name: "refused"
-    plugin: "builtin.refuse"
+    plugin: "refuse"
     triggers:
       - match: "any"
   - name: "missing"
@@ -1078,14 +1076,14 @@ constexpr std::string_view MIXED_CONFIG = R"(instances:
 
 constexpr std::string_view ECHO_CONFIG = R"(instances:
   - name: "echo"
-    plugin: "builtin.echo"
+    plugin: "echo"
     triggers:
       - match: "any"
 )";
 
 constexpr std::string_view LANG_CONFIG = R"(instances:
   - name: "lang"
-    plugin: "builtin.lang"
+    plugin: "lang"
     triggers:
       - match: "any"
 )";
@@ -1097,7 +1095,7 @@ constexpr std::string_view QUIT_ECHO_CONFIG = R"(instances:
       - match: "prefix"
         pattern: "quit"
   - name: "echo"
-    plugin: "builtin.echo"
+    plugin: "echo"
     triggers:
       - match: "any"
 )";
@@ -1118,7 +1116,7 @@ TEST_CASE("host: reload over IPC, from a degraded start", "[host]") {
     TestSink sink;
     host_params params;
     params.paths = paths;
-    params.builtins = BUILTINS;
+    add_test_plugins(&params);
     params.config_errors = {"config.yaml: broken"};
     params.sink = &sink;
     params.serve_ipc = true;
@@ -1171,8 +1169,8 @@ TEST_CASE("host: a reload switches the preferred languages of every instance", "
     TestSink sink;
     host_params params;
     params.paths = paths;
-    params.cfg.instances = {make_instance("lang", "builtin.lang", {make_trigger(trigger_match::any, "")})};
-    params.builtins = BUILTINS;
+    params.cfg.instances = {make_instance("lang", "lang", {make_trigger(trigger_match::any, "")})};
+    add_test_plugins(&params);
     params.detected_languages = {"en_US", "C", "de"};
     params.sink = &sink;
     params.serve_ipc = true;
@@ -1201,6 +1199,129 @@ TEST_CASE("host: a reload switches the preferred languages of every instance", "
         return !host_section(h.get(), 0).items.empty();
     }));
     CHECK(titles(h.get(), 0) == std::vector<std::string>{"en-US", "de"});
+}
+
+TEST_CASE("host: a privileged claim wins over a static plugin of the same base name", "[host]") {
+    const test_scratch_dir scratch;
+    TestSink sink;
+    config cfg;
+    cfg.instances = {make_instance("t", "test", {make_trigger(trigger_match::any, "")})};
+    host_ptr h = start_host(scratch, std::move(cfg), &sink);
+
+    host_set_query(h.get(), "q");
+    REQUIRE(pump(h.get(), [&h] {
+        return !host_section(h.get(), 0).items.empty();
+    }));
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"test q"});
+}
+
+TEST_CASE("host: calls from a privileged plugin's own thread follow the generation rules", "[host]") {
+    const test_scratch_dir scratch;
+    TestSink sink;
+    config cfg;
+    cfg.instances = {make_instance("t", "test.x", {make_trigger(trigger_match::any, "")})};
+    test_privileged_instance.store(nullptr);
+    host_ptr h = start_host(scratch, std::move(cfg), &sink);
+    const section &results = host_section(h.get(), 0);
+
+    host_set_query(h.get(), "a");
+    REQUIRE(pump(h.get(), [&results] {
+        return !results.items.empty();
+    }));
+    kbl_instance *instance = test_privileged_instance.load();
+    REQUIRE(instance != nullptr);
+    const u64 first = test_privileged_generation.load();
+
+    // a thread of the test stands in for one the plugin runs
+    std::thread{[instance, first] {
+        std::vector<result_item> late(1);
+        late[0].key = "late";
+        late[0].title = "late";
+        instance_push(instance, first, std::move(late));
+        instance_set_image(instance, first, "missing", item_image{image_kind::text, "m"});
+        instance_set_image(instance, first, "p", item_image{image_kind::text, "x"});
+    }}.join();
+    REQUIRE(pump(h.get(), [&results] {
+        return results.items[0].image.kind == image_kind::text;
+    }));
+    // query had returned, which closed pushes
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"test a"});
+    CHECK(results.items[0].image.ref == "x");
+
+    host_set_query(h.get(), "b");
+    REQUIRE(pump(h.get(), [&results] {
+        return !results.items.empty();
+    }));
+    const u64 second = test_privileged_generation.load();
+    std::thread{[instance, first, second] {
+        instance_set_image(instance, first, "p", item_image{image_kind::text, "y"});
+        instance_diagnostic(instance, second, "marker");
+    }}.join();
+    REQUIRE(pump(h.get(), [&results] {
+        return !results.diagnostics.empty();
+    }));
+    CHECK(results.diagnostics == std::vector<std::string>{"marker"});
+    CHECK(results.items[0].image == item_image{});
+}
+
+TEST_CASE("host: a privileged instance has its own private directory", "[host]") {
+    const test_scratch_dir scratch;
+    const host_paths paths = scratch_paths(scratch.path);
+    TestSink sink;
+    config cfg;
+    cfg.instances = {make_instance("t", "test", {make_trigger(trigger_match::any, "")})};
+    test_privileged_instance.store(nullptr);
+    host_ptr h = start_host(scratch, std::move(cfg), &sink);
+
+    // the query runs after create
+    host_set_query(h.get(), "q");
+    REQUIRE(pump(h.get(), [&h] {
+        return !host_section(h.get(), 0).items.empty();
+    }));
+    const kbl_instance *instance = test_privileged_instance.load();
+    REQUIRE(instance != nullptr);
+    const std::string dir = paths_temporary_dir(paths, "t");
+    CHECK(instance_private_dir(instance) == dir);
+    CHECK(is_dir(dir));
+
+    h.reset();
+    CHECK_FALSE(is_dir(dir));
+}
+
+TEST_CASE("host: an invalid privileged setting on reload leaves the instances running", "[host]") {
+    const test_scratch_dir scratch;
+    const host_paths paths = scratch_paths(scratch.path);
+    std::string error;
+    REQUIRE(paths_make_dirs(paths.runtime_dir, &error));
+    REQUIRE(paths_make_dirs(paths.config_dir, &error));
+    test_write_file(paths.config_file, R"(instances:
+  - name: "t"
+    plugin: "test"
+    triggers:
+      - match: "any"
+    settings:
+      bad: 1
+)");
+
+    TestSink sink;
+    host_params params;
+    params.paths = paths;
+    params.cfg.instances = {make_instance("t", "test", {make_trigger(trigger_match::any, "")})};
+    add_test_plugins(&params);
+    params.sink = &sink;
+    params.serve_ipc = true;
+    host_ptr h = host_create(std::move(params), &error);
+    REQUIRE(h != nullptr);
+
+    std::vector<std::string> reply;
+    CHECK(send_command(h.get(), paths.socket_file, ipc_command::reload, &reply) == ipc_client_status::host_error);
+    CHECK(reply == std::vector<std::string>{paths.config_file + ":7: instances[0].settings: unknown key 'bad'"});
+
+    host_set_query(h.get(), "q");
+    REQUIRE(pump(h.get(), [&h] {
+        return !host_section(h.get(), 0).items.empty();
+    }));
+    CHECK(titles(h.get(), 0) == std::vector<std::string>{"test q"});
 }
 
 TEST_CASE("builtins: quit and reload", "[host][builtin]") {
@@ -1252,12 +1373,11 @@ TEST_CASE("builtins: help lists every configured instance", "[host][builtin]") {
     cfg.instances = {
         make_instance("help", "builtin.help", {make_trigger(trigger_match::prefix, "?")}),
         make_instance(
-            "echo", "builtin.echo",
-            {make_trigger(trigger_match::prefix, "e:"), make_trigger(trigger_match::regex, "x(.*)")}),
-        make_instance("refused", "builtin.refuse", {make_trigger(trigger_match::any, "")}),
+            "echo", "echo", {make_trigger(trigger_match::prefix, "e:"), make_trigger(trigger_match::regex, "x(.*)")}),
+        make_instance("refused", "refuse", {make_trigger(trigger_match::any, "")}),
         make_instance("missing", "nolib", {make_trigger(trigger_match::any, "")}),
         make_instance(
-            "regexed", "builtin.visible",
+            "regexed", "visible",
             {make_trigger(trigger_match::regex, "u\\+(.*)"), make_trigger(trigger_match::prefix, "uni:")}),
     };
     // the prefix comes first on echo, the regex on regexed
@@ -1279,8 +1399,8 @@ TEST_CASE("builtins: help lists every configured instance", "[host][builtin]") {
         std::vector<std::string>{"help title", "echo title", "refused title", "missing title", "regexed title"});
 
     // descriptor names fall back to the configured plugin, failures replace descriptions
-    CHECK(items[1].subtitle == "builtin.echo · e:, /x(.*)/");
-    CHECK(items[2].subtitle == "builtin.refuse · create failed · any");
+    CHECK(items[1].subtitle == "echo · e:, /x(.*)/");
+    CHECK(items[2].subtitle == "refuse · create failed · any");
     CHECK(items[3].subtitle == fmt::format("nolib · {} not found in plugin_paths · any", plugin_file_name("nolib")));
 
     CHECK(items[1].completion == "e:");

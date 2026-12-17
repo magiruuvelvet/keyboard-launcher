@@ -1,5 +1,6 @@
 #include "core/config.h"
 
+#include "core/privileged.h"
 #include "core/trigger.h"
 
 #include <fmt/format.h>
@@ -27,6 +28,28 @@ bool valid_name(std::string_view name) {
 
 void add(std::vector<config_diagnostic> *diagnostics, u32 line, std::string message) {
     diagnostics->push_back(config_diagnostic{line, std::move(message)});
+}
+
+// a covered value with a rest is offered to its plugin, which judges the whole instance once it
+// accepts. plugin messages are relative to the instance
+void validate_privileged(
+    const privileged_plugin &plugin, const config_instance &instance, std::size_t index,
+    std::vector<config_diagnostic> *diagnostics) {
+    const std::string_view value = instance.plugin;
+    privileged_texts texts;
+    std::string error;
+
+    if (!privileged_check_rest(value, &error) || !plugin.accept(value, &texts, &error)) {
+        add(diagnostics, instance.plugin_line, fmt::format("instances[{}].plugin: {}", index, error));
+        return;
+    }
+
+    std::vector<config_diagnostic> found;
+    plugin.validate(instance, &found);
+
+    for (config_diagnostic &diagnostic : found) {
+        add(diagnostics, diagnostic.line, fmt::format("instances[{}].{}", index, diagnostic.message));
+    }
 }
 
 } // namespace
@@ -67,7 +90,7 @@ std::string config_format_diagnostic(std::string_view path, const config_diagnos
     return fmt::format("{}:{}: {}", path, diagnostic.line, diagnostic.message);
 }
 
-bool config_validate(const config &cfg, std::vector<config_diagnostic> *diagnostics) {
+bool config_validate(const config &cfg, privileged_table privileged, std::vector<config_diagnostic> *diagnostics) {
     const std::size_t before = diagnostics->size();
     for (std::size_t i = 0; i < cfg.instances.size(); ++i) {
         const config_instance &instance = cfg.instances[i];
@@ -89,21 +112,12 @@ bool config_validate(const config &cfg, std::vector<config_diagnostic> *diagnost
         const std::string_view plugin = instance.plugin;
         if (plugin.find('/') != std::string_view::npos) {
             add(diagnostics, instance.line, fmt::format("instances[{}].plugin: must be a base name without '/'", i));
-        } else if (plugin == CONFIG_BUILTIN_PREFIX) {
-            add(diagnostics, instance.line,
-                fmt::format("instances[{}].plugin: '{}' needs an id", i, CONFIG_BUILTIN_PREFIX));
+        } else if (const privileged_plugin *covering = privileged_find(privileged, plugin); covering != nullptr) {
+            validate_privileged(*covering, instance, i, diagnostics);
         }
 
-        // help filters by the text after its prefix. any other trigger would list every instance for
-        // queries meant for other instances
-        const bool prefix_only = plugin == CONFIG_HELP_PLUGIN;
         for (std::size_t t = 0; t < instance.triggers.size(); ++t) {
             const config_trigger &source = instance.triggers[t];
-
-            if (prefix_only && source.match != trigger_match::prefix) {
-                add(diagnostics, source.line,
-                    fmt::format("instances[{}].triggers[{}].match: {} accepts only prefix", i, t, CONFIG_HELP_PLUGIN));
-            }
 
             // an empty pattern was already reported by the conversion
             if (source.match != trigger_match::regex || source.pattern.empty()) {
@@ -124,7 +138,9 @@ bool config_validate(const config &cfg, std::vector<config_diagnostic> *diagnost
     return diagnostics->size() == before;
 }
 
-bool config_load(const std::string &path, std::string_view home, config *out, std::vector<std::string> *diagnostics) {
+bool config_load(
+    const std::string &path, std::string_view home, privileged_table privileged, config *out,
+    std::vector<std::string> *diagnostics) {
     std::string source;
     std::string error;
     if (!config_read_file(path, SIZE_MAX, &source, &error)) {
@@ -135,8 +151,8 @@ bool config_load(const std::string &path, std::string_view home, config *out, st
     config cfg;
     std::vector<config_diagnostic> found;
     // validation runs on a partial conversion too, which reports every error in one pass
-    config_parse(source, home, &cfg, &found);
-    config_validate(cfg, &found);
+    config_parse(source, home, privileged, &cfg, &found);
+    config_validate(cfg, privileged, &found);
     std::stable_sort(found.begin(), found.end(), [](const config_diagnostic &a, const config_diagnostic &b) {
         return a.line < b.line;
     });

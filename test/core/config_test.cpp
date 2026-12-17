@@ -1,6 +1,10 @@
 #include "core/config.h"
 #include "core/paths.h"
+#include "core/plugin_abi.h"
+#include "core/str.h"
 #include "core/types.h"
+#include "core/yaml_doc.h"
+#include "test_privileged.h"
 #include "test_scratch.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -18,8 +22,8 @@ struct parsed final {
 
 parsed parse(std::string_view source) {
     parsed out;
-    config_parse(source, "/home/u", &out.cfg, &out.diagnostics);
-    config_validate(out.cfg, &out.diagnostics);
+    config_parse(source, "/home/u", test_privileged_table(), &out.cfg, &out.diagnostics);
+    config_validate(out.cfg, test_privileged_table(), &out.diagnostics);
     return out;
 }
 
@@ -278,10 +282,10 @@ TEST_CASE("config: instance fields", "[config]") {
     plugin: "lib/evil"
     triggers: []
   - name: "ok"
-    plugin: "builtin."
+    plugin: "test."
     triggers: {match: any}
   - name: "ok"
-    plugin: "builtin.quit"
+    plugin: "p"
     triggers:
       - match: any
         pattern: "x"
@@ -304,7 +308,7 @@ TEST_CASE("config: instance fields", "[config]") {
     CHECK(has(p, 5, "instances[1].name: must match [a-z0-9_-]+"));
     CHECK(has(p, 5, "instances[1].plugin: must be a base name without '/'"));
     CHECK(has(p, 7, "instances[1].triggers: needs at least one entry"));
-    CHECK(has(p, 8, "instances[2].plugin: 'builtin.' needs an id"));
+    CHECK(has(p, 9, "instances[2].plugin: 'test.' needs a name after the '.'"));
     CHECK(has(p, 10, "instances[2].triggers: expected a list"));
     CHECK(has(p, 11, "instances[3].name: 'ok' is already used by instances[2]"));
     CHECK(has(p, 15, "instances[3].triggers[0].pattern: not allowed for match 'any'"));
@@ -403,6 +407,89 @@ TEST_CASE("config: builtin.help accepts only prefix triggers", "[config]") {
     CHECK(p.diagnostics.size() == 2);
 }
 
+TEST_CASE("config: a privileged plugin refuses a value it covers on the plugin line", "[config]") {
+    const parsed p = parse(R"yaml(instances:
+  - name: "a"
+    triggers: [{match: any}]
+    plugin: "test.refuse"
+  - name: "b"
+    plugin: "tester"
+    triggers: [{match: any}]
+)yaml");
+
+    INFO(dump(p));
+    // a value merely starting with a root is a library base name
+    CHECK(has(p, 4, "instances[0].plugin: refused"));
+    CHECK(p.diagnostics.size() == 1);
+}
+
+TEST_CASE("config: a privileged plugin's settings are a tree it validates", "[config]") {
+    const parsed p = parse(R"yaml(instances:
+  - name: "a"
+    plugin: "test.x"
+    triggers: [{match: any}]
+    settings:
+      ok:
+        nested:
+          - [1, ~]
+        quoted: ""
+        unset:
+  - name: "b"
+    plugin: "test"
+    triggers: [{match: any}]
+)yaml");
+
+    INFO(dump(p));
+    REQUIRE(p.diagnostics.empty());
+    REQUIRE(p.cfg.instances.size() == 2);
+    const config_instance &a = p.cfg.instances[0];
+    CHECK(a.settings.empty());
+    const kbl_yaml_doc *doc = a.settings_doc.get();
+
+    const auto child = [doc](const kbl_yaml_node &parent, u32 index) {
+        kbl_yaml_node out{};
+        REQUIRE(index < parent.count);
+        REQUIRE(yaml_doc_node(doc, parent.first_child + index, &out));
+        return out;
+    };
+    kbl_yaml_node root{};
+    REQUIRE(yaml_doc_node(doc, 0, &root));
+    CHECK(root.kind == KBL_YAML_MAPPING);
+    const kbl_yaml_node ok = child(root, 0);
+    CHECK(str_view(ok.key) == "ok");
+    CHECK(ok.line == 6);
+    CHECK(ok.kind == KBL_YAML_MAPPING);
+    const kbl_yaml_node inner = child(child(ok, 0), 0);
+    CHECK(inner.kind == KBL_YAML_SEQUENCE);
+    CHECK(inner.line == 8);
+    CHECK(child(inner, 1).kind == KBL_YAML_NULL);
+    CHECK(child(ok, 1).kind == KBL_YAML_SCALAR);
+    CHECK(child(ok, 2).kind == KBL_YAML_NULL);
+
+    kbl_yaml_node absent{};
+    REQUIRE(yaml_doc_node(p.cfg.instances[1].settings_doc.get(), 0, &absent));
+    CHECK(absent.kind == KBL_YAML_NULL);
+}
+
+TEST_CASE("config: a privileged plugin's diagnostics fail the load", "[config]") {
+    const test_scratch_dir scratch;
+    const std::string path = paths_join(scratch.path, "config.yaml");
+    test_write_file(path, R"yaml(instances:
+  - name: "a"
+    plugin: "test"
+    triggers: [{match: any}]
+    settings:
+      ok: 1
+      bad: 2
+)yaml");
+
+    config cfg;
+    std::vector<std::string> diagnostics;
+    CHECK_FALSE(config_load(path, "/home/u", test_privileged_table(), &cfg, &diagnostics));
+    CHECK(diagnostics == std::vector<std::string>{path + ":7: instances[0].settings: unknown key 'bad'"});
+    CHECK(cfg.instances.empty());
+}
+
 TEST_CASE("config: invalid regex patterns", "[config]") {
     const parsed p = parse(R"yaml(instances:
   - name: "a"
@@ -465,13 +552,13 @@ TEST_CASE("config: load from file", "[config]") {
     config cfg;
     std::vector<std::string> diagnostics;
 
-    CHECK_FALSE(config_load(path, "/home/u", &cfg, &diagnostics));
+    CHECK_FALSE(config_load(path, "/home/u", test_privileged_table(), &cfg, &diagnostics));
     CHECK(diagnostics == std::vector<std::string>{path + ": not found"});
 
     diagnostics.clear();
     test_write_file(path, "window:\n  width: x\nwidth: 1\n");
     cfg.window_width = 1;
-    CHECK_FALSE(config_load(path, "/home/u", &cfg, &diagnostics));
+    CHECK_FALSE(config_load(path, "/home/u", test_privileged_table(), &cfg, &diagnostics));
     CHECK(
         diagnostics == std::vector<std::string>{
                            path + ":2: window.width: expected an integer from 1 to 2147483647",
@@ -481,7 +568,7 @@ TEST_CASE("config: load from file", "[config]") {
 
     diagnostics.clear();
     test_write_file(path, MINIMAL_INSTANCE);
-    REQUIRE(config_load(path, "/home/u", &cfg, &diagnostics));
+    REQUIRE(config_load(path, "/home/u", test_privileged_table(), &cfg, &diagnostics));
     CHECK(diagnostics.empty());
     CHECK(cfg.instances.size() == 1);
 }

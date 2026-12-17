@@ -42,6 +42,7 @@ add_library(kbd_launcher_core STATIC
     log.cpp
     paths.cpp
     plugin_loader.cpp
+    privileged.cpp
     results.cpp
     secret.cpp
     selection.cpp

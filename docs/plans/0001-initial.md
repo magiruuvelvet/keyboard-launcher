@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 43, 2026-12-16. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 44, 2026-12-17. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -275,18 +275,18 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | `instances` | list | empty | Ordered instance list. Order defines section priority. |
 | `instances[].name` | string `[a-z0-9_-]+` | required | Unique instance identifier. Also names its private directory. |
 | `instances[].title` | string | `name` | Section header text. |
-| `instances[].plugin` | string | required | Plugin library base name, or `builtin.<id>` (section 9). |
+| `instances[].plugin` | string | required | Plugin library base name, or a value a privileged plugin claims ([`0006-privileged-plugins.md`](0006-privileged-plugins.md) section 2), such as `builtin.<id>` (section 9). |
 | `instances[].max_items` | int | `limits.items_per_section` | Item cap for this instance's section. |
 | `instances[].private_dir` | `temporary` or `persistent` | `temporary` | Kind of the instance's private directory (section 6.2). |
 | `instances[].triggers` | list | required | Each entry has `match` (`any`, `prefix`, `regex`) and `pattern` (required unless `any`). |
 | `instances[].triggers[].completion` | string | none | Query that `builtin.help` offers for a `regex` trigger (section 9). |
-| `instances[].settings` | mapping | empty | Opaque to the host. Values are strings or lists of strings. Nested mappings are errors. |
+| `instances[].settings` | mapping | empty | Opaque to the host. Values are strings or lists of strings. Nested mappings are errors. A privileged plugin's instance takes a tree instead (0006 section 3). |
 
 - Every `int` is a decimal integer from 1 to 2147483647. A `number` is written as decimal digits with an optional fraction, such as `0.25`, without sign or exponent. A `bool` is the plain scalar `true` or `false`.
 - A `plugin_paths` entry must be absolute after `~` expansion.
 - `instances` and each instance's `triggers` must be lists of mappings. `triggers` needs at least one entry.
 - `name`, `title` and `plugin` are non-empty. Names are unique across instances.
-- A plugin base name contains no `/`. `builtin.` must be followed by a non-empty id.
+- A `plugin` value contains no `/`. A value a privileged plugin claims must be one it accepts, and `<root>.` with an empty rest is always an error (0006 section 2).
 - `pattern` is a non-empty string for `prefix` and `regex`, and an error for `any`. An invalid regex is an error on the `pattern` line that reports the PCRE2 error offset. `\C` is invalid, since it could split a UTF-8 sequence in a capture.
 - `completion` is a non-empty string on a `regex` trigger and an error on any other, whose pattern already serves as its completion or which has none. It is not checked against the pattern and may lead to another trigger of the instance. Routing ignores it.
 
@@ -345,7 +345,7 @@ instances:
 - On startup, an invalid configuration does not stop the host. It runs with no instances and shows the configuration errors as host diagnostics (section 7.6). IPC commands keep working, `reload` included.
 - On `reload`, the new configuration is fully parsed and validated before anything changes. If it is invalid, the running instances stay untouched, the host diagnostics are replaced by its errors, and the client receives them in an `error` response.
 - A valid reload destroys all instances (section 10.7), unloads all libraries, then loads and creates the new set in configured order. A non-empty query then starts a new generation in the new set.
-- A base name `foo` refers to the file `foo` plus the platform's shared library suffix. A library comes from the first `plugin_paths` directory that contains its file. A file that fails to load does not fall through to later directories.
+- A `plugin` value a privileged plugin claims never loads a library (0006 section 2). Every other value is a base name: `foo` refers to the file `foo` plus the platform's shared library suffix. A library comes from the first `plugin_paths` directory that contains its file. A file that fails to load does not fall through to later directories.
 - An instance whose library is missing, fails to load, has a mismatched ABI version or an invalid descriptor (section 10.2), or fails creation is disabled and becomes a host diagnostic of the form `instance <name>: <reason>`, with `create failed` as the reason for a failed creation. It does not prevent other instances from loading. `reload` reports such failures in its `error` response after completing the load, which includes the outcome of every `create`. The host waits for those outcomes without blocking its UI thread and takes no further IPC command until it has responded.
 
 ### 8.4 Example configuration
@@ -362,7 +362,7 @@ instances:
 
 ## 9. Built-in sources
 
-Built-in sources are host-internal instances addressed as `builtin.<id>` and placed in the instance list like any other instance. They have no library.
+Built-in sources are host-internal instances addressed as `builtin.<id>` and placed in the instance list like any other instance. They are served by a privileged plugin claiming the root `builtin` (0006). They take no settings, and any settings key is a configuration error.
 
 | Id | Item | Default action |
 |---|---|---|

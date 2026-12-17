@@ -3,19 +3,25 @@
 #include "core/catalog.h"
 #include "core/config.h"
 #include "core/filter.h"
-#include "core/host.h"
 #include "core/i18n.h"
 #include "core/instance.h"
 #include "core/plugin_abi.h"
+#include "core/privileged.h"
+#include "core/results.h"
 #include "core/str.h"
 #include "core/types.h"
+#include "core/yaml_doc.h"
+
+#include <fmt/format.h>
 
 #include <cstddef>
 #include <iterator>
 #include <new>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -24,11 +30,18 @@ std::string host_text(std::string_view text) {
     return i18n_text(I18N_HOST_DOMAIN, "", text);
 }
 
+enum builtin_kind {
+    BUILTIN_QUIT,
+    BUILTIN_RELOAD,
+    BUILTIN_HELP,
+    BUILTIN_COUNT,
+};
+
 // one item whose invoke hands request to the host. title, subtitle and label are source texts
 struct single_item final {
     std::string_view key;
     std::string_view title;
-    std::string_view subtitle; // also the descriptor description
+    std::string_view subtitle; // also the plugin description
     std::string_view image;    // an icon theme name
     std::string_view label;
     host_request request;
@@ -52,14 +65,93 @@ constexpr single_item RELOAD_ITEM = {
     host_request::reload,
 };
 
-struct builtin_state final {
-    const kbl_host *host;
-    kbl_instance *instance;
+// in builtin_kind order. name and description are source texts
+struct builtin_spec final {
+    std::string_view id;
+    std::string_view name;
+    std::string_view description;
     const single_item *item; // null for help
 };
 
-bool create_state(const kbl_host *host, kbl_instance *instance, const single_item *item, void **state) {
-    *state = new (std::nothrow) builtin_state{host, instance, item};
+constexpr builtin_spec SPECS[BUILTIN_COUNT] = {
+    {"quit", "Quit", QUIT_ITEM.subtitle, &QUIT_ITEM},
+    {"reload", "Reload", RELOAD_ITEM.subtitle, &RELOAD_ITEM},
+    {"help", "Help", "List the configured instances", nullptr},
+};
+
+constexpr std::string_view ROOT = "builtin";
+constexpr std::string_view ROOTS[] = {ROOT};
+
+// value is covered by ROOT. false with error for anything but "builtin.<id>" of a known id
+bool find_kind(std::string_view value, builtin_kind *out, std::string *error) {
+    if (value.size() <= ROOT.size()) {
+        *error = fmt::format("'{}' needs an id, such as {}.help", value, ROOT);
+        return false;
+    }
+    const std::string_view id = value.substr(ROOT.size() + 1);
+    for (std::size_t i = 0; i < std::size(SPECS); ++i) {
+        if (SPECS[i].id == id) {
+            *out = static_cast<builtin_kind>(i);
+            return true;
+        }
+    }
+    *error = fmt::format("unknown builtin '{}'", id);
+    return false;
+}
+
+bool builtin_accept(std::string_view value, privileged_texts *out, std::string *error) {
+    builtin_kind kind = BUILTIN_QUIT;
+    if (!find_kind(value, &kind, error)) {
+        return false;
+    }
+    out->name.assign(SPECS[kind].name);
+    out->description.assign(SPECS[kind].description);
+    out->domain.assign(I18N_HOST_DOMAIN);
+    return true;
+}
+
+void builtin_validate(const config_instance &instance, std::vector<config_diagnostic> *out) {
+    kbl_yaml_node root{};
+    if (yaml_doc_node(instance.settings_doc.get(), 0, &root) && root.kind == KBL_YAML_MAPPING) {
+        for (u32 i = 0; i < root.count; ++i) {
+            kbl_yaml_node entry{};
+            if (yaml_doc_node(instance.settings_doc.get(), root.first_child + i, &entry)) {
+                out->push_back(
+                    config_diagnostic{entry.line, fmt::format("settings: unknown key '{}'", str_view(entry.key))});
+            }
+        }
+    }
+
+    // help filters by the text after its prefix. any other trigger would list every instance for
+    // queries meant for other instances
+    builtin_kind kind = BUILTIN_QUIT;
+    std::string error;
+    if (!find_kind(instance.plugin, &kind, &error) || kind != BUILTIN_HELP) {
+        return;
+    }
+    for (std::size_t t = 0; t < instance.triggers.size(); ++t) {
+        const config_trigger &trigger = instance.triggers[t];
+        if (trigger.match != trigger_match::prefix) {
+            out->push_back(
+                config_diagnostic{
+                    trigger.line, fmt::format("triggers[{}].match: {} accepts only prefix", t, instance.plugin)});
+        }
+    }
+}
+
+struct builtin_state final {
+    kbl_instance *instance;
+    builtin_kind kind;
+};
+
+bool builtin_create(kbl_instance *instance, const config_instance &source, void **state) {
+    builtin_kind kind = BUILTIN_QUIT;
+    std::string error;
+    if (!find_kind(source.plugin, &kind, &error)) {
+        instance_log(instance, error);
+        return false;
+    }
+    *state = new (std::nothrow) builtin_state{instance, kind};
     return *state != nullptr;
 }
 
@@ -67,45 +159,25 @@ void builtin_destroy(void *state) {
     delete static_cast<builtin_state *>(state);
 }
 
-bool quit_create(const kbl_host *host, kbl_instance *instance, void **state) {
-    return create_state(host, instance, &QUIT_ITEM, state);
+result_action make_action(std::string label, action_kind kind, std::string_view arg) {
+    result_action action;
+    action.label = std::move(label);
+    action.kind = kind;
+    action.args.emplace_back(arg);
+    return action;
 }
 
-bool reload_create(const kbl_host *host, kbl_instance *instance, void **state) {
-    return create_state(host, instance, &RELOAD_ITEM, state);
-}
-
-void single_query(void *state, u64 generation, const kbl_match *) {
-    const builtin_state *s = static_cast<const builtin_state *>(state);
-    const single_item &spec = *s->item;
-    const kbl_str args[] = {str_from(spec.key)};
-    const std::string label = host_text(spec.label);
-    const std::string title = host_text(spec.title);
-    const std::string subtitle = host_text(spec.subtitle);
-
-    kbl_action action{};
-    action.label = str_from(label);
-    action.kind = KBL_ACTION_INVOKE;
-    action.args = args;
-    action.arg_count = 1;
-
-    kbl_item item{};
-    item.key = str_from(spec.key);
-    item.title = str_from(title);
-    item.subtitle = str_from(subtitle);
-    item.image = str_from(spec.image);
-    item.image_kind = KBL_IMAGE_ICON;
-    item.actions = &action;
-    item.action_count = 1;
-    s->host->push_items(s->instance, generation, &item, 1);
-}
-
-u32 single_invoke(void *state, kbl_str action_id, kbl_str) {
-    const builtin_state *s = static_cast<const builtin_state *>(state);
-    if (str_view(action_id) == s->item->key) {
-        instance_request(s->instance, s->item->request);
-    }
-    return KBL_INVOKE_HIDE;
+void single_query(const builtin_state &s, u64 generation) {
+    const single_item &spec = *SPECS[s.kind].item;
+    result_item item;
+    item.key.assign(spec.key);
+    item.title = host_text(spec.title);
+    item.subtitle = host_text(spec.subtitle);
+    item.image = item_image{image_kind::icon, std::string{spec.image}};
+    item.actions.push_back(make_action(host_text(spec.label), action_kind::invoke, spec.key));
+    std::vector<result_item> items;
+    items.push_back(std::move(item));
+    instance_push(s.instance, generation, std::move(items));
 }
 
 std::string help_triggers(const std::vector<config_trigger> &triggers) {
@@ -171,102 +243,65 @@ std::string_view help_completion(const std::vector<config_trigger> &triggers) {
     return {};
 }
 
-bool help_create(const kbl_host *host, kbl_instance *instance, void **state) {
-    if (instance_catalog(instance) == nullptr) {
-        host->log(instance, str_from("help needs the host's catalog"));
-        return false;
-    }
-    return create_state(host, instance, nullptr, state);
-}
+void help_query(const builtin_state &s, u64 generation, const privileged_match &match) {
+    const std::optional<std::string> *capture = match.captures.size() > 1 ? &match.captures[1] : nullptr;
+    const kbl_str filter = capture != nullptr && capture->has_value() ? str_from(**capture) : str_from("");
+    const std::vector<catalog_entry> entries = instance_catalog(s.instance)->snapshot();
 
-void help_query(void *state, u64 generation, const kbl_match *match) {
-    const builtin_state *s = static_cast<const builtin_state *>(state);
-    const kbl_str filter = match->capture_count > 1 ? match->captures[1] : str_from("");
-    const std::vector<catalog_entry> entries = instance_catalog(s->instance)->snapshot();
-
-    std::vector<const catalog_entry *> listed;
-    for (const catalog_entry &entry : entries) {
-        const kbl_str fields[] = {str_from(entry.name), str_from(entry.title), str_from(entry.plugin)};
-        if (filter_match(filter, fields, static_cast<u32>(std::size(fields)))) {
-            listed.push_back(&entry);
-        }
-    }
-
-    // sized up front: items point into the other vectors until push_items returns. each item has
-    // up to HELP_ACTIONS actions with one argument each, in consecutive slots
-    constexpr std::size_t HELP_ACTIONS = 2;
     const std::string use_prefix = host_text("Use prefix");
     const std::string copy_name = host_text("Copy name");
-    std::vector<std::string> subtitles(listed.size());
-    std::vector<kbl_str> args(listed.size() * HELP_ACTIONS);
-    std::vector<kbl_action> actions(listed.size() * HELP_ACTIONS);
-    std::vector<kbl_item> items(listed.size());
-    for (std::size_t i = 0; i < listed.size(); ++i) {
-        const catalog_entry &entry = *listed[i];
-        subtitles[i] = help_subtitle(entry);
-        const std::string_view prefix = help_completion(entry.triggers);
-
-        kbl_item &item = items[i];
-        item.key = str_from(entry.name);
-        item.title = str_from(entry.title);
-        item.subtitle = str_from(subtitles[i]);
-        item.completion = str_from(prefix);
-        item.actions = &actions[i * HELP_ACTIONS];
-
-        const auto add_action = [&](std::string_view label, u32 kind, std::string_view arg) {
-            const std::size_t slot = i * HELP_ACTIONS + item.action_count;
-            args[slot] = str_from(arg);
-            actions[slot].label = str_from(label);
-            actions[slot].kind = kind;
-            actions[slot].args = &args[slot];
-            actions[slot].arg_count = 1;
-            ++item.action_count;
-        };
-        if (!prefix.empty()) {
-            add_action(use_prefix, KBL_ACTION_SET_QUERY, prefix);
+    std::vector<result_item> items;
+    for (const catalog_entry &entry : entries) {
+        const kbl_str fields[] = {str_from(entry.name), str_from(entry.title), str_from(entry.plugin)};
+        if (!filter_match(filter, fields, static_cast<u32>(std::size(fields)))) {
+            continue;
         }
-        add_action(copy_name, KBL_ACTION_COPY, entry.name);
+        const std::string_view prefix = help_completion(entry.triggers);
+        result_item &item = items.emplace_back();
+        item.key = entry.name;
+        item.title = entry.title;
+        item.subtitle = help_subtitle(entry);
+        item.completion.assign(prefix);
+        if (!prefix.empty()) {
+            item.actions.push_back(make_action(use_prefix, action_kind::set_query, prefix));
+        }
+        item.actions.push_back(make_action(copy_name, action_kind::copy, entry.name));
     }
-    s->host->push_items(s->instance, generation, items.data(), static_cast<u32>(items.size()));
+    instance_push(s.instance, generation, std::move(items));
 }
 
-u32 help_invoke(void *, kbl_str, kbl_str) {
-    return KBL_INVOKE_HIDE;
+void builtin_query(void *state, u64 generation, const privileged_match &match) {
+    const builtin_state &s = *static_cast<const builtin_state *>(state);
+    if (s.kind == BUILTIN_HELP) {
+        help_query(s, generation, match);
+    } else {
+        single_query(s, generation);
+    }
 }
 
-constexpr kbl_plugin make_plugin(
-    std::string_view id, std::string_view name, std::string_view description,
-    bool (*create)(const kbl_host *, kbl_instance *, void **), void (*query)(void *, u64, const kbl_match *),
-    u32 (*invoke)(void *, kbl_str, kbl_str)) {
-    kbl_plugin plugin{};
-    plugin.abi_version = KBL_ABI_VERSION;
-    plugin.id = str_from(id);
-    plugin.name = str_from(name);
-    plugin.description = str_from(description);
-    plugin.create = create;
-    plugin.destroy = builtin_destroy;
-    plugin.query = query;
-    plugin.invoke = invoke;
-    return plugin;
+invoke_disposition builtin_invoke(void *state, std::string_view action_id, std::string_view) {
+    const builtin_state &s = *static_cast<const builtin_state *>(state);
+    const single_item *item = SPECS[s.kind].item;
+    if (item != nullptr && action_id == item->key) {
+        instance_request(s.instance, item->request);
+    }
+    return invoke_disposition::hide;
 }
 
-constexpr kbl_plugin QUIT_PLUGIN =
-    make_plugin("quit", "Quit", QUIT_ITEM.subtitle, quit_create, single_query, single_invoke);
-
-constexpr kbl_plugin RELOAD_PLUGIN =
-    make_plugin("reload", "Reload", RELOAD_ITEM.subtitle, reload_create, single_query, single_invoke);
-
-constexpr kbl_plugin HELP_PLUGIN =
-    make_plugin("help", "Help", "List the configured instances", help_create, help_query, help_invoke);
-
-constexpr host_builtin BUILTINS[] = {
-    {"quit", &QUIT_PLUGIN},
-    {"reload", &RELOAD_PLUGIN},
-    {"help", &HELP_PLUGIN},
+constexpr privileged_plugin BUILTIN_PLUGIN = {
+    ROOTS,
+    builtin_accept,
+    builtin_validate,
+    builtin_create,
+    builtin_destroy,
+    builtin_query,
+    nullptr,
+    builtin_invoke,
+    nullptr,
 };
 
 } // namespace
 
-std::span<const host_builtin> builtin_table() {
-    return BUILTINS;
+const privileged_plugin &builtin_plugin() {
+    return BUILTIN_PLUGIN;
 }

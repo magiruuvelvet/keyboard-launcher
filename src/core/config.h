@@ -1,11 +1,18 @@
 #pragma once
 
+#include "core/plugin_abi.h"
 #include "core/types.h"
 
 #include <cstddef>
+#include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
+
+// see core/privileged.h
+struct privileged_plugin;
+using privileged_table = std::span<const privileged_plugin *const>;
 
 enum class trigger_match {
     any,
@@ -40,8 +47,12 @@ struct config_instance final {
     u32 max_items = 0; // 0 takes limits.items_per_section
     private_dir_kind private_dir = private_dir_kind::temporary;
     std::vector<config_trigger> triggers;
-    std::vector<config_setting> settings;
+    std::vector<config_setting> settings; // empty for a privileged plugin's value
+    // set exactly for a privileged plugin's value. the settings tree with configuration file lines,
+    // a mapping or, for absent or null settings, a null root
+    std::shared_ptr<const kbl_yaml_doc> settings_doc;
     u32 line = 0;
+    u32 plugin_line = 0;
 };
 
 struct config final {
@@ -62,11 +73,6 @@ struct config_diagnostic final {
     std::string message;
 };
 
-constexpr std::string_view CONFIG_BUILTIN_PREFIX = "builtin.";
-
-// takes prefix triggers only
-constexpr std::string_view CONFIG_HELP_PLUGIN = "builtin.help";
-
 // appends the file's bytes to out. false with error when it is missing, unreadable or larger than
 // max_size, in which case out holds a partial read
 bool config_read_file(const std::string &path, std::size_t max_size, std::string *out, std::string *error);
@@ -76,16 +82,20 @@ std::string config_format_diagnostic(std::string_view path, const config_diagnos
 
 // converts YAML source into out, which starts from the defaults. checks structure, types, keys,
 // value formats and ranges. a syntax error stops at the first diagnostic. home expands "~" in
-// plugin_paths. true when no diagnostic was appended
+// plugin_paths. an instance whose plugin value privileged covers keeps its settings as a tree.
+// true when no diagnostic was appended
 bool config_parse(
-    std::string_view source, std::string_view home, config *out, std::vector<config_diagnostic> *diagnostics);
+    std::string_view source, std::string_view home, privileged_table privileged, config *out,
+    std::vector<config_diagnostic> *diagnostics);
 
-// rules across fields and instances that the YAML structure does not show. true when no
-// diagnostic was appended
-bool config_validate(const config &cfg, std::vector<config_diagnostic> *diagnostics);
+// rules across fields and instances that the YAML structure does not show, and the privileged
+// plugins' judgment of the values they cover. true when no diagnostic was appended
+bool config_validate(const config &cfg, privileged_table privileged, std::vector<config_diagnostic> *diagnostics);
 
 // reads, parses and validates path. a missing or unreadable file is a diagnostic. out is only
 // written on success. diagnostics receive formatted lines ordered by line number
-bool config_load(const std::string &path, std::string_view home, config *out, std::vector<std::string> *diagnostics);
+bool config_load(
+    const std::string &path, std::string_view home, privileged_table privileged, config *out,
+    std::vector<std::string> *diagnostics);
 
 u32 config_item_cap(const config &cfg, const config_instance &instance);

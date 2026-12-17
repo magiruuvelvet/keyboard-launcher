@@ -12,14 +12,16 @@
 struct catalog_entry final {
     std::string name;
     std::string title;
-    std::string plugin;      // the descriptor name, else the configured plugin value
-    std::string description; // empty without a descriptor
-    std::string domain;      // translates plugin and description, empty without a descriptor
-    std::string failure;     // non-empty for a disabled instance
+    // the descriptor's or privileged plugin's, the configured plugin value without a name
+    std::string plugin;
+    // empty without a descriptor or an accepting privileged plugin, like description and domain
+    std::string description;
+    std::string domain;  // translates plugin and description
+    std::string failure; // non-empty for a disabled instance
     std::vector<config_trigger> triggers;
 };
 
-// written by the host on the main thread, read by builtin workers
+// written by the host on the main thread, read by privileged plugins on any thread
 class Catalog final {
     mutable std::mutex mutex;
     std::vector<catalog_entry> entries;

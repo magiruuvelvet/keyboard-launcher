@@ -4,6 +4,7 @@
 #include "core/i18n.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "core/privileged.h"
 #include "core/str.h"
 #include "core/trigger.h"
 #include "core/yaml_doc.h"
@@ -22,6 +23,7 @@
 #include <mutex>
 #include <new>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -73,7 +75,10 @@ struct instance_staging final {
 struct kbl_instance final {
     // immutable while the worker runs
     std::string name;
+    // exactly one is set
     const kbl_plugin *plugin = nullptr;
+    const privileged_plugin *privileged = nullptr;
+    config_instance source;
     std::string domain;
     std::vector<config_setting> settings;
     std::vector<std::string> languages;
@@ -232,36 +237,89 @@ std::vector<kbl_str> str_list(const std::vector<std::string> &strings) {
     return out;
 }
 
-void run_task(kbl_instance *instance, instance_task *task) {
+bool has_visible(const kbl_instance *instance) {
+    return instance->privileged != nullptr ? instance->privileged->visible != nullptr
+                                           : instance->plugin->visible != nullptr;
+}
+
+bool has_submit(const kbl_instance *instance) {
+    return instance->privileged != nullptr ? instance->privileged->submit != nullptr
+                                           : instance->plugin->submit != nullptr;
+}
+
+invoke_disposition abi_disposition(u32 disposition) {
+    switch (disposition) {
+        case KBL_INVOKE_KEEP_SHOWN:
+            return invoke_disposition::keep_shown;
+        case KBL_INVOKE_KEEP_RESULTS:
+            return invoke_disposition::keep_results;
+        // the inert choice for an unknown disposition
+        default:
+            return invoke_disposition::hide;
+    }
+}
+
+void run_query(kbl_instance *instance, const instance_task &task) {
+    if (instance->privileged != nullptr) {
+        privileged_match match;
+        match.query = task.query;
+        match.trigger_index = task.hit.trigger_index;
+        match.captures = task.hit.captures;
+        instance->privileged->query(instance->plugin_state, task.generation, match);
+        return;
+    }
+
+    const std::size_t count = task.hit.captures.size();
+    std::vector<kbl_str> captures;
+    captures.reserve(count);
+    // std::vector<bool> has no contiguous bool storage to hand out
+    const std::unique_ptr<bool[]> capture_set = std::make_unique<bool[]>(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::optional<std::string> &capture = task.hit.captures[i];
+        captures.push_back(capture.has_value() ? str_from(*capture) : str_from(""));
+        capture_set[i] = capture.has_value();
+    }
+
+    kbl_match match{};
+    match.query = str_from(task.query);
+    match.trigger_index = task.hit.trigger_index;
+    match.captures = captures.data();
+    match.capture_set = capture_set.get();
+    match.capture_count = static_cast<u32>(count);
+    instance->plugin->query(instance->plugin_state, task.generation, &match);
+}
+
+// instance_submit and instance_visible enqueue only for a plugin with the function
+invoke_disposition run_invoke(kbl_instance *instance, const instance_task &task) {
+    const bool submit = task.kind == instance_task::TASK_SUBMIT;
+    if (const privileged_plugin *privileged = instance->privileged; privileged != nullptr) {
+        return submit ? privileged->submit(instance->plugin_state, task.action_id, task.item_key, task.input.view())
+                      : privileged->invoke(instance->plugin_state, task.action_id, task.item_key);
+    }
     const kbl_plugin *plugin = instance->plugin;
+    const kbl_str action_id = str_from(task.action_id);
+    const kbl_str item_key = str_from(task.item_key);
+    return abi_disposition(
+        submit ? plugin->submit(instance->plugin_state, action_id, item_key, str_from(task.input.view()))
+               : plugin->invoke(instance->plugin_state, action_id, item_key));
+}
+
+void run_task(kbl_instance *instance, instance_task *task) {
     switch (task->kind) {
         case instance_task::TASK_QUERY: {
-            const std::size_t count = task->hit.captures.size();
-            std::vector<kbl_str> captures;
-            captures.reserve(count);
-            // std::vector<bool> has no contiguous bool storage to hand out
-            const std::unique_ptr<bool[]> capture_set = std::make_unique<bool[]>(count);
-            for (std::size_t i = 0; i < count; ++i) {
-                const std::optional<std::string> &capture = task->hit.captures[i];
-                captures.push_back(capture.has_value() ? str_from(*capture) : str_from(""));
-                capture_set[i] = capture.has_value();
-            }
-
-            kbl_match match{};
-            match.query = str_from(task->query);
-            match.trigger_index = task->hit.trigger_index;
-            match.captures = captures.data();
-            match.capture_set = capture_set.get();
-            match.capture_count = static_cast<u32>(count);
-
             set_query_generation(instance, task->generation);
-            plugin->query(instance->plugin_state, task->generation, &match);
+            run_query(instance, *task);
             set_query_generation(instance, 0);
             break;
         }
         case instance_task::TASK_VISIBLE: {
+            if (instance->privileged != nullptr) {
+                instance->privileged->visible(instance->plugin_state, task->generation, task->strings);
+                break;
+            }
             const std::vector<kbl_str> keys = str_list(task->strings);
-            plugin->visible(instance->plugin_state, task->generation, keys.data(), static_cast<u32>(keys.size()));
+            instance->plugin->visible(
+                instance->plugin_state, task->generation, keys.data(), static_cast<u32>(keys.size()));
             break;
         }
         case instance_task::TASK_INVOKE:
@@ -270,30 +328,13 @@ void run_task(kbl_instance *instance, instance_task *task) {
             instance->request = host_request::none;
             invoking = instance;
             set_invoking(instance, true);
-            const kbl_str action_id = str_from(task->action_id);
-            const kbl_str item_key = str_from(task->item_key);
-            // instance_submit enqueues only for a plugin with submit
-            const u32 disposition =
-                task->kind == instance_task::TASK_SUBMIT
-                    ? plugin->submit(instance->plugin_state, action_id, item_key, str_from(task->input.view()))
-                    : plugin->invoke(instance->plugin_state, action_id, item_key);
+            const invoke_disposition disposition = run_invoke(instance, *task);
             task->input = SecretBuffer{};
             std::vector<std::string> held = set_invoking(instance, false);
             invoking = nullptr;
 
             invoke_result result;
-            switch (disposition) {
-                case KBL_INVOKE_KEEP_SHOWN:
-                    result.disposition = invoke_disposition::keep_shown;
-                    break;
-                case KBL_INVOKE_KEEP_RESULTS:
-                    result.disposition = invoke_disposition::keep_results;
-                    break;
-                // the inert choice for an unknown disposition
-                default:
-                    result.disposition = invoke_disposition::hide;
-                    break;
-            }
+            result.disposition = disposition;
             result.follow_up = std::move(instance->follow_up);
             result.request = instance->request;
             result.diagnostics = std::move(held);
@@ -313,7 +354,9 @@ void run_task(kbl_instance *instance, instance_task *task) {
 const kbl_host *host_services();
 
 void worker_main(kbl_instance *instance) {
-    const bool created = instance->plugin->create(host_services(), instance, &instance->plugin_state);
+    const bool created = instance->privileged != nullptr
+                             ? instance->privileged->create(instance, instance->source, &instance->plugin_state)
+                             : instance->plugin->create(host_services(), instance, &instance->plugin_state);
     stage(instance, [created](instance_staging &staging) {
         staging.updates.created = created;
         return true;
@@ -330,7 +373,11 @@ void worker_main(kbl_instance *instance) {
     while (next_task(instance, &task)) {
         run_task(instance, &task);
     }
-    instance->plugin->destroy(instance->plugin_state);
+    if (instance->privileged != nullptr) {
+        instance->privileged->destroy(instance->plugin_state);
+    } else {
+        instance->plugin->destroy(instance->plugin_state);
+    }
 }
 
 // copies a plugin string for a service call. a violation is logged and the call discarded
@@ -386,9 +433,24 @@ kbl_str host_config_dir(kbl_instance *instance) {
     return str_from(instance->config_dir);
 }
 
-void host_follow_up(kbl_instance *instance, const kbl_action *action) {
+bool follow_up_allowed(const kbl_instance *instance) {
     if (invoking != instance) {
         log_print(instance->name, "follow_up discarded: called outside invoke");
+        return false;
+    }
+    return true;
+}
+
+void set_follow_up(kbl_instance *instance, result_action action) {
+    if (action.kind == action_kind::invoke || action.kind == action_kind::prompt) {
+        log_print(instance->name, "follow_up discarded: {} can't be a follow-up", results_kind_name(action.kind));
+        return;
+    }
+    instance->follow_up = std::move(action);
+}
+
+void host_follow_up(kbl_instance *instance, const kbl_action *action) {
+    if (!follow_up_allowed(instance)) {
         return;
     }
     if (action == nullptr) {
@@ -402,11 +464,7 @@ void host_follow_up(kbl_instance *instance, const kbl_action *action) {
         log_print(instance->name, "follow_up discarded: {}", error);
         return;
     }
-    if (copy.kind == action_kind::invoke || copy.kind == action_kind::prompt) {
-        log_print(instance->name, "follow_up discarded: {} can't be a follow-up", results_kind_name(copy.kind));
-        return;
-    }
-    instance->follow_up = std::move(copy);
+    set_follow_up(instance, std::move(copy));
 }
 
 void host_log(kbl_instance *instance, kbl_str message) {
@@ -429,20 +487,23 @@ bool host_wait(kbl_instance *instance, u64 generation, u32 milliseconds) {
     return !stopped;
 }
 
+void stage_layout(kbl_instance *instance, u64 generation, section_layout layout) {
+    stage(instance, [generation, layout](instance_staging &staging) {
+        if (!staging_open(staging, generation)) {
+            return false;
+        }
+        staging.updates.section.layout = layout;
+        return true;
+    });
+}
+
 void host_set_layout(kbl_instance *instance, u64 generation, u32 layout) {
     section_layout value;
     if (!results_layout(layout, &value)) {
         log_print(instance->name, "set_layout discarded: layout {} is unknown", layout);
         return;
     }
-
-    stage(instance, [generation, value](instance_staging &staging) {
-        if (!staging_open(staging, generation)) {
-            return false;
-        }
-        staging.updates.section.layout = value;
-        return true;
-    });
+    stage_layout(instance, generation, value);
 }
 
 // remaining cap of a running query's generation, 0 once it is superseded or has returned
@@ -457,7 +518,7 @@ u32 push_room(kbl_instance *instance, u64 generation) {
 
 // a prompt action needs the plugin's submit to deliver its input
 bool prompts_submittable(const kbl_instance *instance, const result_item &item, std::string *error) {
-    if (instance->plugin->submit != nullptr) {
+    if (has_submit(instance)) {
         return true;
     }
     for (std::size_t i = 0; i < item.actions.size(); ++i) {
@@ -467,6 +528,37 @@ bool prompts_submittable(const kbl_instance *instance, const result_item &item, 
         }
     }
     return true;
+}
+
+// takes items up to the remaining cap of a running query's generation, dropping and logging keys
+// already pushed in it. checks under the lock, since another thread may have pushed for the same
+// generation since a caller's push_room
+void stage_items(kbl_instance *instance, u64 generation, std::vector<result_item> items) {
+    std::vector<std::string> duplicates;
+    const u32 cap = instance->item_cap;
+    stage(instance, [generation, cap, &items, &duplicates](instance_staging &staging) {
+        if (!staging_pushable(staging, generation)) {
+            return false;
+        }
+
+        const u32 before = staging.accepted;
+        for (result_item &item : items) {
+            if (staging.accepted >= cap) {
+                break;
+            }
+            if (!staging.keys.insert(item.key).second) {
+                duplicates.push_back(std::move(item.key));
+                continue;
+            }
+            staging.updates.section.items.push_back(std::move(item));
+            ++staging.accepted;
+        }
+        return staging.accepted != before;
+    });
+
+    for (const std::string &key : duplicates) {
+        log_print(instance->name, "item dropped: key {} was already pushed", key);
+    }
 }
 
 void host_push_items(kbl_instance *instance, u64 generation, const kbl_item *items, u32 count) {
@@ -491,33 +583,18 @@ void host_push_items(kbl_instance *instance, u64 generation, const kbl_item *ite
             log_print(instance->name, "item {} dropped: {}", i, error);
         }
     }
+    stage_items(instance, generation, std::move(copies));
+}
 
-    // another thread may have pushed for the same generation since push_room
-    std::vector<std::string> duplicates;
-    const u32 cap = instance->item_cap;
-    stage(instance, [generation, cap, &copies, &duplicates](instance_staging &staging) {
-        if (!staging_pushable(staging, generation)) {
+void stage_image(kbl_instance *instance, u64 generation, image_update update) {
+    // a key outside the section, such as one beyond the cap, has nothing to update
+    stage(instance, [generation, &update](instance_staging &staging) {
+        if (!staging_open(staging, generation) || !staging.keys.contains(update.key)) {
             return false;
         }
-
-        const u32 before = staging.accepted;
-        for (result_item &item : copies) {
-            if (staging.accepted >= cap) {
-                break;
-            }
-            if (!staging.keys.insert(item.key).second) {
-                duplicates.push_back(std::move(item.key));
-                continue;
-            }
-            staging.updates.section.items.push_back(std::move(item));
-            ++staging.accepted;
-        }
-        return staging.accepted != before;
+        staging.updates.section.images.push_back(std::move(update));
+        return true;
     });
-
-    for (const std::string &key : duplicates) {
-        log_print(instance->name, "item dropped: key {} was already pushed", key);
-    }
 }
 
 void host_set_image(kbl_instance *instance, u64 generation, kbl_str key, u32 image_kind, kbl_str image) {
@@ -529,20 +606,12 @@ void host_set_image(kbl_instance *instance, u64 generation, kbl_str key, u32 ima
         log_print(instance->name, "set_image discarded: {}", error);
         return;
     }
-
-    // a key outside the section, such as one beyond the cap, has nothing to update
-    stage(instance, [generation, &update](instance_staging &staging) {
-        if (!staging_open(staging, generation) || !staging.keys.contains(update.key)) {
-            return false;
-        }
-        staging.updates.section.images.push_back(std::move(update));
-        return true;
-    });
+    stage_image(instance, generation, std::move(update));
 }
 
-void host_diagnostic(kbl_instance *instance, u64 generation, kbl_str message) {
-    std::string text;
-    if (message.len == 0 || !service_string(instance, "diagnostic", message, &text)) {
+// an empty text is discarded
+void stage_diagnostic(kbl_instance *instance, u64 generation, std::string text) {
+    if (text.empty()) {
         return;
     }
 
@@ -572,14 +641,40 @@ void host_diagnostic(kbl_instance *instance, u64 generation, kbl_str message) {
     }
 }
 
-kbl_yaml_doc *track_yaml(
-    kbl_instance *instance, kbl_yaml_doc *doc, const config_diagnostic &error, kbl_yaml_error *out) {
-    if (doc == nullptr) {
-        yaml_doc_error(error, out);
+void host_diagnostic(kbl_instance *instance, u64 generation, kbl_str message) {
+    std::string text;
+    if (message.len == 0 || !service_string(instance, "diagnostic", message, &text)) {
+        return;
+    }
+    stage_diagnostic(instance, generation, std::move(text));
+}
+
+// nullptr passes through
+kbl_yaml_doc *track_yaml(kbl_instance *instance, kbl_yaml_doc *doc) {
+    if (doc != nullptr) {
+        const std::lock_guard<std::mutex> lock{instance->yaml_mutex};
+        instance->yaml_docs.insert(doc);
+    }
+    return doc;
+}
+
+kbl_yaml_doc *load_yaml(kbl_instance *instance, std::string_view path, config_diagnostic *failure) {
+    if (path.empty()) {
+        failure->message = "path is empty";
         return nullptr;
     }
-    const std::lock_guard<std::mutex> lock{instance->yaml_mutex};
-    instance->yaml_docs.insert(doc);
+    if (path.find('\0') != std::string_view::npos) {
+        failure->message = "path contains a NUL byte";
+        return nullptr;
+    }
+    const std::string resolved = path.front() == '/' ? std::string{path} : paths_join(instance->config_dir, path);
+    return track_yaml(instance, yaml_doc_load(resolved, failure));
+}
+
+kbl_yaml_doc *abi_yaml_result(kbl_yaml_doc *doc, const config_diagnostic &failure, kbl_yaml_error *error) {
+    if (doc == nullptr) {
+        yaml_doc_error(failure, error);
+    }
     return doc;
 }
 
@@ -587,28 +682,19 @@ kbl_yaml_doc *host_yaml_parse(kbl_instance *instance, kbl_str source, kbl_yaml_e
     config_diagnostic failure;
     if (source.ptr == nullptr && source.len != 0) {
         failure.message = fmt::format("source is null with length {}", source.len);
-        return track_yaml(instance, nullptr, failure, error);
+        return abi_yaml_result(nullptr, failure, error);
     }
-    return track_yaml(instance, yaml_doc_parse(str_view(source), &failure), failure, error);
+    return abi_yaml_result(track_yaml(instance, yaml_doc_parse(str_view(source), &failure)), failure, error);
 }
 
 kbl_yaml_doc *host_yaml_load(kbl_instance *instance, kbl_str path, kbl_yaml_error *error) {
     config_diagnostic failure;
     std::string text;
-    const str_status status = str_copy(path, &text);
-    if (status != str_status::ok) {
+    if (const str_status status = str_copy(path, &text); status != str_status::ok) {
         failure.message = str_status_message("path", path, status);
-    } else if (text.empty()) {
-        failure.message = "path is empty";
-    } else if (text.find('\0') != std::string::npos) {
-        failure.message = "path contains a NUL byte";
+        return abi_yaml_result(nullptr, failure, error);
     }
-    if (!failure.message.empty()) {
-        return track_yaml(instance, nullptr, failure, error);
-    }
-
-    const std::string resolved = text.front() == '/' ? text : paths_join(instance->config_dir, text);
-    return track_yaml(instance, yaml_doc_load(resolved, &failure), failure, error);
+    return abi_yaml_result(load_yaml(instance, text, &failure), failure, error);
 }
 
 void host_yaml_free(kbl_instance *instance, kbl_yaml_doc *doc) {
@@ -793,6 +879,8 @@ instance_ptr instance_start(instance_params params) {
 
     instance->name = std::move(params.name);
     instance->plugin = params.plugin;
+    instance->privileged = params.privileged;
+    instance->source = std::move(params.source);
     instance->domain = std::move(params.domain);
     instance->settings = std::move(params.settings);
     instance->languages = std::move(params.languages);
@@ -818,6 +906,76 @@ void instance_request(kbl_instance *instance, host_request request) {
     instance->request = request;
 }
 
+u32 instance_item_cap(const kbl_instance *instance) {
+    return instance->item_cap;
+}
+
+const std::string &instance_private_dir(const kbl_instance *instance) {
+    return instance->private_dir;
+}
+
+const std::string &instance_config_dir(const kbl_instance *instance) {
+    return instance->config_dir;
+}
+
+std::span<const std::string> instance_languages(const kbl_instance *instance) {
+    return instance->languages;
+}
+
+void instance_log(const kbl_instance *instance, std::string_view message) {
+    log_write(instance->name, message);
+}
+
+bool instance_is_canceled(const kbl_instance *instance, u64 generation) {
+    return canceled(instance, generation);
+}
+
+bool instance_wait(kbl_instance *instance, u64 generation, u32 milliseconds) {
+    return host_wait(instance, generation, milliseconds);
+}
+
+void instance_set_layout(kbl_instance *instance, u64 generation, section_layout layout) {
+    stage_layout(instance, generation, layout);
+}
+
+void instance_push(kbl_instance *instance, u64 generation, std::vector<result_item> items) {
+    stage_items(instance, generation, std::move(items));
+}
+
+void instance_set_image(kbl_instance *instance, u64 generation, std::string key, item_image image) {
+    stage_image(instance, generation, image_update{std::move(key), std::move(image)});
+}
+
+void instance_diagnostic(kbl_instance *instance, u64 generation, std::string message) {
+    stage_diagnostic(instance, generation, std::move(message));
+}
+
+void instance_follow_up(kbl_instance *instance, result_action action) {
+    if (follow_up_allowed(instance)) {
+        set_follow_up(instance, std::move(action));
+    }
+}
+
+bool instance_translate(const kbl_instance *instance, const i18n_message &message, std::string *out) {
+    return i18n_translate(instance->domain, message, out);
+}
+
+std::string instance_expand_path(const kbl_instance *instance, std::string_view path) {
+    return paths_expand_home(path, instance->home);
+}
+
+kbl_yaml_doc *instance_yaml_parse(kbl_instance *instance, std::string_view source, config_diagnostic *error) {
+    return track_yaml(instance, yaml_doc_parse(source, error));
+}
+
+kbl_yaml_doc *instance_yaml_load(kbl_instance *instance, std::string_view path, config_diagnostic *error) {
+    return load_yaml(instance, path, error);
+}
+
+void instance_yaml_free(kbl_instance *instance, kbl_yaml_doc *doc) {
+    host_yaml_free(instance, doc);
+}
+
 void instance_query(kbl_instance *instance, u64 generation, std::string_view query, const trigger_hit &hit) {
     set_generation(instance, generation);
 
@@ -835,7 +993,7 @@ void instance_cancel(kbl_instance *instance) {
 }
 
 void instance_visible(kbl_instance *instance, u64 generation, std::vector<std::string> keys) {
-    if (instance->plugin->visible == nullptr) {
+    if (!has_visible(instance)) {
         return;
     }
 
@@ -858,7 +1016,7 @@ void instance_invoke(kbl_instance *instance, std::string action_id, std::string 
 
 // a task dropped by a closed queue wipes its input as it goes
 void instance_submit(kbl_instance *instance, std::string action_id, std::string item_key, SecretBuffer input) {
-    if (instance->plugin->submit == nullptr) {
+    if (!has_submit(instance)) {
         return;
     }
     switch_generation(instance, 0, true);
