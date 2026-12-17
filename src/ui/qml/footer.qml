@@ -16,16 +16,9 @@ Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        height: Theme.border_width
-        color: Theme.border
-    }
-
-    Item {
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
         height: footer.detail_height
         clip: true
+        color: Theme.bg_full_text
 
         Text {
             id: title
@@ -40,7 +33,7 @@ Rectangle {
             elide: Text.ElideRight
             textFormat: Text.PlainText
             font: Theme.font_title
-            color: Theme.fg
+            color: Theme.fg_full_text
         }
         Text {
             id: subtitle
@@ -52,8 +45,17 @@ Rectangle {
             elide: Text.ElideRight
             textFormat: Text.PlainText
             font: Theme.font_subtitle
-            color: Theme.fg_dim
+            color: Theme.fg_full_text_dim
         }
+    }
+
+    // after the block, which would cover it
+    Rectangle {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Theme.border_width
+        color: Theme.border
     }
 
     Item {

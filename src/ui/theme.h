@@ -19,7 +19,10 @@ class Theme final : public QObject {
     Q_PROPERTY(QColor bg_selected MEMBER bg_selected CONSTANT)
     Q_PROPERTY(QColor bg_key MEMBER bg_key CONSTANT)
     Q_PROPERTY(QColor bg_problem MEMBER bg_problem CONSTANT)
+    Q_PROPERTY(QColor bg_full_text MEMBER bg_full_text CONSTANT)
     Q_PROPERTY(QColor fg MEMBER fg CONSTANT)
+    Q_PROPERTY(QColor fg_full_text MEMBER fg_full_text CONSTANT)
+    Q_PROPERTY(QColor fg_full_text_dim MEMBER fg_full_text_dim CONSTANT)
     Q_PROPERTY(QColor fg_dim MEMBER fg_dim CONSTANT)
     Q_PROPERTY(QColor fg_header MEMBER fg_header CONSTANT)
     Q_PROPERTY(QColor fg_problem MEMBER fg_problem CONSTANT)
@@ -86,7 +89,10 @@ public:
     QColor bg_selected;
     QColor bg_key;
     QColor bg_problem;
+    QColor bg_full_text; // the footer's full-text block
     QColor fg;
+    QColor fg_full_text;     // the block's title
+    QColor fg_full_text_dim; // the block's subtitle
     QColor fg_dim;
     QColor fg_header;
     QColor fg_problem;
