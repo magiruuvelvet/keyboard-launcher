@@ -107,12 +107,13 @@ A random or status mode item's completion is the current query unchanged. Tab th
 - An mpv without media reports `media-title` as unavailable. The title then states that nothing is playing.
 - While mpv switches entries, the current playlist entry is not the playing one and `media-title` may still describe the entry being left. The title is then the current entry's name.
 - The status item's title and every entry name leave out a trailing extension listed in `extensions`, together with its dot, compared ASCII case-insensitively.
-- Its only action, "Toggle pause", is an `invoke` that cycles `pause` and returns "keep shown". The re-run query then shows the new state.
+- Its first action, "Toggle pause", is an `invoke` that cycles `pause` and returns "keep shown". The re-run query then shows the new state.
+- With two or more playlist entries, a second action follows, "Remove from playlist", an `invoke` that sends `playlist-remove current` and returns "keep shown". mpv then plays the next entry, or ends playback when none follows.
 - A Next item follows when an entry comes after the current one, then a Previous item when an entry comes before it. Without a current entry, neither appears.
 - With two or more playlist entries, one item per entry follows in playlist order. All items count against the item cap.
 - Next and Previous each carry a single `invoke` action of the same label that sends `playlist-next` or `playlist-prev` without flags and returns "keep shown". Their subtitle is the name of the entry after or before the current one. Their images are the icon theme names `media-skip-forward` and `media-skip-backward`.
 - An entry's name is its `title`, else the last `/`-separated component of its `filename`, else the whole `filename`. An entry item's key is `/playlist/`, its 0-based index, `/` and its `filename`. The `filename` keeps a key bound to one file when the playlist changes between queries. Its title is the name and its subtitle the `filename`. A `filename` below `root` shows relative to it, which leaves out `root` and the `/` after it. The current entry shows the status item's image, the others `video-x-generic`.
-- An entry item's only action, "Jump to", is an `invoke` that sends `playlist-play-index` with the index from its key and returns "keep shown". An entry that moved since the query is not looked up again, and the index then plays whatever entry holds it now.
+- An entry item has two `invoke` actions that return "keep shown". "Jump to" sends `playlist-play-index` and "Remove from playlist" sends `playlist-remove`, each with the index from its key. Removing the current entry behaves as the status item's removal. An entry that moved since the query is not looked up again, and the index then plays or removes whatever entry holds it now.
 
 ### 3.5 Thumbnails
 

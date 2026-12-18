@@ -45,6 +45,7 @@ constexpr kbl_str PAUSE_ID = str_from("pause");
 constexpr kbl_str NEXT_ID = str_from("next");
 constexpr kbl_str PREVIOUS_ID = str_from("previous");
 constexpr kbl_str JUMP_ID = str_from("jump");
+constexpr kbl_str REMOVE_ID = str_from("remove");
 
 constexpr u32 DEFAULT_RANDOM_COUNT = 12;
 constexpr u32 DEFAULT_TIMEOUT_MS = 200;
@@ -494,12 +495,14 @@ void push_status(const mpv_state &s, u64 generation, std::string_view query, u32
     const std::string next_label = str_translate(s.host, s.instance, "Next");
     const std::string previous_label = str_translate(s.host, s.instance, "Previous");
     const std::string jump_label = str_translate(s.host, s.instance, "Jump to");
+    const std::string remove_label = str_translate(s.host, s.instance, "Remove from playlist");
     const std::string_view status_icon = status.paused ? PAUSED_ICON : PLAYING_ICON;
 
-    const kbl_action pause_action = invoke_action(pause_label, &PAUSE_ID);
+    const kbl_action remove_action = invoke_action(remove_label, &REMOVE_ID);
+    const kbl_action status_actions[] = {invoke_action(pause_label, &PAUSE_ID), remove_action};
     const kbl_action next_action = invoke_action(next_label, &NEXT_ID);
     const kbl_action previous_action = invoke_action(previous_label, &PREVIOUS_ID);
-    const kbl_action jump_action = invoke_action(jump_label, &JUMP_ID);
+    const kbl_action entry_actions[] = {invoke_action(jump_label, &JUMP_ID), remove_action};
 
     const std::size_t entry_count = playlist.size() >= 2 ? std::min<std::size_t>(playlist.size(), cap) : 0;
     std::vector<std::string> keys(entry_count); // items point into the keys
@@ -507,8 +510,8 @@ void push_status(const mpv_state &s, u64 generation, std::string_view query, u32
     items.reserve(3 + entry_count);
 
     kbl_item &status_item = items.emplace_back(icon_item(STATUS_KEY, title, subtitle, status_icon));
-    status_item.actions = &pause_action;
-    status_item.action_count = 1;
+    status_item.actions = status_actions;
+    status_item.action_count = playlist.size() >= 2 ? 2 : 1;
 
     // without a current entry, neither neighbor is known
     if (current + 1 < playlist.size()) {
@@ -531,8 +534,8 @@ void push_status(const mpv_state &s, u64 generation, std::string_view query, u32
         kbl_item &entry_item = items.emplace_back(icon_item(
             keys[i], playlist_entry_name(s, entry), below_root(s, entry.filename),
             i == current ? status_icon : VIDEO_ICON));
-        entry_item.actions = &jump_action;
-        entry_item.action_count = 1;
+        entry_item.actions = entry_actions;
+        entry_item.action_count = 2;
     }
 
     // Tab on the unchanged query refreshes the list
@@ -736,15 +739,19 @@ u32 mpv_invoke(void *state, kbl_str action_id, kbl_str item_key) {
         return KBL_INVOKE_KEEP_SHOWN;
     }
 
-    if (id == str_view(JUMP_ID)) {
+    const bool jump = id == str_view(JUMP_ID);
+    if (jump || id == str_view(REMOVE_ID)) {
+        const std::string_view key = str_view(item_key);
+        std::string target = "current";
         std::size_t index = 0;
         std::string_view filename;
-        if (!parse_playlist_key(str_view(item_key), &index, &filename)) {
-            s.host->log(s.instance, str_from("no playlist entry " + std::string{str_view(item_key)}));
+        if (parse_playlist_key(key, &index, &filename)) {
+            target = std::to_string(index);
+        } else if (jump || key != STATUS_KEY) {
+            s.host->log(s.instance, str_from("no playlist entry " + std::string{key}));
             return KBL_INVOKE_KEEP_SHOWN;
         }
-        const std::string index_text = std::to_string(index);
-        const std::string_view command[] = {"playlist-play-index", index_text};
+        const std::string_view command[] = {jump ? "playlist-play-index" : "playlist-remove", target};
         send_command(s, command);
         return KBL_INVOKE_KEEP_SHOWN;
     }

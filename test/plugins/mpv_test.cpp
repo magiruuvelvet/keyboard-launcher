@@ -541,6 +541,9 @@ TEST_CASE("mpv: status mode", "[plugins][mpv]") {
         fake_start(&mpv);
         test_run_plugin_query(&f.rec, "mpv");
         CHECK(keys_of(f.rec) == std::vector<std::string>{"/status"});
+        REQUIRE(f.rec.items.size() == 1);
+        REQUIRE(f.rec.items[0].actions.size() == 1);
+        CHECK(f.rec.items[0].actions[0].label == "Toggle pause");
     }
     SECTION("Next and Previous appear only where the current entry has that neighbor") {
         const auto keys_with = [&f](std::string_view playlist) {
@@ -662,6 +665,8 @@ TEST_CASE("mpv: status mode actions send their command and keep the window shown
     sends(invoke(&session, f.rec.items[1], "Next"), R"(["playlist-next"])");
     sends(invoke(&session, f.rec.items[2], "Previous"), R"(["playlist-prev"])");
     sends(invoke(&session, f.rec.items[5], "Jump to"), R"(["playlist-play-index","2"])");
+    sends(invoke(&session, f.rec.items[0], "Remove from playlist"), R"(["playlist-remove","current"])");
+    sends(invoke(&session, f.rec.items[4], "Remove from playlist"), R"(["playlist-remove","1"])");
     CHECK(f.rec.follow_ups.empty());
 }
 
