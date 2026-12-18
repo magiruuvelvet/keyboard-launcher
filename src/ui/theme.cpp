@@ -204,6 +204,8 @@ Theme::Theme(QObject *parent) : QObject(parent) {
     this->full_text_inset_h = BORDER_WIDTH + FULL_TEXT_PADDING_H;
     this->full_text_inset_v = BORDER_WIDTH + FULL_TEXT_PADDING_V;
 
+    this->line_height_title = text_height(this->font_title);
+    this->line_height_subtitle = text_height(this->font_subtitle);
     this->input_height = text_height(this->font_input) + 2 * INPUT_PADDING_V;
     this->header_height = text_height(this->font_header) + HEADER_PADDING_TOP + HEADER_PADDING_BOTTOM;
     this->list_row_height =

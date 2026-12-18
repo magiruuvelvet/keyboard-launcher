@@ -82,6 +82,8 @@ class Theme final : public QObject {
     Q_PROPERTY(int full_text_inset_h MEMBER full_text_inset_h CONSTANT)
     Q_PROPERTY(int full_text_inset_v MEMBER full_text_inset_v CONSTANT)
     Q_PROPERTY(int full_text_max_lines MEMBER full_text_max_lines CONSTANT)
+    Q_PROPERTY(int line_height_title MEMBER line_height_title CONSTANT)
+    Q_PROPERTY(int line_height_subtitle MEMBER line_height_subtitle CONSTANT)
 
 public:
     QColor bg_window;
@@ -157,6 +159,10 @@ public:
     int full_text_inset_h = 0;
     int full_text_inset_v = 0;
     int footer_height = 0; // the key legend, its top border included
+    // of the primary font alone. as a fixed line height they keep wrapped text from growing with
+    // the metrics of whatever fallback fonts its glyphs pull in
+    int line_height_title = 0;
+    int line_height_subtitle = 0;
 
     // C++ only
     qreal dim_opacity = 1;  // of the other items while the action menu is open

@@ -47,6 +47,8 @@ Window {
             maximumLineCount: Theme.full_text_max_lines
             elide: Text.ElideRight
             textFormat: Text.PlainText
+            lineHeightMode: Text.FixedHeight
+            lineHeight: Theme.line_height_title
             font: Theme.font_title
             color: Theme.fg
         }
@@ -56,6 +58,8 @@ Window {
             maximumLineCount: Theme.full_text_max_lines
             elide: Text.ElideRight
             textFormat: Text.PlainText
+            lineHeightMode: Text.FixedHeight
+            lineHeight: Theme.line_height_subtitle
             font: Theme.font_subtitle
             color: Theme.fg_dim
         }
