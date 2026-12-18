@@ -31,7 +31,7 @@ Revision 3, 2026-12-17. Base specification: [`0001-initial.md`](0001-initial.md)
 ## 4. Lifecycle and threading
 
 - Each instance has one host worker, and the calls `create`, `query`, `visible`, `invoke`, `submit` and `destroy` run on it serially in enqueue order, as in 0001 section 10.4. Their ordering, cancellation and discard rules are those of 0001 sections 10.4 to 10.7.
-- A privileged plugin may run threads of its own, including threads shared by several of its instances, such as one virtual machine thread. Host calls from those threads follow the rules of the "any thread" services of 0001 section 10.3.
+- A privileged plugin may run its own threads, including threads shared by several of its instances, such as one virtual machine thread. Host calls from those threads follow the rules of the "any thread" services of 0001 section 10.3.
 - Everything an instance started is stopped before its `destroy` returns. A thread shared by several instances stops before the `destroy` of the last of them returns, which leaves nothing running across a reload.
 
 ## 5. Host access

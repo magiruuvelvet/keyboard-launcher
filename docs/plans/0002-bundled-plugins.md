@@ -826,4 +826,4 @@ Example trigger: regex `uuidgen(?:\s+(.*))?` with the help completion `uuidgen`.
 - Listing `418 I'm a teapot` in the `status-codes` HTTP table was rejected because HTTP only reserves the code against reuse and defines no meaning for it.
 - Several protocols per `status-codes` instance were rejected because codes such as 250 or 550 mean different things in HTTP and SMTP, and a mixed list needs a protocol marker on every item.
 - A default `protocol` was rejected because an instance would then list HTTP codes behind any trigger without saying so in its configuration.
-- SMTP enhanced status codes (RFC 3463) were rejected because their `class.subject.detail` form needs a filter rule of its own, while the three-digit reply codes share the HTTP rules unchanged.
+- SMTP enhanced status codes (RFC 3463) were rejected because their `class.subject.detail` form needs its own filter rule, while the three-digit reply codes share the HTTP rules unchanged.
