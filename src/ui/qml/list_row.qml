@@ -12,6 +12,7 @@ Item {
     required property string hint_key
     required property bool has_hint
     required property int hint_width
+    required property color hint_color
     required property real row_opacity
     required property string image
     required property int image_width
@@ -68,7 +69,7 @@ Item {
                 elide: Text.ElideMiddle
                 textFormat: Text.PlainText
                 font: Theme.font_footer
-                color: Theme.fg
+                color: row.hint_color
                 text: row.hint
             }
         }

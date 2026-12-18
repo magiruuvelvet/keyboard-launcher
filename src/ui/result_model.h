@@ -20,6 +20,7 @@
 class ImageCache;
 class Theme;
 struct host;
+struct result_item;
 
 // typed value types let qmlsc compile the delegate bindings that read them to C++
 
@@ -158,6 +159,8 @@ class ResultModel final : public QAbstractListModel {
     // implicitWidth is fractional, and layouts round the width they give it, which can fall short
     // of it and elide
     int footer_text_width(const QString &text) const;
+    QString list_hint(const result_item &item) const;
+    bool completes_to_query(const result_item &item) const;
     int list_hint_width(const QString &text) const;
     QList<grid_cell> cells(const result_row &row) const;
 
@@ -175,6 +178,7 @@ public:
         ROLE_HINT_KEY,
         ROLE_HAS_HINT,
         ROLE_HINT_WIDTH,
+        ROLE_HINT_COLOR,
         ROLE_CELLS,
         ROLE_CELL_WIDTH,
         ROLE_CELL_HEIGHT,

@@ -344,7 +344,7 @@ void ResultModel::refresh_footer() {
             // grid cells have no room for the completion that list rows show
             row_place place;
             const bool grid = this->selected_place(&place) && place.grid;
-            if (grid && item->completion == host_query(this->h)) {
+            if (grid && this->completes_to_query(*item)) {
                 next.push_back(hint({KEY_TAB}, LABEL_RERUN));
             } else {
                 footer_hint tab = hint({KEY_TAB}, LABEL_COMPLETE);
@@ -424,6 +424,16 @@ void ResultModel::refresh_scroll_thumb() {
 bool ResultModel::row_selected(const result_row &row, u32 item) const {
     const selection &s = this->shown_selection;
     return s.active && s.instance == row.instance && item == s.item;
+}
+
+// a list row's text beside Tab: "re-run" for a completion equal to the query, which the input
+// already shows, the completion otherwise
+QString ResultModel::list_hint(const result_item &item) const {
+    return this->completes_to_query(item) ? ui_text("footer", LABEL_RERUN) : ui_qstring(item.completion);
+}
+
+bool ResultModel::completes_to_query(const result_item &item) const {
+    return this->h != nullptr && item.completion == host_query(this->h);
 }
 
 // the completion's width on a list row, elided beyond half the room beside the icon, which leaves
@@ -658,13 +668,16 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const {
         case ROLE_BACKGROUND:
             return selected ? t.bg_selected : QColor{Qt::transparent};
         case ROLE_HINT:
-            return selected ? ui_qstring(item->completion) : QString{};
+            return selected ? this->list_hint(*item) : QString{};
         case ROLE_HINT_KEY:
             return key_name(KEY_TAB);
         case ROLE_HAS_HINT:
             return selected && !item->completion.empty();
         case ROLE_HINT_WIDTH:
-            return selected && !item->completion.empty() ? this->list_hint_width(ui_qstring(item->completion)) : 0;
+            return selected && !item->completion.empty() ? this->list_hint_width(this->list_hint(*item)) : 0;
+        case ROLE_HINT_COLOR:
+            // muted like the footer's labels, a completion is item text
+            return item != nullptr && this->completes_to_query(*item) ? t.fg_dim : t.fg;
         case ROLE_CELLS:
             return QVariant::fromValue(row.kind == row_kind::grid_row ? this->cells(row) : QList<grid_cell>{});
         case ROLE_CELL_WIDTH:
@@ -701,6 +714,7 @@ QHash<int, QByteArray> ResultModel::roleNames() const {
         {ROLE_HINT_KEY, "hint_key"},
         {ROLE_HAS_HINT, "has_hint"},
         {ROLE_HINT_WIDTH, "hint_width"},
+        {ROLE_HINT_COLOR, "hint_color"},
         {ROLE_CELLS, "cells"},
         {ROLE_CELL_WIDTH, "cell_width"},
         {ROLE_CELL_HEIGHT, "cell_height"},

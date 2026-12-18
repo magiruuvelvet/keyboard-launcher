@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 52, 2026-12-18. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 53, 2026-12-18. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -217,7 +217,7 @@ An instance has one or more triggers, evaluated in declared order. The first mat
 - Diagnostic rows (section 7.6) are never selected. Navigation skips them, and a click on one does nothing.
 - With `mouse.pointer_events` disabled (section 8.2), the pointer has no effect beyond the query input and closing the action menu. Left presses and drags in the query input work as above, and a middle click whose press and release both land on it pastes under `mouse.middle_click_paste`. Hover, clicks on items and menu entries, and the wheel do nothing. A press outside the open action menu still closes it, with no other effect.
 - While any row is shown and the action menu is closed, a footer lists the keys that apply, in this order: Enter with the label of the selected item's first action if it has actions, Tab if it has a completion, Alt and Menu if it has more than one action, and Esc always. Without rows there is no footer.
-- A selected list item with a completion shows it next to the Tab key on its row, and the footer labels Tab "complete".
+- A selected list item with a completion shows it next to the Tab key on its row, and the footer labels Tab "complete". A completion equal to the query shows "re-run" instead, as the query is already in the input.
 - For a selected grid item, the footer shows the completion itself next to Tab, since cells have no room for it. It takes the width the other hints leave, eliding in the middle, but never less than the width of "complete". A completion equal to the query shows "re-run" instead, as the query is already in the input.
 - While the selected item's title or subtitle is elided in its row or cell, the footer shows both whole in a block above the key legend, at once and without animation, also while the action menu is open. Otherwise the block is absent. It follows the selection and its item's text as results change. Pointer hover selects items, which makes the block serve pointer and keyboard alike.
 - The block spans the window's width, with a line above it and another between it and the key legend. Title and subtitle wrap at word boundaries, or anywhere within a word longer than a line, and each shows at most 4 lines, the last one elided. Every line takes the line height of the window font at its size, whatever fallback fonts its glyphs come from. The block's height therefore depends only on its line counts.
