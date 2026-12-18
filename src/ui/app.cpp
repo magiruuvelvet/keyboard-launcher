@@ -129,7 +129,8 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
       footer_title(window_part<QQuickItem>(window, "footer_title")),
       footer_subtitle(window_part<QQuickItem>(window, "footer_subtitle")),
       key_filter(window, this->menu, this->label, this) {
-    this->model->set_text_probe(window_part<QQuickItem>(window, "footer_probe"));
+    this->model->set_text_probes(
+        window_part<QQuickItem>(window, "footer_probe"), window_part<QQuickItem>(window, "diagnostic_probe"));
     this->window->setTitle(QStringLiteral("keyboard-launcher"));
     this->window->setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
 

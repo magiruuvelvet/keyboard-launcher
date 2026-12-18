@@ -170,7 +170,7 @@ void ResultModel::build(std::vector<result_row> *next, std::vector<int> *next_he
                 break;
             case row_kind::diagnostic: {
                 const std::string *text = diagnostic_at(this->h, row.instance, row.index);
-                height = t.diagnostic_height(text != nullptr ? ui_qstring(*text) : QString{}, this->width);
+                height = this->diagnostic_height(text != nullptr ? ui_qstring(*text) : QString{});
                 break;
             }
             case row_kind::list_item:
@@ -445,17 +445,36 @@ int ResultModel::list_hint_width(const QString &text) const {
     return std::min(this->footer_text_width(text), std::max(room / 2, 0));
 }
 
-void ResultModel::set_text_probe(QQuickItem *probe) {
-    this->probe = probe;
+void ResultModel::set_text_probes(QQuickItem *footer, QQuickItem *diagnostic) {
+    this->footer_probe = footer;
+    this->diagnostic_probe = diagnostic;
 }
 
-// a Text lays out as soon as its text changes, its implicitWidth reads back at once
+// a Text lays out as soon as its text or width changes, its implicit size reads back at once
 int ResultModel::footer_text_width(const QString &text) const {
-    if (this->probe == nullptr) {
+    if (this->footer_probe == nullptr) {
         return 0;
     }
-    this->probe->setProperty("text", text);
-    return static_cast<int>(std::ceil(this->probe->implicitWidth()));
+    this->footer_probe->setProperty("text", text);
+    return static_cast<int>(std::ceil(this->footer_probe->implicitWidth()));
+}
+
+int ResultModel::diagnostic_height(const QString &text) const {
+    const Theme &t = *this->theme;
+    int lines = 0;
+    if (this->diagnostic_probe != nullptr) {
+        // mirrors the row layout of diagnostic_row.qml
+        const int text_width = this->width -
+                               2 * t.border_width -
+                               2 * t.row_margin -
+                               t.diagnostic_bar -
+                               t.diagnostic_padding_left -
+                               t.diagnostic_padding_right;
+        this->diagnostic_probe->setWidth(std::max(text_width, 1));
+        this->diagnostic_probe->setProperty("text", text);
+        lines = static_cast<int>(std::ceil(this->diagnostic_probe->implicitHeight()));
+    }
+    return lines + 2 * t.diagnostic_padding_v + t.diagnostic_gap;
 }
 
 QList<grid_cell> ResultModel::cells(const result_row &row) const {

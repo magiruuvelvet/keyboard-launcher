@@ -2,9 +2,6 @@
 
 #include <QFontMetricsF>
 #include <QGuiApplication>
-#include <QTextLayout>
-#include <QTextLine>
-#include <QTextOption>
 
 #include <algorithm>
 #include <cmath>
@@ -216,31 +213,4 @@ Theme::Theme(QObject *parent) : QObject(parent) {
         std::max(text_height(this->font_title), text_height(this->font_footer)) + 2 * MENU_ROW_PADDING_V;
     const int key_height = text_height(this->font_key) + 2 * KEY_PADDING_V;
     this->footer_height = BORDER_WIDTH + std::max(key_height, text_height(this->font_footer)) + 2 * FOOTER_PADDING_V;
-}
-
-int Theme::diagnostic_height(const QString &text, int window_width) const {
-    const int text_width = window_width -
-                           2 * BORDER_WIDTH -
-                           2 * ROW_MARGIN -
-                           DIAGNOSTIC_BAR -
-                           DIAGNOSTIC_PADDING_LEFT -
-                           DIAGNOSTIC_PADDING_RIGHT;
-
-    // the same wrapping as the delegate's Text, which lays out with design metrics unless it uses
-    // Text.NativeRendering
-    QTextLayout layout{text, this->font_diagnostic};
-    QTextOption option;
-    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-    option.setUseDesignMetrics(true);
-    layout.setTextOption(option);
-    qreal height = 0;
-    layout.beginLayout();
-    for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
-        line.setLineWidth(std::max(text_width, 1));
-        height += line.height();
-    }
-    layout.endLayout();
-
-    const int lines_height = std::max(static_cast<int>(std::ceil(height)), text_height(this->font_diagnostic));
-    return lines_height + 2 * DIAGNOSTIC_PADDING_V + DIAGNOSTIC_GAP;
 }

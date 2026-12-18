@@ -10,16 +10,6 @@ Rectangle {
     required property int detail_height
     readonly property Item title_text: title
     readonly property Item subtitle_text: subtitle
-    readonly property Item probe_text: probe
-
-    // C++ measures footer font texts with it, which a Text's own layout matches whatever metrics and
-    // device pixel ratio apply
-    Text {
-        id: probe
-        visible: false
-        textFormat: Text.PlainText
-        font: Theme.font_footer
-    }
 
     color: Theme.bg_window
 

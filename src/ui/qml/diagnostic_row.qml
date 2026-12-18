@@ -27,7 +27,7 @@ Item {
             color: Theme.problem_bar
         }
 
-        // wraps like Theme::diagnostic_height measures
+        // wraps like main.qml's diagnostic_probe_text
         Text {
             anchors.fill: parent
             anchors.leftMargin: Theme.diagnostic_bar

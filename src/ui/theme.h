@@ -184,9 +184,6 @@ public:
     // reads the default application font, which needs the QGuiApplication
     explicit Theme(QObject *parent = nullptr);
 
-    // a diagnostic row's height for text wrapped at the row width of a window this wide
-    int diagnostic_height(const QString &text, int window_width) const;
-
     Theme(const Theme &) = delete;
     Theme &operator=(const Theme &) = delete;
 };

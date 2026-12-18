@@ -18,7 +18,8 @@ Window {
     readonly property Item result_list: list
     readonly property Item footer_title: footer.title_text
     readonly property Item footer_subtitle: footer.subtitle_text
-    readonly property Item footer_probe: footer.probe_text
+    readonly property Item footer_probe: footer_probe_text
+    readonly property Item diagnostic_probe: diagnostic_probe_text
 
     visible: false
     color: "transparent"
@@ -37,6 +38,21 @@ Window {
         target: root.results
         property: "view_content_height"
         value: list.contentHeight
+    }
+
+    // C++ measures texts for delegates with these, set up like the delegates' own
+    Text {
+        id: footer_probe_text
+        visible: false
+        textFormat: Text.PlainText
+        font: Theme.font_footer
+    }
+    Text {
+        id: diagnostic_probe_text
+        visible: false
+        textFormat: Text.PlainText
+        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+        font: Theme.font_diagnostic
     }
 
     MultiEffect {

@@ -118,7 +118,9 @@ class ResultModel final : public QAbstractListModel {
 
     const Theme *theme;
     ImageCache *images;
-    QPointer<QQuickItem> probe; // a hidden Text in the footer font, owned by the window
+    // hidden Texts owned by the window, set up like the delegates' own
+    QPointer<QQuickItem> footer_probe;
+    QPointer<QQuickItem> diagnostic_probe;
     const host *h = nullptr;
     std::vector<result_row> rows;
     std::vector<int> heights; // per row
@@ -159,6 +161,8 @@ class ResultModel final : public QAbstractListModel {
     // implicitWidth is fractional, and layouts round the width they give it, which can fall short
     // of it and elide
     int footer_text_width(const QString &text) const;
+    // a diagnostic row's height for text wrapped at the row's width. paddings alone without a probe
+    int diagnostic_height(const QString &text) const;
     QString list_hint(const result_item &item) const;
     bool completes_to_query(const result_item &item) const;
     int list_hint_width(const QString &text) const;
@@ -192,8 +196,8 @@ public:
     // images outlives the model
     explicit ResultModel(const Theme *theme, ImageCache *images, QObject *parent = nullptr);
 
-    // probe is a hidden Text in the footer font, read back to measure the texts that hints elide
-    void set_text_probe(QQuickItem *probe);
+    // hidden Texts read back to measure texts in the footer font and diagnostic rows
+    void set_text_probes(QQuickItem *footer, QQuickItem *diagnostic);
 
     // rebuilds every row for a window of the frame width and height cap
     void reset(const host *h, int width, int max_height);
