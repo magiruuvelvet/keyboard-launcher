@@ -40,10 +40,17 @@ struct footer_hint final {
     QML_VALUE_TYPE(footer_hint)
     Q_PROPERTY(QList<footer_part> keys MEMBER keys)
     Q_PROPERTY(QString label MEMBER label)
+    Q_PROPERTY(QString detail MEMBER detail)
+    Q_PROPERTY(bool has_detail MEMBER has_detail)
+    Q_PROPERTY(int detail_width MEMBER detail_width)
 
 public:
     QList<footer_part> keys;
     QString label;
+    // item text shown in place of the label, elided down to the label's width
+    QString detail;
+    bool has_detail = false;
+    int detail_width = 0; // see Theme::footer_text_width
 
     bool operator==(const footer_hint &) const = default;
 };

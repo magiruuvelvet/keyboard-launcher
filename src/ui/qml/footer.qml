@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 
 // the full-text block above the key legend. C++ sets its texts, reads back what they measured and
 // sets detail_height, 0 hides the block
@@ -77,24 +78,25 @@ Rectangle {
             color: Theme.border
         }
 
-        Row {
-            anchors.left: parent.left
+        RowLayout {
+            anchors.fill: parent
             anchors.leftMargin: Theme.footer_padding_h
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.rightMargin: Theme.footer_padding_h
             spacing: Theme.footer_gap
 
             Repeater {
                 model: footer.hints
 
-                delegate: Row {
+                // its width range follows from its items, and only a detail fills
+                delegate: RowLayout {
                     id: entry
 
                     required property footer_hint modelData
 
+                    Layout.fillWidth: entry.modelData.has_detail
                     spacing: Theme.key_label_gap
 
                     Row {
-                        anchors.verticalCenter: parent.verticalCenter
                         spacing: Theme.key_separator_gap
 
                         Repeater {
@@ -123,13 +125,33 @@ Rectangle {
                             }
                         }
                     }
+                    // measures the detail's minimum width while hidden
                     Text {
-                        anchors.verticalCenter: parent.verticalCenter
+                        id: label
+                        visible: !entry.modelData.has_detail
                         font: Theme.font_footer
                         color: Theme.fg_dim
                         text: entry.modelData.label
                     }
+                    Text {
+                        id: detail
+                        visible: entry.modelData.has_detail
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: label.implicitWidth
+                        Layout.preferredWidth: entry.modelData.detail_width
+                        Layout.maximumWidth: entry.modelData.detail_width
+                        elide: Text.ElideMiddle
+                        textFormat: Text.PlainText
+                        font: Theme.font_footer
+                        color: Theme.fg
+                        text: entry.modelData.detail
+                    }
                 }
+            }
+
+            // takes the room no hint wants, which keeps the hints packed to the left
+            Item {
+                Layout.fillWidth: true
             }
         }
     }

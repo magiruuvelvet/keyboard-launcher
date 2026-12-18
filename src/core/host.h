@@ -127,6 +127,10 @@ void host_window_visible(host *h, bool visible);
 // keeps prompt input from ever becoming the query
 void host_set_query(host *h, std::string_view query);
 
+// the query of the current generation, also while prompt mode hides it. valid until the next host
+// call
+std::string_view host_query(const host *h);
+
 // the items of an instance's section that are shown or within the view's margin, as indices in
 // display order. enqueues a visible call when their keys differ from the last set sent for the
 // section's generation. indices past the section are ignored

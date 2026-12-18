@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 51, 2026-12-17. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 52, 2026-12-18. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -217,7 +217,8 @@ An instance has one or more triggers, evaluated in declared order. The first mat
 - Diagnostic rows (section 7.6) are never selected. Navigation skips them, and a click on one does nothing.
 - With `mouse.pointer_events` disabled (section 8.2), the pointer has no effect beyond the query input and closing the action menu. Left presses and drags in the query input work as above, and a middle click whose press and release both land on it pastes under `mouse.middle_click_paste`. Hover, clicks on items and menu entries, and the wheel do nothing. A press outside the open action menu still closes it, with no other effect.
 - While any row is shown and the action menu is closed, a footer lists the keys that apply, in this order: Enter with the label of the selected item's first action if it has actions, Tab if it has a completion, Alt and Menu if it has more than one action, and Esc always. Without rows there is no footer.
-- A selected list item with a completion shows it next to the Tab key on its row.
+- A selected list item with a completion shows it next to the Tab key on its row, and the footer labels Tab "complete".
+- For a selected grid item, the footer shows the completion itself next to Tab, since cells have no room for it. It takes the width the other hints leave, eliding in the middle, but never less than the width of "complete". A completion equal to the query shows "re-run" instead, as the query is already in the input.
 - While the selected item's title or subtitle is elided in its row or cell, the footer shows both whole in a block above the key legend, at once and without animation, also while the action menu is open. Otherwise the block is absent. It follows the selection and its item's text as results change. Pointer hover selects items, which makes the block serve pointer and keyboard alike.
 - The block spans the window's width, with a line above it and another between it and the key legend. Title and subtitle wrap at word boundaries, or anywhere within a word longer than a line, and each shows at most 4 lines, the last one elided. Every line takes the line height of the window font at its size, whatever fallback fonts its glyphs come from. The block's height therefore depends only on its line counts.
 - The block grows the window by its height and never covers a row. A window at `window.max_height` stays there, and the result area gives up the block's height instead, at most all of it, scrolling the selected item back into view when it changes.
@@ -546,6 +547,9 @@ The bundled `desktop-entries` plugin ([`0002-bundled-plugins.md`](0002-bundled-p
 - A full-text popup below the selected item, shown after a 400 ms rest, was rejected because it covered the next row or grid row.
 - A footer block that shrinks the result view below the height cap was rejected because the rows jumped by its height whenever the selection moved between elided and unelided items.
 - A footer block that overlays the bottom of the result area was rejected because it hid rows, the selected item's own texts included.
+- Grid completions in the footer for list items too were rejected because the row already shows them.
+- Grid completions in the full-text block were rejected because the block would come and go with every selection move, resizing the window.
+- "complete to" before a grid completion in the footer was rejected because the words take the room the completion needs.
 - Expanding the selected cell in place was rejected because the result area clips it in the last shown row.
 - Scrolling elided text as a marquee was rejected because it is animation and slow to read.
 - A draggable scroll thumb with a clickable track was rejected because pointer dragging does not scroll, and the wheel and keyboard already reach every row.

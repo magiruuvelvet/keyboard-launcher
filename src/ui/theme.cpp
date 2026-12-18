@@ -88,6 +88,8 @@ constexpr int DIAGNOSTIC_GAP = 2; // below each diagnostic
 constexpr int FOOTER_PADDING_H = 14;
 constexpr int FOOTER_PADDING_V = 7;
 constexpr int FOOTER_GAP = 18; // between hints
+// wider than any footer text, which then measures on one line. QTextLine widths are 26.6 fixed point
+constexpr qreal MEASURE_WIDTH = 1 << 20;
 // the menu frame fits its widest row within these, longer labels elide
 constexpr int MENU_MIN_WIDTH = 260;
 constexpr int MENU_MAX_WIDTH = 480;
@@ -243,4 +245,22 @@ int Theme::diagnostic_height(const QString &text, int window_width) const {
 
     const int lines_height = std::max(static_cast<int>(std::ceil(height)), text_height(this->font_diagnostic));
     return lines_height + 2 * DIAGNOSTIC_PADDING_V + DIAGNOSTIC_GAP;
+}
+
+int Theme::footer_text_width(const QString &text) const {
+    // measured like the delegate's Text, see diagnostic_height
+    QTextLayout layout{text, this->font_footer};
+    QTextOption option;
+    option.setWrapMode(QTextOption::NoWrap);
+    option.setUseDesignMetrics(true);
+    layout.setTextOption(option);
+    qreal width = 0;
+    layout.beginLayout();
+    for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+        // a line lays out only once given a width
+        line.setLineWidth(MEASURE_WIDTH);
+        width = std::max(width, line.naturalTextWidth());
+    }
+    layout.endLayout();
+    return static_cast<int>(std::ceil(width));
 }

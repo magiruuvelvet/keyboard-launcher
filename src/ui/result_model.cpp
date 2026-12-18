@@ -29,6 +29,7 @@ constexpr std::string_view KEY_ALT = "Alt";
 constexpr std::string_view KEY_MENU = "Menu";
 constexpr std::string_view KEY_ESC = "Esc";
 constexpr std::string_view LABEL_COMPLETE = "complete";
+constexpr std::string_view LABEL_RERUN = "re-run";
 constexpr std::string_view LABEL_ACTIONS = "actions";
 constexpr std::string_view LABEL_HIDE = "hide";
 constexpr std::string_view LABEL_RUN_ACTION = "run action";
@@ -339,7 +340,20 @@ void ResultModel::refresh_footer() {
             next.push_back(hint_text({KEY_ENTER}, ui_qstring(item->actions.front().label)));
         }
         if (item != nullptr && !item->completion.empty()) {
-            next.push_back(hint({KEY_TAB}, LABEL_COMPLETE));
+            // grid cells have no room for the completion that list rows show
+            row_place place;
+            const bool grid = this->selected_place(&place) && place.grid;
+            if (grid && item->completion == host_query(this->h)) {
+                next.push_back(hint({KEY_TAB}, LABEL_RERUN));
+            } else {
+                footer_hint tab = hint({KEY_TAB}, LABEL_COMPLETE);
+                if (grid) {
+                    tab.detail = ui_qstring(item->completion);
+                    tab.has_detail = true;
+                    tab.detail_width = this->theme->footer_text_width(tab.detail);
+                }
+                next.push_back(std::move(tab));
+            }
         }
         if (item != nullptr && item->actions.size() > 1) {
             next.push_back(hint({KEY_ALT, KEY_MENU}, LABEL_ACTIONS));

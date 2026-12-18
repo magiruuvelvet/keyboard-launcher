@@ -187,6 +187,10 @@ public:
     // a diagnostic row's height for text wrapped at the row width of a window this wide
     int diagnostic_height(const QString &text, int window_width) const;
 
+    // a footer text's unelided width, rounded up. a Text's implicitWidth is fractional, and
+    // layouts round the width they give it, which can fall short of it and elide
+    int footer_text_width(const QString &text) const;
+
     Theme(const Theme &) = delete;
     Theme &operator=(const Theme &) = delete;
 };

@@ -664,6 +664,10 @@ void host_set_query(host *h, std::string_view query) {
     start_generation(h);
 }
 
+std::string_view host_query(const host *h) {
+    return h->query;
+}
+
 bool host_shown(const host *h) {
     return h->shown;
 }
