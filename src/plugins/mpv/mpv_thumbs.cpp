@@ -1,8 +1,8 @@
 #include "plugins/mpv/mpv_thumbs.h"
 
-#include "core/plugin_abi.h"
 #include "core/str.h"
 #include "core/types.h"
+#include "plugin_abi.h"
 #include "plugins/mpv/mpv_library.h"
 
 #include <libffmpegthumbnailer/videothumbnailerc.h>

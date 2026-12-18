@@ -1,8 +1,8 @@
 #pragma once
 
 #include "core/config.h"
-#include "core/plugin_abi.h"
 #include "core/types.h"
+#include "plugin_abi.h"
 
 #include <string>
 #include <string_view>

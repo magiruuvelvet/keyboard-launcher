@@ -1,7 +1,7 @@
 /* a plugin written in C, checking that the ABI header compiles as C and that both languages agree
  * on the layout */
 
-#include "core/plugin_abi.h"
+#include "plugin_abi.h"
 
 #include <string.h>
 

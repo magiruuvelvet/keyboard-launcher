@@ -8,7 +8,7 @@ function(kbd_launcher_test_plugin variant)
         PREFIX ""
         OUTPUT_NAME fixture-${variant}
         LIBRARY_OUTPUT_DIRECTORY "${test_plugin_dir}"
-        C_STANDARD 11
+        C_STANDARD 99
         C_STANDARD_REQUIRED ON
         C_EXTENSIONS OFF
     )
@@ -135,7 +135,7 @@ endif()
 
 set_target_properties(kbd_launcher_tests PROPERTIES
     OUTPUT_NAME kbd-launcher-tests
-    C_STANDARD 11
+    C_STANDARD 99
     C_STANDARD_REQUIRED ON
     C_EXTENSIONS OFF
 )

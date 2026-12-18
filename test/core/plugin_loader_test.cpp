@@ -1,8 +1,8 @@
 #include "core/paths.h"
-#include "core/plugin_abi.h"
 #include "core/plugin_loader.h"
 #include "core/str.h"
 #include "core/types.h"
+#include "plugin_abi.h"
 
 #include "test_scratch.h"
 

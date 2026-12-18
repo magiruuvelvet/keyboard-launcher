@@ -1,8 +1,8 @@
 #include "core/i18n.h"
 
 #include "core/log.h"
-#include "core/plugin_abi.h"
 #include "core/str.h"
+#include "plugin_abi.h"
 
 #include <fmt/format.h>
 

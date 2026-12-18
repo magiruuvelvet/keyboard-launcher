@@ -1,6 +1,6 @@
 #include "core/i18n.h"
-#include "core/plugin_abi.h"
 #include "core/types.h"
+#include "plugin_abi.h"
 
 #include <catch2/catch_test_macros.hpp>
 

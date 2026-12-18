@@ -1,11 +1,11 @@
-/* plugin ABI, plain C, compiles as C11 and as C++20. the only core header plugins include.
+/* keyboard launcher plugin ABI, plain C99.
  *
  * memory is never freed by the side that did not allocate it. data passed host to plugin is
  * valid for the duration of the call unless stated otherwise. data passed plugin to host is
  * copied before the call returns. any change to this file increments KBL_ABI_VERSION. */
 
-#ifndef KBD_LAUNCHER_CORE_PLUGIN_ABI_H
-#define KBD_LAUNCHER_CORE_PLUGIN_ABI_H
+#ifndef KBD_LAUNCHER_PLUGIN_ABI_H
+#define KBD_LAUNCHER_PLUGIN_ABI_H
 
 #include <stdbool.h>
 #include <stddef.h>

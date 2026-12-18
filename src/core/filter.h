@@ -1,7 +1,7 @@
 #pragma once
 
-#include "core/plugin_abi.h"
 #include "core/types.h"
+#include "plugin_abi.h"
 
 // the bundled-plugin filter rule: every term of filter, split on ASCII whitespace, occurs in one of
 // fields, folding ASCII letters only. an empty filter matches. strings are read by length, a null

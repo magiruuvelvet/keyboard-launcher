@@ -4,10 +4,10 @@
 #include "core/env.h"
 #include "core/ipc.h"
 #include "core/paths.h"
-#include "core/plugin_abi.h"
 #include "core/results.h"
 #include "core/selection.h"
 #include "core/types.h"
+#include "plugin_abi.h"
 
 #include <memory>
 #include <span>

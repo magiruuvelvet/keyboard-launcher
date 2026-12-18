@@ -3,12 +3,12 @@
 #include "core/filter.h"
 #include "core/i18n.h"
 #include "core/paths.h"
-#include "core/plugin_abi.h"
 #include "core/plugin_loader.h"
 #include "core/results.h"
 #include "core/str.h"
 #include "core/types.h"
 #include "core/yaml_doc.h"
+#include "plugin_abi.h"
 
 #include <catch2/catch_test_macros.hpp>
 

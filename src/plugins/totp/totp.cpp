@@ -1,6 +1,6 @@
-#include "core/plugin_abi.h"
 #include "core/str.h"
 #include "core/types.h"
+#include "plugin_abi.h"
 #include "plugins/totp/totp_db.h"
 #include "plugins/totp/totp_file.h"
 #include "plugins/totp/totp_otp.h"

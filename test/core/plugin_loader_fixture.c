@@ -1,7 +1,7 @@
 /* plugin library for the loader tests, built once per variant. KBL_TEST_NO_ENTRY leaves the entry
  * symbol out */
 
-#include "core/plugin_abi.h"
+#include "plugin_abi.h"
 
 #include <stddef.h>
 

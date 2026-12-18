@@ -1,6 +1,6 @@
-#include "core/plugin_abi.h"
 #include "core/str.h"
 #include "core/types.h"
+#include "plugin_abi.h"
 
 #include <unicode/uchar.h>
 #include <unicode/umachine.h>

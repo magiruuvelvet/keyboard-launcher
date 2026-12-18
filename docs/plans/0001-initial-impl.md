@@ -11,7 +11,7 @@ Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bu
 - `src/core` holds the host logic, including the plugin system, and is free of Qt.
 - `src/plugins/<name>` holds the bundled plugin libraries and is free of Qt.
 - `src/builtins` holds the privileged plugins, linked into the host as the static `kbd_launcher_builtins`, and is free of Qt.
-- Bundled plugin libraries include `core/plugin_abi.h` and may also use the header-only `core/types.h` and the inline helpers of `core/str.h`. They link no core library. Out-of-tree plugins get `plugin_abi.h` alone.
+- Bundled plugin libraries include `plugin_abi.h` and may also use the header-only `core/types.h` and the inline helpers of `core/str.h`. They link no core library. Out-of-tree plugins get `plugin_abi.h` alone.
 - `src/ui` is the Qt GUI application, with `src/ui/main.cpp` as the Qt entry point. It is the only module that converts between Qt and C++ types.
 - Core does not depend on `builtin`. `main()` passes the privileged plugins, `builtin` among them, to `config_load` and to the host, which uses them on every reload.
 

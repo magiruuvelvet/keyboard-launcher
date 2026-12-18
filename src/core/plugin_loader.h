@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/plugin_abi.h"
+#include "plugin_abi.h"
 
 #include <memory>
 #include <span>

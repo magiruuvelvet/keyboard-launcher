@@ -1,7 +1,7 @@
-#include "core/plugin_abi.h"
 #include "core/str.h"
 #include "core/types.h"
 #include "core/utf8.h"
+#include "plugin_abi.h"
 #include "plugins/pass/pass_entry.h"
 
 #include <gio/gio.h>

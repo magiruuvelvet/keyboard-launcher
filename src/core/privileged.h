@@ -2,8 +2,8 @@
 
 #include "core/config.h"
 #include "core/instance.h"
-#include "core/plugin_abi.h"
 #include "core/types.h"
+#include "plugin_abi.h"
 
 #include <optional>
 #include <span>

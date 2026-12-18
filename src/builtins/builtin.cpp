@@ -5,12 +5,12 @@
 #include "core/filter.h"
 #include "core/i18n.h"
 #include "core/instance.h"
-#include "core/plugin_abi.h"
 #include "core/privileged.h"
 #include "core/results.h"
 #include "core/str.h"
 #include "core/types.h"
 #include "core/yaml_doc.h"
+#include "plugin_abi.h"
 
 #include <fmt/format.h>
 

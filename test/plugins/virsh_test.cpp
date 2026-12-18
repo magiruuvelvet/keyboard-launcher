@@ -1,7 +1,7 @@
-#include "core/plugin_abi.h"
 #include "core/results.h"
 #include "core/str.h"
 #include "core/types.h"
+#include "plugin_abi.h"
 #include "test_plugin.h"
 #include "test_scratch.h"
 

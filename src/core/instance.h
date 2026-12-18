@@ -3,12 +3,12 @@
 #include "core/catalog.h"
 #include "core/config.h"
 #include "core/i18n.h"
-#include "core/plugin_abi.h"
 #include "core/results.h"
 #include "core/secret.h"
 #include "core/trigger.h"
 #include "core/types.h"
 #include "core/wake.h"
+#include "plugin_abi.h"
 
 #include <memory>
 #include <optional>

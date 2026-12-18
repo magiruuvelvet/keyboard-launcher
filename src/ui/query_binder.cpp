@@ -1,6 +1,6 @@
 #include "ui/query_binder.h"
 
-#include "core/plugin_abi.h"
+#include "plugin_abi.h"
 
 #include <QMetaMethod>
 #include <QMetaObject>

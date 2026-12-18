@@ -1,10 +1,10 @@
 #include "core/instance.h"
 #include "core/paths.h"
-#include "core/plugin_abi.h"
 #include "core/results.h"
 #include "core/str.h"
 #include "core/trigger.h"
 #include "core/types.h"
+#include "plugin_abi.h"
 #include "test_scratch.h"
 
 #include <catch2/catch_test_macros.hpp>
