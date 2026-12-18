@@ -11,6 +11,7 @@ Item {
     required property string hint
     required property string hint_key
     required property bool has_hint
+    required property int hint_width
     required property real row_opacity
     required property string image
     required property int image_width
@@ -62,7 +63,10 @@ Item {
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
+                width: row.hint_width
                 visible: row.has_hint
+                elide: Text.ElideMiddle
+                textFormat: Text.PlainText
                 font: Theme.font_footer
                 color: Theme.fg
                 text: row.hint

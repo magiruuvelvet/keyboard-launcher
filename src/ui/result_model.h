@@ -8,6 +8,8 @@
 #include <QColor>
 #include <QHash>
 #include <QList>
+#include <QPointer>
+#include <QQuickItem>
 #include <QString>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
@@ -50,7 +52,7 @@ public:
     // item text shown in place of the label, elided down to the label's width
     QString detail;
     bool has_detail = false;
-    int detail_width = 0; // see Theme::footer_text_width
+    int detail_width = 0; // see ResultModel::footer_text_width
 
     bool operator==(const footer_hint &) const = default;
 };
@@ -115,6 +117,7 @@ class ResultModel final : public QAbstractListModel {
 
     const Theme *theme;
     ImageCache *images;
+    QPointer<QQuickItem> probe; // a hidden Text in the footer font, owned by the window
     const host *h = nullptr;
     std::vector<result_row> rows;
     std::vector<int> heights; // per row
@@ -151,6 +154,11 @@ class ResultModel final : public QAbstractListModel {
     void all_rows_changed();
     void images_ready();
     bool row_selected(const result_row &row, u32 item) const;
+    // the unelided width of text in the footer font, rounded up. 0 without a probe. a Text's
+    // implicitWidth is fractional, and layouts round the width they give it, which can fall short
+    // of it and elide
+    int footer_text_width(const QString &text) const;
+    int list_hint_width(const QString &text) const;
     QList<grid_cell> cells(const result_row &row) const;
 
 public:
@@ -166,6 +174,7 @@ public:
         ROLE_HINT,
         ROLE_HINT_KEY,
         ROLE_HAS_HINT,
+        ROLE_HINT_WIDTH,
         ROLE_CELLS,
         ROLE_CELL_WIDTH,
         ROLE_CELL_HEIGHT,
@@ -178,6 +187,9 @@ public:
 
     // images outlives the model
     explicit ResultModel(const Theme *theme, ImageCache *images, QObject *parent = nullptr);
+
+    // probe is a hidden Text in the footer font, read back to measure the texts that hints elide
+    void set_text_probe(QQuickItem *probe);
 
     // rebuilds every row for a window of the frame width and height cap
     void reset(const host *h, int width, int max_height);

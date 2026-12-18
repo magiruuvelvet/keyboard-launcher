@@ -18,6 +18,7 @@ Window {
     readonly property Item result_list: list
     readonly property Item footer_title: footer.title_text
     readonly property Item footer_subtitle: footer.subtitle_text
+    readonly property Item footer_probe: footer.probe_text
 
     visible: false
     color: "transparent"

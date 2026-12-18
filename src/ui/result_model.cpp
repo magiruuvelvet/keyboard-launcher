@@ -13,6 +13,7 @@
 #include <QString>
 
 #include <algorithm>
+#include <cmath>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -350,7 +351,7 @@ void ResultModel::refresh_footer() {
                 if (grid) {
                     tab.detail = ui_qstring(item->completion);
                     tab.has_detail = true;
-                    tab.detail_width = this->theme->footer_text_width(tab.detail);
+                    tab.detail_width = this->footer_text_width(tab.detail);
                 }
                 next.push_back(std::move(tab));
             }
@@ -423,6 +424,28 @@ void ResultModel::refresh_scroll_thumb() {
 bool ResultModel::row_selected(const result_row &row, u32 item) const {
     const selection &s = this->shown_selection;
     return s.active && s.instance == row.instance && item == s.item;
+}
+
+// the completion's width on a list row, elided beyond half the room beside the icon, which leaves
+// the other half and the key cap's to the title and subtitle
+int ResultModel::list_hint_width(const QString &text) const {
+    const Theme &t = *this->theme;
+    const int room =
+        this->width - 2 * t.border_width - 2 * t.row_margin - 2 * t.row_padding_h - t.icon_size - 2 * t.row_spacing;
+    return std::min(this->footer_text_width(text), std::max(room / 2, 0));
+}
+
+void ResultModel::set_text_probe(QQuickItem *probe) {
+    this->probe = probe;
+}
+
+// a Text lays out as soon as its text changes, its implicitWidth reads back at once
+int ResultModel::footer_text_width(const QString &text) const {
+    if (this->probe == nullptr) {
+        return 0;
+    }
+    this->probe->setProperty("text", text);
+    return static_cast<int>(std::ceil(this->probe->implicitWidth()));
 }
 
 QList<grid_cell> ResultModel::cells(const result_row &row) const {
@@ -640,6 +663,8 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const {
             return key_name(KEY_TAB);
         case ROLE_HAS_HINT:
             return selected && !item->completion.empty();
+        case ROLE_HINT_WIDTH:
+            return selected && !item->completion.empty() ? this->list_hint_width(ui_qstring(item->completion)) : 0;
         case ROLE_CELLS:
             return QVariant::fromValue(row.kind == row_kind::grid_row ? this->cells(row) : QList<grid_cell>{});
         case ROLE_CELL_WIDTH:
@@ -675,6 +700,7 @@ QHash<int, QByteArray> ResultModel::roleNames() const {
         {ROLE_HINT, "hint"},
         {ROLE_HINT_KEY, "hint_key"},
         {ROLE_HAS_HINT, "has_hint"},
+        {ROLE_HINT_WIDTH, "hint_width"},
         {ROLE_CELLS, "cells"},
         {ROLE_CELL_WIDTH, "cell_width"},
         {ROLE_CELL_HEIGHT, "cell_height"},
