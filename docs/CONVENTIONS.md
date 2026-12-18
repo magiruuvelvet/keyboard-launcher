@@ -13,6 +13,7 @@ Conventions that the build system or compiler does not enforce.
 - QML is purely declarative. ECMAScript/JavaScript is banned in QML files: no functions, no imperative signal handlers, no logic in property bindings beyond plain property references. All logic lives in C++. The test suite only covers some of these violations.
 - `QtQuick.Controls` is not used.
 - Implicit `var` is banned. Data crossing from C++ to QML is an explicit `Q_GADGET` struct with typed properties, never `var`, `QVariant`, `QVariantMap` or `QVariantList`.
+- Text metrics are measured on QML `Text` items and read back by C++, which does the arithmetic. Text layout in C++ only approximates what a `Text` renders. Sizes go back to QML as integers rounded up.
 - AOT compilation is mandatory. Every QML file is part of the `qt_add_qml_module` and must compile to C++. Loading external QML files at runtime is out of scope.
 
 ## Tests
