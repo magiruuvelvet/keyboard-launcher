@@ -21,7 +21,7 @@ struct host;
 
 // typed value types let qmlsc compile the delegate bindings that read them to C++
 
-// a key cap or a label text of a footer hint
+// a key cap or the separator between alternative keys of a footer hint
 struct footer_part final {
     Q_GADGET
     QML_VALUE_TYPE(footer_part)
@@ -38,10 +38,12 @@ public:
 struct footer_hint final {
     Q_GADGET
     QML_VALUE_TYPE(footer_hint)
-    Q_PROPERTY(QList<footer_part> parts MEMBER parts)
+    Q_PROPERTY(QList<footer_part> keys MEMBER keys)
+    Q_PROPERTY(QString label MEMBER label)
 
 public:
-    QList<footer_part> parts;
+    QList<footer_part> keys;
+    QString label;
 
     bool operator==(const footer_hint &) const = default;
 };

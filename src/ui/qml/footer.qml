@@ -89,30 +89,41 @@ Rectangle {
 
                     spacing: Theme.key_label_gap
 
-                    Repeater {
-                        model: entry.modelData.parts
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Theme.key_separator_gap
 
-                        // invisible children leave the row zero width
-                        delegate: Row {
-                            id: part
+                        Repeater {
+                            model: entry.modelData.keys
 
-                            required property footer_part modelData
+                            // invisible children leave the row zero width
+                            delegate: Row {
+                                id: part
 
-                            anchors.verticalCenter: parent.verticalCenter
+                                required property footer_part modelData
 
-                            KeyCap {
                                 anchors.verticalCenter: parent.verticalCenter
-                                visible: part.modelData.is_key
-                                text: part.modelData.text
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: !part.modelData.is_key
-                                font: Theme.font_footer
-                                color: Theme.fg_dim
-                                text: part.modelData.text
+
+                                KeyCap {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: part.modelData.is_key
+                                    text: part.modelData.text
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: !part.modelData.is_key
+                                    font: Theme.font_footer
+                                    color: Theme.fg_dim
+                                    text: part.modelData.text
+                                }
                             }
                         }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        font: Theme.font_footer
+                        color: Theme.fg_dim
+                        text: entry.modelData.label
                     }
                 }
             }

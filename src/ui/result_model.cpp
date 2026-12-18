@@ -26,6 +26,7 @@ namespace {
 constexpr std::string_view KEY_ENTER = "Enter";
 constexpr std::string_view KEY_TAB = "Tab";
 constexpr std::string_view KEY_ALT = "Alt";
+constexpr std::string_view KEY_MENU = "Menu";
 constexpr std::string_view KEY_ESC = "Esc";
 constexpr std::string_view LABEL_COMPLETE = "complete";
 constexpr std::string_view LABEL_ACTIONS = "actions";
@@ -60,12 +61,12 @@ QString kind_name(row_kind kind) {
 footer_hint hint_text(std::initializer_list<std::string_view> keys, const QString &label) {
     footer_hint out;
     for (const std::string_view key : keys) {
-        if (!out.parts.isEmpty()) {
-            out.parts.push_back(footer_part{KEY_SEPARATOR, false});
+        if (!out.keys.isEmpty()) {
+            out.keys.push_back(footer_part{KEY_SEPARATOR, false});
         }
-        out.parts.push_back(footer_part{key_name(key), true});
+        out.keys.push_back(footer_part{key_name(key), true});
     }
-    out.parts.push_back(footer_part{label, false});
+    out.label = label;
     return out;
 }
 
@@ -331,7 +332,7 @@ void ResultModel::refresh_footer() {
         next.push_back(hint({KEY_ESC}, LABEL_CANCEL));
     } else if (this->menu_open) {
         next.push_back(hint({KEY_ENTER}, LABEL_RUN_ACTION));
-        next.push_back(hint({KEY_ALT, KEY_ESC}, LABEL_CLOSE_MENU));
+        next.push_back(hint({KEY_ALT, KEY_MENU, KEY_ESC}, LABEL_CLOSE_MENU));
     } else if (!this->rows.empty()) {
         const result_item *item = s.active ? item_at(this->h, s.instance, s.item) : nullptr;
         if (item != nullptr && !item->actions.empty()) {
@@ -341,7 +342,7 @@ void ResultModel::refresh_footer() {
             next.push_back(hint({KEY_TAB}, LABEL_COMPLETE));
         }
         if (item != nullptr && item->actions.size() > 1) {
-            next.push_back(hint({KEY_ALT}, LABEL_ACTIONS));
+            next.push_back(hint({KEY_ALT, KEY_MENU}, LABEL_ACTIONS));
         }
         next.push_back(hint({KEY_ESC}, LABEL_HIDE));
     }

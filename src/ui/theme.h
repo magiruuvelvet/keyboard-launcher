@@ -62,6 +62,7 @@ class Theme final : public QObject {
     Q_PROPERTY(int key_padding_h MEMBER key_padding_h CONSTANT)
     Q_PROPERTY(int key_padding_v MEMBER key_padding_v CONSTANT)
     Q_PROPERTY(int key_label_gap MEMBER key_label_gap CONSTANT)
+    Q_PROPERTY(int key_separator_gap MEMBER key_separator_gap CONSTANT)
     Q_PROPERTY(int grid_margin MEMBER grid_margin CONSTANT)
     Q_PROPERTY(int grid_gap MEMBER grid_gap CONSTANT)
     Q_PROPERTY(int cell_padding MEMBER cell_padding CONSTANT)
@@ -132,6 +133,7 @@ public:
     int key_padding_h = 0;
     int key_padding_v = 0;
     int key_label_gap = 0;
+    int key_separator_gap = 0;
     int grid_margin = 0;
     int grid_gap = 0;
     int cell_padding = 0;

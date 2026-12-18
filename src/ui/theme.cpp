@@ -74,6 +74,7 @@ constexpr qreal FALLBACK_STROKE = 1.5;
 constexpr int KEY_PADDING_H = 5;
 constexpr int KEY_PADDING_V = 2;
 constexpr int KEY_LABEL_GAP = 6;
+constexpr int KEY_SEPARATOR_GAP = 3; // around the slash between alternative keys
 constexpr int GRID_MARGIN = 6;
 constexpr int GRID_GAP = 6; // between cells and between grid rows
 constexpr int CELL_MIN_WIDTH = 160;
@@ -178,6 +179,7 @@ Theme::Theme(QObject *parent) : QObject(parent) {
     this->key_padding_h = KEY_PADDING_H;
     this->key_padding_v = KEY_PADDING_V;
     this->key_label_gap = KEY_LABEL_GAP;
+    this->key_separator_gap = KEY_SEPARATOR_GAP;
     this->grid_margin = GRID_MARGIN;
     this->grid_gap = GRID_GAP;
     this->cell_min_width = CELL_MIN_WIDTH;
