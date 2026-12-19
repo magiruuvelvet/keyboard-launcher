@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `filter rank` service and `unicode` name ranking. Next: host diagnostics as message templates. Plans: 0001 at spec revision 56, impl 39; 0002 at 42, impl 25; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 281 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `filter rank` service and `unicode` name ranking. Next: host diagnostics as message templates. Plans: 0001 at spec revision 57, impl 40; 0002 at 43, impl 25; jmdict at 1; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 281 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -24,6 +24,7 @@ Last landed: `filter rank` service and `unicode` name ranking. Next: host diagno
 - [`docs/plans/0005-totp.md`](docs/plans/0005-totp.md) specifies the `totp` plugin and its command line tool, referred to as 0005 below.
 - [`docs/plans/0006-privileged-plugins.md`](docs/plans/0006-privileged-plugins.md) specifies privileged plugins, compiled-in sources outside the plugin ABI, referred to as 0006 below.
 - [`docs/plans/0007-builtin.md`](docs/plans/0007-builtin.md) specifies the single `builtin` source, replacing 0001 section 9, referred to as 0007 below.
+- [`docs/plans/jmdict-plugin.md`](docs/plans/jmdict-plugin.md) specifies the `jmdict` plugin, referred to as jmdict below.
 
 ## TODO
 
@@ -87,8 +88,14 @@ The order is the intended implementation order and may be resorted.
 56. [x] ABI: item flags, `KBL_ITEM_HIGHLIGHT`, `show_highlights` instance key, accent strip in the list row margin at the window edge, grid cell accent border
 57. [x] Plugins: mpv highlight on the current playlist entry, `show_highlights` in the example snippet
 58. [x] ABI: `filter rank` service, whole-word and word-prefix counts; unicode name mode ranked
+59. [ ] Core: required ICU, Unicode case folding, `White_Space` terms, Unicode word boundaries; drop `KBD_LAUNCHER_PLUGIN_UNICODE`, `KBD_LAUNCHER_DNS_ICU`
+60. [ ] jmdict: JMdict and KANJIDIC2 index, cache, languages, deinflection, code filters, help and kanji items; remove `kiten`
 
 ## Changelog
+
+- 2026-12-19: Core requires ICU. The filter services fold case per Unicode, split terms on Unicode whitespace and count Unicode punctuation as word boundaries. ASCII-only rules missed localized text such as Russian glosses and the U+3000 space input methods type. `unicode` and `dns` IDN lose their build options.
+
+- 2026-12-19: A `jmdict` plugin reading JMdict and KANJIDIC2 directly will replace the libkiten-based `kiten`. libkiten can't cancel, keeps process-wide state, pulls in Qt and KDE Frameworks and matches only prefixes. Deinflection uses own rules tagged with JMdict word classes, since XJDIC's `vconj` carries none.
 
 - 2026-12-19: `unicode` name mode sorts matches by whole-word and word-prefix counts from a new `filter rank` host service before applying the item cap, instead of pushing in code point order. Substring hits filled the cap first, such as `START OF HEADING` ahead of `COMMERCIAL AT` for `at`. Every query now scans all names, which costs about 3 ms.
 

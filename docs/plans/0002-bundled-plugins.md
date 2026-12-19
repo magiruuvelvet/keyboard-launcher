@@ -23,7 +23,7 @@ This specification defines the plugins shipped with keyboard-launcher. Each is a
 
 ### 2.1 Filter
 
-- An item matches when the host's `filter match` service (0001 section 10.3) accepts the filter over the item's filter fields. Every term has to occur in one of them, ASCII case-insensitively.
+- An item matches when the host's `filter match` service (0001 section 10.3) accepts the filter over the item's filter fields. Every term has to occur in one of them, compared after Unicode simple case folding.
 - An empty filter matches every item, unless a plugin section says otherwise.
 - Matching never reorders. Items keep the order each plugin defines.
 

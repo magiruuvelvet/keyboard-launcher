@@ -58,7 +58,7 @@ Example trigger: regex `ja(?:\s+(.*))?`. Capture 1 is the query text. The layout
 ### 4.1 Parsing
 
 - Every `(…)` group of the capture is a code filter (section 6). The rest is the search text.
-- The search text splits on ASCII whitespace and U+3000 IDEOGRAPHIC SPACE into terms, which keeps a space typed through a Japanese input method a separator. A term containing a kana or kanji code point is a Japanese term, every other term a Latin term.
+- The search text splits into terms on the whitespace of 0001's filter services. A term containing a kana or kanji code point is a Japanese term, every other term a Latin term.
 - An empty search text shows help items (section 7).
 - Every term has to match for an entry to match.
 
@@ -106,7 +106,7 @@ The search checks `is canceled` regularly and stops without pushing when the gen
 
 ## 6. Code filters
 
-- A group's content splits on commas, ASCII whitespace and U+3000, empty parts dropped. `(,n, vs,)` equals `(vs,n)`. Several groups add up.
+- A group's content splits on commas and the whitespace of section 4.1, empty parts dropped. `(,n, vs,)` equals `(vs,n)`. Several groups add up.
 - An entry has to carry every requested code. Codes compare exactly, case included.
 - `P` is a pseudo-code for common entries (section 2.3).
 - A code that is neither an entity name of section 2.3 nor `P` reports a plugin diagnostic that states it and yields no items.
