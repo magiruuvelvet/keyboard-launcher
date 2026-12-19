@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 41, 2026-12-18. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 42, 2026-12-19. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 ## 1. Scope
 
@@ -593,7 +593,9 @@ Looks up Unicode code points by their `U+` notation or by the characters themsel
 
 - Capture 1 filters (section 2.1) over a single field: the code point's Name property, or for a code point without one, its control alias from section 9.4. Code points with neither, which carry only a code point label, never match.
 - A filter without terms yields no items, unlike section 2.1, since listing code points from `U+0020` on helps nobody.
-- Items are pushed in ascending code point order and stop at the item cap. The search stops early once the generation is canceled.
+- Matching items are sorted by the counts of the `filter rank` service (0001 section 10.3): whole words, then word prefixes, both highest first, then by ascending code point.
+- The item cap applies after sorting.
+- The search stops early once the generation is canceled, and a canceled search pushes nothing.
 
 ### 9.3 Character mode
 

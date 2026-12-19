@@ -155,6 +155,7 @@ inline kbl_host test_plugin_host() {
         yaml_doc_free(doc);
     };
     host.filter_match = filter_match;
+    host.filter_rank = filter_rank;
     host.push_items = +[](kbl_instance *instance, u64, const kbl_item *items, u32 count) {
         for (u32 i = 0; i < count; ++i) {
             result_item item;

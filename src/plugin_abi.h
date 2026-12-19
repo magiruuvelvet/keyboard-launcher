@@ -116,6 +116,13 @@ typedef struct kbl_match {
     uint32_t capture_count;
 } kbl_match;
 
+/* the number of filter terms by the tier of their best occurrence across all fields, the rest
+ * having only substring occurrences */
+typedef struct kbl_filter_rank {
+    uint32_t whole_words;
+    uint32_t word_prefixes;
+} kbl_filter_rank;
+
 /* args is the argv for spawn, the action id and the prompt text for prompt, and exactly one
  * element for every other kind: the path or URL, the text, or the action id. cwd applies to spawn
  * only. prompt takes one line of masked input outside the query and hands it to submit, which a
@@ -241,6 +248,11 @@ typedef struct kbl_host {
      * ASCII letters compare case-insensitively, all other bytes exactly. an empty filter matches.
      * strings are read by length, a null pointer counts as empty and null fields as none */
     bool (*filter_match)(kbl_str filter, const kbl_str *fields, uint32_t count);
+
+    /* true exactly when filter_match is, and then fills out unless it is null. an occurrence
+     * starts a word after a field edge, ASCII whitespace or ASCII punctuation, and is a whole word
+     * when one also follows it. bytes at or above 0x80 belong to words */
+    bool (*filter_rank)(kbl_str filter, const kbl_str *fields, uint32_t count, kbl_filter_rank *out);
 
     /* both return null on failure and fill error unless it is null. duplicate keys, invalid
      * UTF-8 and NUL bytes are errors, anchors, aliases and merge keys are resolved. the plugin

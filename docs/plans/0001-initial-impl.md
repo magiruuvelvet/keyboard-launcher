@@ -22,7 +22,7 @@ Breaking ABI changes are allowed until v1. `plugin_abi.h` keeps version 1 and bu
 | `src/core/host.{h,cpp}` | Reload, activation. |
 | `src/core/yaml_doc.h` | Plugin YAML documents, implemented in `config_yaml.cpp` next to the guarded parse and the rule pass the configuration shares. |
 | `src/core/i18n.{h,cpp}` | Qt-free translation lookup, plural selection and placeholder substitution. The lookup finds nothing until catalogs exist. |
-| `src/core/filter.{h,cpp}` | `filter_match`, which is the `kbl_host` entry itself and is called directly by `help`. |
+| `src/core/filter.{h,cpp}` | `filter_match` and `filter_rank`, which are the `kbl_host` entries themselves. `help` calls `filter_match` directly. |
 | `src/core/catalog.{h,cpp}` | Instance list that `help` reads, shared with privileged plugins. |
 | `src/core/privileged.{h,cpp}` | Privileged plugin interface, claim lookup and the empty-rest rule. Core only, outside the plugin ABI. |
 | `src/core/example_config.{h,yaml}` | `--print-example-config` text and its header. `cmake/example_config.cmake` joins the header with the `example.yaml` snippet of every built plugin in rank order and embeds the result as a generated core source. |

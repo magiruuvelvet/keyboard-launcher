@@ -85,7 +85,7 @@ instance_ptr instance_start(instance_params params);
 // privileged plugins only, outside the plugin ABI. every function takes the instance token passed
 // to create and has the semantics of the host service of the same name. data is handed over in the
 // host's own form without the checks on plugin-supplied data, while generations, the item cap and
-// key uniqueness still apply. filter_match and yaml_doc_node serve as they are
+// key uniqueness still apply. filter_match, filter_rank and yaml_doc_node serve as they are
 
 // any thread. every configured instance in configuration order, which the host updates on each
 // load and on create failures

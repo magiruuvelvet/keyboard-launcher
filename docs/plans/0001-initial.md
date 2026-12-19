@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 55, 2026-12-19. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 56, 2026-12-19. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -418,6 +418,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 | free YAML | any thread | Release a document (section 10.9). |
 | translate | any thread | Translate a message with plural selection and placeholders into a plugin buffer ([`0003-i18n.md`](0003-i18n.md) sections 3 and 4). |
 | filter match | any thread | Tell whether a filter text matches a list of fields. |
+| filter rank | any thread | Tell whether a filter text matches a list of fields and how closely. |
 | language | any thread | Preferred language tag at an index, in order, or the end of the list ([`0003-i18n.md`](0003-i18n.md) sections 2 and 4). |
 
 - Every generation-scoped service takes the instance token and a generation number.
@@ -429,6 +430,11 @@ The host passes a service table to `create`, plus an opaque instance token valid
 - Accepted `buffer` and `svg` payloads of a pushed item or a `set image` count their bytes toward the image payload quota of their (instance, generation). Replacing or dropping an image doesn't return its bytes to the quota. An item or `set image` whose payload would exceed it is a violation, while later, smaller payloads may still fit.
 - `expand path` replaces a `~` that is the whole path or followed by `/` with the home directory of section 3.2. Every other path, including `~user` forms and relative paths, comes back unchanged. The output follows the buffer contract of the translate service ([`0003-i18n.md`](0003-i18n.md) section 4): UTF-8 plus a NUL, written only when the buffer holds both, and the length without the NUL returned either way. Invalid UTF-8 or a result above the string length limit (section 10.8) yields an empty result and 0, and is logged.
 - `filter match` splits the filter on ASCII whitespace into terms and matches when every term occurs as a substring of at least one field. ASCII letters compare case-insensitively, all other bytes exactly, with no locale or Unicode folding. A filter without terms matches. Strings are read by length, a null string counts as empty, and a null field list as no fields. Only a filter without terms matches no fields, which tells a plugin whether a filter has any term.
+- `filter rank` matches exactly when `filter match` does. When it matches, it also gives two counts: the terms whose best occurrence is a whole word, and the terms whose best occurrence is a word prefix.
+- Each term counts in exactly one tier, using its best occurrence across all fields. Whole word beats word prefix, which beats substring.
+- A word boundary is the edge of a field, an ASCII whitespace character or an ASCII punctuation character. Bytes at or above 0x80 are word characters.
+- A whole-word occurrence has a boundary on both sides. A word-prefix occurrence has one only before it.
+- A filter without terms matches, with both counts at 0.
 - A generation remains current for an instance until the next query routed to that instance or a query that no longer selects it.
 
 ### 10.4 Threading and lifecycle of a query

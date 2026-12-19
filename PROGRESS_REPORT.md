@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `mpv` highlighting its current playlist entry. Next: host diagnostics as message templates. Plans: 0001 at spec revision 55, impl 39; 0002 at 41, impl 25; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 280 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `filter rank` service and `unicode` name ranking. Next: host diagnostics as message templates. Plans: 0001 at spec revision 56, impl 39; 0002 at 42, impl 25; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 281 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -86,8 +86,11 @@ The order is the intended implementation order and may be resorted.
 55. [x] UI: grid completion in the footer's Tab hint, middle elision, "re-run" label on grid and list items
 56. [x] ABI: item flags, `KBL_ITEM_HIGHLIGHT`, `show_highlights` instance key, accent strip in the list row margin at the window edge, grid cell accent border
 57. [x] Plugins: mpv highlight on the current playlist entry, `show_highlights` in the example snippet
+58. [x] ABI: `filter rank` service, whole-word and word-prefix counts; unicode name mode ranked
 
 ## Changelog
+
+- 2026-12-19: `unicode` name mode sorts matches by whole-word and word-prefix counts from a new `filter rank` host service before applying the item cap, instead of pushing in code point order. Substring hits filled the cap first, such as `START OF HEADING` ahead of `COMMERCIAL AT` for `at`. Every query now scans all names, which costs about 3 ms.
 
 - 2026-12-19: A highlighted list row's accent bar fills the row margin at the window's left edge instead of sitting on the row's background. Inside the row, it floated beside the content with a gap to the selection background, while filling the margin lines it up with that background.
 

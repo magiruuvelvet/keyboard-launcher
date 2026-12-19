@@ -835,6 +835,7 @@ const kbl_host HOST_SERVICES = {
     host_translate,
     host_expand_path,
     filter_match,
+    filter_rank,
     host_yaml_parse,
     host_yaml_load,
     yaml_doc_node,
