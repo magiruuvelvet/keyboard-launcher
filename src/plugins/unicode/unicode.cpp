@@ -266,23 +266,38 @@ void push_code_point(const unicode_state &s, u64 generation, UChar32 c) {
     s.host->push_items(s.instance, generation, &item, 1);
 }
 
+struct name_hit final {
+    kbl_filter_rank rank;
+    UChar32 code_point;
+};
+
+// closer matches first, then ascending code point
+bool name_hit_before(const name_hit &a, const name_hit &b) {
+    if (a.rank.whole_words != b.rank.whole_words) {
+        return a.rank.whole_words > b.rank.whole_words;
+    }
+    if (a.rank.word_prefixes != b.rank.word_prefixes) {
+        return a.rank.word_prefixes > b.rank.word_prefixes;
+    }
+    return a.code_point < b.code_point;
+}
+
 struct name_scan final {
     const unicode_state *s;
     u64 generation;
     kbl_str filter;
-    u32 remaining;          // items until the cap
+    std::vector<name_hit> hits;
     std::size_t next_alias; // the first entry of CONTROL_ALIASES not yet offered
     u32 visited;
-    bool stopped;
+    bool stopped; // canceled
 };
 
 void offer(name_scan *scan, UChar32 c, std::string_view name) {
     const kbl_str field = str_from(name);
-    if (!scan->s->host->filter_match(scan->filter, &field, 1)) {
-        return;
+    kbl_filter_rank rank{};
+    if (scan->s->host->filter_rank(scan->filter, &field, 1, &rank)) {
+        scan->hits.push_back(name_hit{rank, c});
     }
-    push_code_point(*scan->s, scan->generation, c);
-    scan->stopped = --scan->remaining == 0;
 }
 
 // merges the control aliases into ascending code point order, since ICU enumerates only the
@@ -316,7 +331,8 @@ void query_by_name(const unicode_state &s, u64 generation, kbl_str filter) {
     if (cap == 0 || s.host->filter_match(filter, nullptr, 0)) {
         return;
     }
-    name_scan scan{&s, generation, filter, cap, 0, 0, false};
+    // the closest matches may come last, which takes a scan over every name
+    name_scan scan{&s, generation, filter, {}, 0, 0, false};
     UErrorCode status = U_ZERO_ERROR;
     u_enumCharNames(0, static_cast<UChar32>(MAX_CODE_POINT + 1), on_char_name, &scan, U_UNICODE_CHAR_NAME, &status);
     if (U_FAILURE(status)) {
@@ -324,6 +340,16 @@ void query_by_name(const unicode_state &s, u64 generation, kbl_str filter) {
         return;
     }
     offer_aliases_below(&scan, static_cast<UChar32>(MAX_CODE_POINT + 1));
+    if (scan.stopped || s.host->is_canceled(s.instance, generation)) {
+        return;
+    }
+
+    std::vector<name_hit> &hits = scan.hits;
+    const std::size_t shown = std::min<std::size_t>(cap, hits.size());
+    std::partial_sort(hits.begin(), hits.begin() + static_cast<std::ptrdiff_t>(shown), hits.end(), name_hit_before);
+    for (std::size_t i = 0; i < shown; ++i) {
+        push_code_point(s, generation, hits[i].code_point);
+    }
 }
 
 void query_by_character(const unicode_state &s, u64 generation, std::string_view text) {

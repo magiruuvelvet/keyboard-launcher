@@ -118,13 +118,23 @@ TEST_CASE("unicode: an unknown mode fails create", "[plugins][unicode]") {
 }
 
 TEST_CASE("unicode: name mode", "[plugins][unicode]") {
-    SECTION("names and control aliases match in code point order") {
-        // LOW LINE and VERTICAL LINE lie between the aliases of U+000B and U+0085
+    SECTION("equal ranks follow code point order, control aliases included") {
+        // LOW LINE and VERTICAL LINE lie between the aliases of U+000B and U+0085, all with LINE as a word
         const std::vector<std::string> keys = keys_of(run("line", "name"));
         REQUIRE(keys.size() > 6);
         CHECK(
             std::vector<std::string>(keys.begin(), keys.begin() + 6) ==
             std::vector<std::string>{"U+000A", "U+000B", "U+005F", "U+007C", "U+0085", "U+008A"});
+    }
+    SECTION("a whole word beats earlier substring matches at the cap") {
+        // the alias START OF HEADING holds AT first, COMMERCIAL AT is the first whole word
+        CHECK(keys_of(run("at", "name", 1)) == std::vector<std::string>{"U+0040"});
+    }
+    SECTION("a word prefix beats earlier substring matches") {
+        // EXCLAMATION MARK holds ARK first, and no name has it as a whole word
+        const recorder rec = run("ark", "name", 1);
+        REQUIRE(rec.items.size() == 1);
+        CHECK(rec.items[0].title == "SAMARITAN PUNCTUATION ARKAANU");
     }
     SECTION("every term occurs in the title") {
         const recorder rec = run("Smiling CAT", "name");
