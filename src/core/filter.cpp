@@ -5,6 +5,7 @@
 #include "plugin_abi.h"
 
 #include <cstddef>
+#include <cstring>
 #include <string_view>
 
 namespace {
@@ -29,8 +30,9 @@ constexpr bool word_boundary(char c) {
     return str_ascii_space(c) || ascii_punctuation(c);
 }
 
-bool equal_folded_at(std::string_view text, std::size_t start, std::string_view term) {
-    for (std::size_t i = 0; i < term.size(); ++i) {
+// the term's first character is already known to match
+bool rest_equal_folded_at(std::string_view text, std::size_t start, std::string_view term) {
+    for (std::size_t i = 1; i < term.size(); ++i) {
         if (str_ascii_lower(text[start + i]) != str_ascii_lower(term[i])) {
             return false;
         }
@@ -38,13 +40,37 @@ bool equal_folded_at(std::string_view text, std::size_t start, std::string_view 
     return true;
 }
 
+// the first position in [from, last] holding lower or upper, npos for none. memchr skips the
+// positions that can't start a match far faster than a per-character comparison
+std::size_t next_candidate(std::string_view text, std::size_t from, std::size_t last, char lower, char upper) {
+    if (from > last) {
+        return std::string_view::npos;
+    }
+    const char *base = text.data() + from;
+    const std::size_t len = last - from + 1;
+    const char *found = static_cast<const char *>(std::memchr(base, lower, len));
+    if (upper != lower) {
+        // only the span before the first lower can hold an earlier upper
+        const std::size_t span = found != nullptr ? static_cast<std::size_t>(found - base) : len;
+        const char *other = static_cast<const char *>(std::memchr(base, upper, span));
+        if (other != nullptr) {
+            found = other;
+        }
+    }
+    return found != nullptr ? static_cast<std::size_t>(found - text.data()) : std::string_view::npos;
+}
+
 term_tier best_tier(std::string_view text, std::string_view term) {
     term_tier best = TIER_ABSENT;
-    if (term.size() > text.size()) {
+    if (term.empty() || term.size() > text.size()) {
         return best;
     }
-    for (std::size_t start = 0; start + term.size() <= text.size(); ++start) {
-        if (!equal_folded_at(text, start, term)) {
+    const char lower = str_ascii_lower(term[0]);
+    const char upper = str_ascii_upper(term[0]);
+    const std::size_t last = text.size() - term.size();
+    for (std::size_t start = next_candidate(text, 0, last, lower, upper); start != std::string_view::npos;
+        start = next_candidate(text, start + 1, last, lower, upper)) {
+        if (!rest_equal_folded_at(text, start, term)) {
             continue;
         }
         const std::size_t end = start + term.size();
