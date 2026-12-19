@@ -602,6 +602,12 @@ TEST_CASE("mpv: status mode", "[plugins][mpv]") {
         for (const result_item &item : f.rec.items) {
             CHECK(item.completion == "mpv");
         }
+
+        std::vector<bool> highlights;
+        for (const result_item &item : f.rec.items) {
+            highlights.push_back(item.highlight);
+        }
+        CHECK(highlights == std::vector<bool>{false, false, false, false, true, false});
     }
     SECTION("while switching entries, the title shows the entry switched to") {
         fake_mpv mpv{f.socket};

@@ -534,6 +534,8 @@ void push_status(const mpv_state &s, u64 generation, std::string_view query, u32
         kbl_item &entry_item = items.emplace_back(icon_item(
             keys[i], playlist_entry_name(s, entry), below_root(s, entry.filename),
             i == current ? status_icon : VIDEO_ICON));
+
+        entry_item.flags = i == current ? KBL_ITEM_HIGHLIGHT : 0;
         entry_item.actions = entry_actions;
         entry_item.action_count = 2;
     }

@@ -5,6 +5,8 @@
     plugin: "mpv"
     # keeps thumbnails across restarts
     private_dir: "persistent"
+    # marks the current playlist entry
+    show_highlights: true
     triggers:
       - match: "any"
     settings:
