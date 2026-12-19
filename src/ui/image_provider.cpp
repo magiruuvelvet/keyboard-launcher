@@ -367,6 +367,7 @@ image_view ImageCache::lookup(const item_image &item, image_place place) {
         return fallback;
     }
 
+    // painted on the UI thread: a script's first glyph blocks while Qt resolves its fallback font
     if (item.kind == image_kind::text) {
         QImage image = paint_text(*this->theme, ui_qstring(ref), side, this->ratio);
         if (image.isNull()) {
