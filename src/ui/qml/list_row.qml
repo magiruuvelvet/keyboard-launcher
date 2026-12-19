@@ -17,6 +17,8 @@ Item {
     required property string image
     required property int image_width
     required property int image_height
+    required property bool highlighted
+
     // read by C++ for the full-text label
     readonly property alias title_truncated: title_text.truncated
     readonly property alias subtitle_truncated: subtitle_text.truncated
@@ -24,6 +26,16 @@ Item {
     width: ListView.view.width
     height: row_height
     opacity: row.row_opacity
+
+    // fills the row margin at the window's left edge, up to the row background
+    Rectangle {
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        width: Theme.row_margin
+        visible: row.highlighted
+        color: Theme.accent
+    }
 
     Rectangle {
         anchors.fill: parent

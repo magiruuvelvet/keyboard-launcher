@@ -27,6 +27,7 @@ struct instance_params final {
     std::vector<config_setting> settings;
     std::vector<std::string> languages; // canonical tags, most preferred first
     u32 item_cap = 0;
+    bool show_highlights = false; // false clears every pushed item's highlight
     std::string private_dir;
     std::string config_dir;
     std::string home; // absolute, what expand_path puts in place of "~"

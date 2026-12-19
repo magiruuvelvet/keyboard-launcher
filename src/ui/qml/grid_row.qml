@@ -10,6 +10,7 @@ Item {
     required property int cell_width
     required property int cell_height
     required property int thumb_height
+
     // C++ reads the truncation of a cell's texts through the repeater's itemAt for the full-text label
     readonly property Item cell_items: cell_repeater
 
@@ -36,6 +37,8 @@ Item {
                 height: row.cell_height
                 color: cell.modelData.background
                 opacity: cell.modelData.opacity
+                border.width: cell.modelData.border_width
+                border.color: Theme.accent
 
                 // the image at the size C++ fitted it to, centered, the rest of the area stays blank
                 Item {

@@ -358,6 +358,37 @@ TEST_CASE("instance: duplicate and invalid items are dropped, the rest of the ba
     CHECK(keys_of(drain(instance.get())) == std::vector<std::string>{"a", "b"});
 }
 
+TEST_CASE("instance: item highlights show only with show_highlights, unknown flag bits ignored", "[instance]") {
+    probe p;
+    p.on_query = [](probe *self, u64 generation, const kbl_match *) {
+        kbl_item batch[] = {make_item("plain"), make_item("lit"), make_item("unknown"), make_item("mixed")};
+        batch[1].flags = KBL_ITEM_HIGHLIGHT;
+        batch[2].flags = 0x80000000u;
+        batch[3].flags = KBL_ITEM_HIGHLIGHT | 0x80000000u;
+        self->host->push_items(self->instance, generation, batch, 4);
+    };
+    instance_params params = make_params(&p);
+    std::vector<bool> expected;
+    SECTION("shown") {
+        params.show_highlights = true;
+        expected = {false, true, false, true};
+    }
+    SECTION("not shown") {
+        expected = {false, false, false, false};
+    }
+    instance_ptr instance = start(&p, std::move(params));
+
+    run_query(instance.get(), 1, {"q"});
+    REQUIRE(wait_calls(&p, 2));
+    const instance_updates updates = drain(instance.get());
+    CHECK(keys_of(updates) == std::vector<std::string>{"plain", "lit", "unknown", "mixed"});
+    std::vector<bool> highlights;
+    for (const result_item &item : updates.section.items) {
+        highlights.push_back(item.highlight);
+    }
+    CHECK(highlights == expected);
+}
+
 TEST_CASE("instance: after query returns only pushes are discarded", "[instance]") {
     probe p;
     p.on_query = [](probe *self, u64 generation, const kbl_match *) {

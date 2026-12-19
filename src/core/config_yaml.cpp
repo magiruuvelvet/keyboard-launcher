@@ -678,7 +678,7 @@ constexpr std::string_view MOUSE_KEYS[] = {"pointer_events", "middle_click_paste
 constexpr std::string_view LIMITS_KEYS[] = {"items_per_section"};
 constexpr std::string_view CLIPBOARD_KEYS[] = {"sensitive_clear_seconds", "copy_hide_delay_ms"};
 constexpr std::string_view INSTANCE_KEYS[] = {
-    "name", "title", "plugin", "max_items", "private_dir", "triggers", "settings"};
+    "name", "title", "plugin", "max_items", "private_dir", "show_highlights", "triggers", "settings"};
 constexpr std::string_view TRIGGER_KEYS[] = {"match", "pattern", "completion"};
 
 // in enum order of trigger_match and private_dir_kind
@@ -803,33 +803,42 @@ void convert_instance(converter *c, id_type node, std::string_view where, config
         report_expected(c, node, where, "a mapping");
         return;
     }
+
     check_keys(c, node, where, INSTANCE_KEYS);
 
     // kept even when incomplete, which lets validation check the rest
     config_instance instance;
     instance.line = node_line(*c->src, node);
+
     if (!read_text_key(c, node, where, "name", &instance.name)) {
         report_missing(c, node, where, "name");
     }
+
     if (!read_text_key(c, node, where, "title", &instance.title)) {
         instance.title = instance.name;
     }
+
     if (const id_type plugin = find(*c, node, "plugin"); plugin != NO_NODE) {
         instance.plugin_line = node_line(*c->src, plugin);
         read_text(c, plugin, field(where, "plugin"), &instance.plugin);
     } else {
         report_missing(c, node, where, "plugin");
     }
+
     read_int_key(c, node, where, "max_items", 1, &instance.max_items);
 
     std::size_t private_dir = NO_CHOICE;
     read_choice_key(c, node, where, "private_dir", PRIVATE_DIR_NAMES, &private_dir);
+
     if (private_dir != NO_CHOICE) {
         instance.private_dir = static_cast<private_dir_kind>(private_dir);
     }
 
+    read_bool_key(c, node, where, "show_highlights", &instance.show_highlights);
+
     const std::string triggers_where = field(where, "triggers");
     id_type triggers = NO_NODE;
+
     if (find_container(c, node, where, "triggers", CONTAINER_SEQ, &triggers)) {
         if (triggers == NO_NODE || tree.num_children(triggers) == 0) {
             report(c, triggers != NO_NODE ? triggers : node, triggers_where, "needs at least one entry");
@@ -843,6 +852,7 @@ void convert_instance(converter *c, id_type node, std::string_view where, config
 
     id_type settings = NO_NODE;
     const bool settings_ok = find_container(c, node, where, "settings", CONTAINER_MAP, &settings);
+
     if (privileged_find(c->privileged, instance.plugin) != nullptr) {
         // the plugin judges the tree at validation
         kbl_yaml_doc *doc = settings_ok ? build_doc(*c->src, settings) : nullptr;

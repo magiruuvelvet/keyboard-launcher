@@ -182,6 +182,7 @@ bool load_instance(host *h, const config_instance &source, host_instance *out, s
     start.settings = source.settings;
     start.languages = h->languages;
     start.item_cap = config_item_cap(h->cfg, source);
+    start.show_highlights = source.show_highlights;
     start.private_dir = std::move(dir);
     start.config_dir = h->paths.config_dir;
     start.home = h->paths.home;

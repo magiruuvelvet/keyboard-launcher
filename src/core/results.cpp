@@ -206,6 +206,8 @@ bool results_copy_item(const kbl_item &item, result_item *out, std::string *erro
         return false;
     }
 
+    out->highlight = (item.flags & KBL_ITEM_HIGHLIGHT) != 0;
+
     if (item.action_count > KBL_MAX_ACTIONS) {
         *error = fmt::format("actions has {} entries, the limit is {}", item.action_count, +KBL_MAX_ACTIONS);
         return false;
@@ -216,11 +218,13 @@ bool results_copy_item(const kbl_item &item, result_item *out, std::string *erro
     }
 
     out->actions.resize(item.action_count);
+
     for (u32 i = 0; i < item.action_count; ++i) {
         if (!copy_action(item.actions[i], fmt::format("actions[{}].", i), &out->actions[i], error)) {
             return false;
         }
     }
+
     return true;
 }
 
@@ -275,6 +279,7 @@ bool results_apply(section *s, section_updates *updates, section_change *change)
             change->images.push_back(index);
         }
     }
+
     std::sort(change->images.begin(), change->images.end());
     change->images.erase(std::unique(change->images.begin(), change->images.end()), change->images.end());
 

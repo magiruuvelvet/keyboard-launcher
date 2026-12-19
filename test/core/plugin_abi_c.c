@@ -39,7 +39,7 @@ static void c_query(void *state, uint64_t generation, const kbl_match *match) {
     const kbl_str argv[2] = {c_str("mpv"), match->captures[last]};
     const kbl_action action = {c_str("Play"), KBL_ACTION_SPAWN, 0, argv, 2, c_str("/tmp")};
     const kbl_item item = {c_str("key"), c_str("title"), c_str("subtitle"), c_str("video"), KBL_IMAGE_ICON,
-        c_str("completion"), &action, 1};
+        KBL_ITEM_HIGHLIGHT, c_str("completion"), &action, 1};
 
     self->host->set_layout(self->instance, generation, KBL_LAYOUT_GRID);
     self->host->push_items(self->instance, generation, &item, 1);

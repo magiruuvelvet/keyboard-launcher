@@ -175,6 +175,7 @@ public:
     int cell_min_width = 0;
     int cell_text_height = 0; // a grid cell without its thumbnail
     int grid_icon_size = 0;
+    int highlight_border = 0;   // a highlighted grid cell's accent border, through grid_cell
     int scroll_track_inset = 0; // from the top and bottom of the result area
     int scroll_thumb_min = 0;   // length
     QColor fallback;            // of the image fallback glyph

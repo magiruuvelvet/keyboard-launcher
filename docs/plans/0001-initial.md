@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 53, 2026-12-18. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
+Revision 55, 2026-12-19. Implementation part: [`0001-initial-impl.md`](0001-initial-impl.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 Until a v1 release is formalized, the plugin ABI may change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -96,6 +96,7 @@ All processes started by the host (actions of kind `spawn` and `open`, section 6
 | title | yes | Primary text. |
 | subtitle | no | Secondary text. |
 | image | no | Image reference (section 6.2). |
+| highlight | no | Boolean, false when absent. Marks the item as standing out from its section. Shown only where the configuration allows it (section 7.3). |
 | completion | no | Query text applied by Tab (section 7.4). |
 | actions | no | Ordered list of actions. The first is the default. An item without actions is not activatable. |
 
@@ -183,6 +184,9 @@ An instance has one or more triggers, evaluated in declared order. The first mat
 - A section has a layout, either `list` or `grid`, chosen by the plugin per query. The default is `list`.
 - `list` renders one row per item with image, title and subtitle.
 - `grid` renders fixed-size cells with a large image and the title beneath. Subtitle is optional, as a single line.
+- An item's highlight shows only when its instance has `show_highlights` enabled (section 8.2). Otherwise the host ignores it. The plugin is not told either way.
+- A highlighted list row has a bar in the theme's accent color filling the space between the window's left edge and the row, with no gap to the row's selection background. A highlighted grid cell has a border in the accent color around the whole cell. Both stay visible on a selected item, whose selection background they don't replace, and dim with their item while the action menu is open.
+- A highlight changes nothing but the look. Order, selection, navigation, the item cap and the footer treat a highlighted item like any other.
 
 ### 7.4 Keyboard and pointer input
 
@@ -286,6 +290,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, fall
 | `instances[].plugin` | string | required | Plugin library base name, or a value a privileged plugin claims ([`0006-privileged-plugins.md`](0006-privileged-plugins.md) section 2), such as `builtin` (section 9). |
 | `instances[].max_items` | int | `limits.items_per_section` | Item cap for this instance's section. |
 | `instances[].private_dir` | `temporary` or `persistent` | `temporary` | Kind of the instance's private directory (section 6.2). |
+| `instances[].show_highlights` | bool | false | Show the highlights the instance's items carry (section 7.3). |
 | `instances[].triggers` | list | required | Each entry has `match` (`any`, `prefix`, `regex`) and `pattern` (required unless `any`). |
 | `instances[].triggers[].completion` | string | none | Query that the `help` command offers for a `regex` trigger (section 9). |
 | `instances[].settings` | mapping | empty | Opaque to the host. Values are strings or lists of strings. Nested mappings are errors. A privileged plugin's instance takes a tree instead (0006 section 3). |
@@ -418,7 +423,7 @@ The host passes a service table to `create`, plus an opaque instance token valid
 - Every generation-scoped service takes the instance token and a generation number.
 - Calls for superseded generations are accepted and discarded. Plugins never need to synchronize with the host to avoid stale updates.
 - A pushed item that violates section 6 is dropped and logged, and the rest of its batch is kept. Violations are a missing key or title, a key already pushed in that generation, a non-empty image with an unknown kind, a `file` image that is not an absolute path, a `buffer` image whose width, height or payload length breaks section 6.2, an `svg` image above its length limit, a `text` image above its length limit, an image payload beyond the generation's image payload quota, an action without a label, an unknown action kind, `spawn` without argv or with an empty program, `prompt` without exactly two non-empty payloads or from a plugin without `submit`, any other kind without exactly one non-empty payload, invalid UTF-8, or a limit from section 10.8 exceeded.
-- The `sensitive` flag is ignored on kinds other than `copy`, and `cwd` on kinds other than `spawn`.
+- The `sensitive` flag is ignored on kinds other than `copy`, and `cwd` on kinds other than `spawn`. Unknown flag bits on items and actions are ignored.
 - `set image` for a key not in the generation's section, such as one beyond the item cap, is discarded. So is one with an image that would make the item a violation, which also gets logged.
 - The image kind is ignored when the image payload is empty, which leaves the fallback image. Width and height are ignored on kinds other than `buffer`.
 - Accepted `buffer` and `svg` payloads of a pushed item or a `set image` count their bytes toward the image payload quota of their (instance, generation). Replacing or dropping an image doesn't return its bytes to the quota. An item or `set image` whose payload would exceed it is a violation, while later, smaller payloads may still fit.

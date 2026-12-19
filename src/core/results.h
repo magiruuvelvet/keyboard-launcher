@@ -54,6 +54,7 @@ struct result_item final {
     item_image image;
     std::string completion;
     std::vector<result_action> actions;
+    bool highlight = false;
 };
 
 struct image_update final {

@@ -83,6 +83,7 @@ struct kbl_instance final {
     std::vector<config_setting> settings;
     std::vector<std::string> languages;
     u32 item_cap = 0;
+    bool show_highlights = false;
     std::string private_dir;
     std::string config_dir;
     std::string home;
@@ -534,6 +535,12 @@ bool prompts_submittable(const kbl_instance *instance, const result_item &item, 
 // already pushed in it. checks under the lock, since another thread may have pushed for the same
 // generation since a caller's push_room
 void stage_items(kbl_instance *instance, u64 generation, std::vector<result_item> items) {
+    if (!instance->show_highlights) {
+        for (result_item &item : items) {
+            item.highlight = false;
+        }
+    }
+
     std::vector<std::string> duplicates;
     const u32 cap = instance->item_cap;
     stage(instance, [generation, cap, &items, &duplicates](instance_staging &staging) {
@@ -885,6 +892,7 @@ instance_ptr instance_start(instance_params params) {
     instance->settings = std::move(params.settings);
     instance->languages = std::move(params.languages);
     instance->item_cap = params.item_cap;
+    instance->show_highlights = params.show_highlights;
     instance->private_dir = std::move(params.private_dir);
     instance->config_dir = std::move(params.config_dir);
     instance->home = std::move(params.home);

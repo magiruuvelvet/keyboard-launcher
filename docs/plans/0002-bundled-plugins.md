@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 40, 2026-12-17. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 41, 2026-12-18. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 ## 1. Scope
 
@@ -112,7 +112,7 @@ A random or status mode item's completion is the current query unchanged. Tab th
 - A Next item follows when an entry comes after the current one, then a Previous item when an entry comes before it. Without a current entry, neither appears.
 - With two or more playlist entries, one item per entry follows in playlist order. All items count against the item cap.
 - Next and Previous each carry a single `invoke` action of the same label that sends `playlist-next` or `playlist-prev` without flags and returns "keep shown". Their subtitle is the name of the entry after or before the current one. Their images are the icon theme names `media-skip-forward` and `media-skip-backward`.
-- An entry's name is its `title`, else the last `/`-separated component of its `filename`, else the whole `filename`. An entry item's key is `/playlist/`, its 0-based index, `/` and its `filename`. The `filename` keeps a key bound to one file when the playlist changes between queries. Its title is the name and its subtitle the `filename`. A `filename` below `root` shows relative to it, which leaves out `root` and the `/` after it. The current entry shows the status item's image, the others `video-x-generic`.
+- An entry's name is its `title`, else the last `/`-separated component of its `filename`, else the whole `filename`. An entry item's key is `/playlist/`, its 0-based index, `/` and its `filename`. The `filename` keeps a key bound to one file when the playlist changes between queries. Its title is the name and its subtitle the `filename`. A `filename` below `root` shows relative to it, which leaves out `root` and the `/` after it. The current entry shows the status item's image, the others `video-x-generic`. The current entry's item carries the highlight (0001 section 6.1), every other item none.
 - An entry item has two `invoke` actions that return "keep shown". "Jump to" sends `playlist-play-index` and "Remove from playlist" sends `playlist-remove`, each with the index from its key. Removing the current entry behaves as the status item's removal. An entry that moved since the query is not looked up again, and the index then plays or removes whatever entry holds it now.
 
 ### 3.5 Thumbnails
@@ -125,7 +125,7 @@ Thumbnails are a build option. They apply to video items and to playlist entry i
 - A thumbnail is valid while its modification time equals that of the source file. The plugin writes a new one under a temporary name in the same directory, sets its modification time and renames it into place.
 - A failed generation is logged and not retried during the instance's lifetime. The item keeps its icon.
 
-A typical instance has a single `any` trigger and `private_dir: "persistent"`.
+A typical instance has a single `any` trigger, `private_dir: "persistent"` and `show_highlights: true`.
 
 ## 4. freerdp
 

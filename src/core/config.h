@@ -46,6 +46,7 @@ struct config_instance final {
     std::string plugin;
     u32 max_items = 0; // 0 takes limits.items_per_section
     private_dir_kind private_dir = private_dir_kind::temporary;
+    bool show_highlights = false;
     std::vector<config_trigger> triggers;
     std::vector<config_setting> settings; // empty for a privileged plugin's value
     // set exactly for a privileged plugin's value. the settings tree with configuration file lines,

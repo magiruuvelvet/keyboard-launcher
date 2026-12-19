@@ -496,6 +496,7 @@ QList<grid_cell> ResultModel::cells(const result_row &row) const {
                 .image_height = view.height,
                 .background = selected ? this->theme->bg_selected : QColor{Qt::transparent},
                 .opacity = this->opacity(selected),
+                .border_width = item->highlight ? this->theme->highlight_border : 0,
             });
     }
     return list;
@@ -714,6 +715,8 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const {
             return item != nullptr ? this->images->lookup(item->image, image_place::list).width : 0;
         case ROLE_IMAGE_HEIGHT:
             return item != nullptr ? this->images->lookup(item->image, image_place::list).height : 0;
+        case ROLE_HIGHLIGHTED:
+            return item != nullptr && item->highlight;
         default:
             return QVariant{};
     }
@@ -742,5 +745,6 @@ QHash<int, QByteArray> ResultModel::roleNames() const {
         {ROLE_IMAGE, "image"},
         {ROLE_IMAGE_WIDTH, "image_width"},
         {ROLE_IMAGE_HEIGHT, "image_height"},
+        {ROLE_HIGHLIGHTED, "highlighted"},
     };
 }

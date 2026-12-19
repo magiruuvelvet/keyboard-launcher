@@ -103,6 +103,7 @@ instances:
     plugin: "video-files"
     max_items: 500
     private_dir: "persistent"
+    show_highlights: true
     triggers:
       - match: any
       - match: prefix
@@ -137,6 +138,7 @@ instances:
     CHECK(games.title == "Games");
     CHECK(games.plugin == "desktop-entries");
     CHECK(games.private_dir == private_dir_kind::temporary);
+    CHECK(!games.show_highlights);
     CHECK(config_item_cap(cfg, games) == 50);
     REQUIRE(games.triggers.size() == 1);
     CHECK(games.triggers[0].match == trigger_match::regex);
@@ -148,6 +150,7 @@ instances:
     const config_instance &videos = cfg.instances[1];
     CHECK(videos.title == "videos");
     CHECK(videos.private_dir == private_dir_kind::persistent);
+    CHECK(videos.show_highlights);
     CHECK(config_item_cap(cfg, videos) == 500);
     REQUIRE(videos.triggers.size() == 2);
     CHECK(videos.triggers[0].match == trigger_match::any);

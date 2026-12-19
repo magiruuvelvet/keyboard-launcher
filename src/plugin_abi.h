@@ -35,27 +35,10 @@ enum {
     KBL_MAX_MESSAGE_ARGS = 32,
 };
 
-/* UTF-8. an empty string means the field is absent. strings from the host always have a
- * non-null ptr and ptr[len] == '\0'. strings to the host are read by len only and need no
- * terminator */
-typedef struct kbl_str {
-    const char *ptr;
-    size_t len;
-} kbl_str;
-
-/* opaque instance token, valid until destroy returns */
-typedef struct kbl_instance kbl_instance;
-
-/* captures[0] is the full query. regex triggers use PCRE2 syntax. capture_set runs parallel to
- * captures: false for a regex group that took no part in the match, whose capture is empty.
- * captures[0] and the prefix remainder are always set */
-typedef struct kbl_match {
-    kbl_str query;
-    uint32_t trigger_index;
-    const kbl_str *captures;
-    const bool *capture_set;
-    uint32_t capture_count;
-} kbl_match;
+enum {
+    KBL_LAYOUT_LIST = 0,
+    KBL_LAYOUT_GRID = 1,
+};
 
 /* kinds start at 1, which makes a zero-initialized action invalid */
 enum {
@@ -67,10 +50,71 @@ enum {
     KBL_ACTION_PROMPT = 6,
 };
 
+/* kbl_plugin.invoke and kbl_plugin.submit return value. keep shown re-runs the current query as a
+ * new generation, keep results keeps the current generation, its selection and its view as they
+ * are, and shows the diagnostics reported during invoke. any other value hides */
+enum {
+    KBL_INVOKE_HIDE = 0,
+    KBL_INVOKE_KEEP_SHOWN = 1,
+    KBL_INVOKE_KEEP_RESULTS = 2,
+};
+
+/* image kinds start at 1, which makes a zero-initialized kind invalid for a non-empty image. file
+ * is an absolute path, icon a freedesktop icon theme name, text a short text the host draws as a
+ * glyph in the image slot */
+enum {
+    KBL_IMAGE_FILE = 1,
+    KBL_IMAGE_ICON = 2,
+    KBL_IMAGE_TEXT = 3,
+};
+
 /* kbl_action.flags */
 enum {
     KBL_ACTION_SENSITIVE = 1, /* copy only */
 };
+
+/* kbl_item.flags */
+enum {
+    KBL_ITEM_HIGHLIGHT = 1, /* shown only where the instance's configuration allows it */
+};
+
+enum {
+    KBL_MAX_YAML_SOURCE = 16777216, /* bytes, a larger source is a parse error */
+    KBL_YAML_ERROR_SIZE = 512,
+};
+
+/* kbl_yaml_node.kind */
+enum {
+    KBL_YAML_NULL = 0,
+    KBL_YAML_SCALAR = 1,
+    KBL_YAML_SEQUENCE = 2,
+    KBL_YAML_MAPPING = 3,
+};
+
+/* opaque instance token, valid until destroy returns */
+typedef struct kbl_instance kbl_instance;
+
+/* opaque read-only tree, readable from any thread until freed */
+typedef struct kbl_yaml_doc kbl_yaml_doc;
+
+/* UTF-8. an empty string means the field is absent. strings from the host always have a
+ * non-null ptr and ptr[len] == '\0'. strings to the host are read by len only and need no
+ * terminator */
+typedef struct kbl_str {
+    const char *ptr;
+    size_t len;
+} kbl_str;
+
+/* captures[0] is the full query. regex triggers use PCRE2 syntax. capture_set runs parallel to
+ * captures: false for a regex group that took no part in the match, whose capture is empty.
+ * captures[0] and the prefix remainder are always set */
+typedef struct kbl_match {
+    kbl_str query;
+    uint32_t trigger_index;
+    const kbl_str *captures;
+    const bool *capture_set;
+    uint32_t capture_count;
+} kbl_match;
 
 /* args is the argv for spawn, the action id and the prompt text for prompt, and exactly one
  * element for every other kind: the path or URL, the text, or the action id. cwd applies to spawn
@@ -85,31 +129,19 @@ typedef struct kbl_action {
     kbl_str cwd;
 } kbl_action;
 
-/* image kinds start at 1, which makes a zero-initialized kind invalid for a non-empty image. file
- * is an absolute path, icon a freedesktop icon theme name, text a short text the host draws as a
- * glyph in the image slot */
-enum {
-    KBL_IMAGE_FILE = 1,
-    KBL_IMAGE_ICON = 2,
-    KBL_IMAGE_TEXT = 3,
-};
-
-/* image_kind is one of KBL_IMAGE_* and ignored when image is empty. actions[0] is the default action */
+/* image_kind is one of KBL_IMAGE_* and ignored when image is empty. unknown flag bits are ignored.
+ * actions[0] is the default action */
 typedef struct kbl_item {
     kbl_str key;
     kbl_str title;
     kbl_str subtitle;
     kbl_str image;
     uint32_t image_kind;
+    uint32_t flags;
     kbl_str completion;
     const kbl_action *actions;
     uint32_t action_count;
 } kbl_item;
-
-enum {
-    KBL_LAYOUT_LIST = 0,
-    KBL_LAYOUT_GRID = 1,
-};
 
 /* name is ASCII lowercase letters, digits and '_', starting with a letter */
 typedef struct kbl_arg {
@@ -130,27 +162,11 @@ typedef struct kbl_message {
     uint32_t arg_count;
 } kbl_message;
 
-enum {
-    KBL_MAX_YAML_SOURCE = 16777216, /* bytes, a larger source is a parse error */
-    KBL_YAML_ERROR_SIZE = 512,
-};
-
-/* kbl_yaml_node.kind */
-enum {
-    KBL_YAML_NULL = 0,
-    KBL_YAML_SCALAR = 1,
-    KBL_YAML_SEQUENCE = 2,
-    KBL_YAML_MAPPING = 3,
-};
-
 /* line is 1-based, 0 where none applies. message is NUL-terminated and cut to fit */
 typedef struct kbl_yaml_error {
     uint32_t line;
     char message[KBL_YAML_ERROR_SIZE];
 } kbl_yaml_error;
-
-/* opaque read-only tree, readable from any thread until freed */
-typedef struct kbl_yaml_doc kbl_yaml_doc;
 
 /* node 0 is the root. the children of a node are the ids first_child to first_child + count - 1
  * in document order. key is the entry's key when the parent is a mapping, scalar the text of a
@@ -240,15 +256,6 @@ typedef struct kbl_host {
     /* null is ignored */
     void (*yaml_free)(kbl_instance *instance, kbl_yaml_doc *doc);
 } kbl_host;
-
-/* kbl_plugin.invoke and kbl_plugin.submit return value. keep shown re-runs the current query as a
- * new generation, keep results keeps the current generation, its selection and its view as they
- * are, and shows the diagnostics reported during invoke. any other value hides */
-enum {
-    KBL_INVOKE_HIDE = 0,
-    KBL_INVOKE_KEEP_SHOWN = 1,
-    KBL_INVOKE_KEEP_RESULTS = 2,
-};
 
 /* all calls run serially on the instance's worker thread. host and instance stay valid until
  * destroy returns. a false return from create disables the instance without a destroy call. the

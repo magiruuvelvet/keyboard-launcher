@@ -77,6 +77,8 @@ constexpr int GRID_GAP = 6; // between cells and between grid rows
 constexpr int CELL_MIN_WIDTH = 160;
 constexpr int CELL_PADDING = 6;
 constexpr int CELL_TITLE_GAP = 5; // between thumbnail and title
+// a highlighted list row's bar fills ROW_MARGIN, both drawn in ACCENT
+constexpr int HIGHLIGHT_BORDER = 2; // around a grid cell, inside its padding
 constexpr int DIAGNOSTIC_BAR = 3;
 constexpr int DIAGNOSTIC_PADDING_LEFT = 10;
 constexpr int DIAGNOSTIC_PADDING_RIGHT = 8;
@@ -182,6 +184,7 @@ Theme::Theme(QObject *parent) : QObject(parent) {
     this->cell_min_width = CELL_MIN_WIDTH;
     this->cell_padding = CELL_PADDING;
     this->cell_title_gap = CELL_TITLE_GAP;
+    this->highlight_border = HIGHLIGHT_BORDER;
     this->diagnostic_bar = DIAGNOSTIC_BAR;
     this->diagnostic_padding_left = DIAGNOSTIC_PADDING_LEFT;
     this->diagnostic_padding_right = DIAGNOSTIC_PADDING_RIGHT;

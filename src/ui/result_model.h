@@ -70,6 +70,7 @@ struct grid_cell final {
     Q_PROPERTY(int image_height MEMBER image_height)
     Q_PROPERTY(QColor background MEMBER background)
     Q_PROPERTY(qreal opacity MEMBER opacity)
+    Q_PROPERTY(int border_width MEMBER border_width)
 
 public:
     QString title;
@@ -80,6 +81,7 @@ public:
     int image_height = 0;
     QColor background;
     qreal opacity = 1.0;
+    int border_width = 0; // of the accent border, 0 without a highlight
 
     bool operator==(const grid_cell &) const = default;
 };
@@ -191,6 +193,7 @@ public:
         ROLE_IMAGE,
         ROLE_IMAGE_WIDTH,
         ROLE_IMAGE_HEIGHT,
+        ROLE_HIGHLIGHTED,
     };
 
     // images outlives the model
