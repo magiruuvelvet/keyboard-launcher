@@ -1,11 +1,11 @@
 
-  # "u+1f600" or "U+e9", case-insensitive
+  # "u+1f600" or "U+e9", case-insensitive, anything after whitespace is ignored
   - name: "unicode"
     title: "Unicode"
     plugin: "unicode"
     triggers:
       - match: "regex"
-        pattern: "(?i)u\\+([0-9a-f]*)"
+        pattern: "(?i)u\\+([0-9a-f]*)(?:\\s.*)?"
         # what Tab and Enter put into the query on the help entry
         completion: "U+"
 
