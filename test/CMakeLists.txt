@@ -69,7 +69,7 @@ add_dependencies(kbd_launcher_tests
 
 # bundled plugins share one output directory, the first built one gives it
 set(bundled_plugin_dir "")
-foreach(plugin IN ITEMS mpv unicode calc status_codes freerdp uuid desktop_entries pass virsh dns totp)
+foreach(plugin IN ITEMS mpv unicode calc status_codes freerdp uuid desktop_entries pass virsh dns totp kiten)
     if(TARGET kbd_launcher_plugin_${plugin})
         target_sources(kbd_launcher_tests PRIVATE plugins/${plugin}_test.cpp)
         add_dependencies(kbd_launcher_tests kbd_launcher_plugin_${plugin})
@@ -88,6 +88,11 @@ target_sources(kbd_launcher_tests PRIVATE
 # item titles, usernames and order are tested without a Secret Service
 if(TARGET kbd_launcher_plugin_pass)
     target_sources(kbd_launcher_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/plugins/pass/pass_entry.cpp")
+endif()
+
+# titles are tested without libkiten, which only the plugin itself links
+if(TARGET kbd_launcher_plugin_kiten)
+    target_sources(kbd_launcher_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/plugins/kiten/kiten_format.cpp")
 endif()
 
 # the test driver keeps test:///default's state only while a connection is open, which the tests

@@ -88,6 +88,14 @@ Starts FreeRDP connections from a YAML file and copies their command lines.
 | `file` | required | Connection file, a `connections` list of entries with a `name` and an `argv` that starts with a FreeRDP client. |
 | `icon` | `preferences-desktop-remote-desktop` | Image of every item, an icon theme name or a path. |
 
+### kiten
+
+Looks up Japanese words by kanji, reading or meaning in the EDICT dictionary that the Kiten application installs, located the way Kiten does. It needs Kiten's `edict` and `vconj` data files. Once loaded, it stays loaded until the host restarts.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `icon` | `kiten` | Image of every item, an icon theme name or a path. |
+
 ### mpv
 
 Searches a video library, draws random picks from it and plays videos in mpv through its IPC socket.
@@ -165,13 +173,14 @@ Lists libvirt domains with their state, opens them in virt-viewer, boots and shu
 
 ## Build options
 
-Each option takes `AUTO`, `ON` or `OFF`, `AUTO` by default. `AUTO` builds the feature if pkg-config finds its modules. `ON` fails the configure step without them. The other plugins are always built.
+Each option takes `AUTO`, `ON` or `OFF`, `AUTO` by default. `AUTO` builds the feature if its dependencies are found, through pkg-config unless noted. `ON` fails the configure step without them. The other plugins are always built.
 
-| Option | Builds | pkg-config modules |
+| Option | Builds | Dependencies |
 |---|---|---|
 | `KBD_LAUNCHER_PLUGIN_CALC` | `calc` | `gmp`, `mpfr` |
 | `KBD_LAUNCHER_PLUGIN_DNS` | `dns` | `libcares` 1.28 or later |
 | `KBD_LAUNCHER_DNS_ICU` | `IDN` in `dns` | `icu-uc` |
+| `KBD_LAUNCHER_PLUGIN_KITEN` | `kiten` | libkiten from KDE Kiten, found by its `libkiten/dictionarymanager.h` header and `kiten` library |
 | `KBD_LAUNCHER_PLUGIN_PASS` | `pass` | `libsecret-1` |
 | `KBD_LAUNCHER_PLUGIN_TOTP` | `totp` | `libsodium` |
 | `KBD_LAUNCHER_PLUGIN_UNICODE` | `unicode` | `icu-uc` |

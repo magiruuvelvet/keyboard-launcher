@@ -17,6 +17,7 @@
 #include <QByteArray>
 #include <QGuiApplication>
 #include <QLocale>
+#include <QLoggingCategory>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QString>
@@ -238,6 +239,10 @@ int run_host(int argc, char **argv) {
             return EXIT_NO_HOST;
         }
     }
+
+    // the host never writes through Qt's uncategorized debug output, while plugin libraries such as
+    // libkiten print every load and search there. QT_LOGGING_RULES still takes precedence
+    QLoggingCategory::setFilterRules(QStringLiteral("default.debug=false"));
 
     QGuiApplication application{argc, argv};
 
