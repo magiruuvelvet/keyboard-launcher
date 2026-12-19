@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 42, 2026-12-19. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 43, 2026-12-19. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 ## 1. Scope
 
@@ -195,7 +195,7 @@ Looks up DNS records with the syntax `dns <type> <domain>`.
 ### 5.1 Triggers and types
 
 - The instance has two triggers. The lookup trigger captures type (1) and domain (2). The domain ends the query, and only ASCII whitespace separates it from the type. The suggestion trigger captures an optional partial type (1), which ends the query.
-- The supported types are `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV` and `TXT`, followed by the pseudo-type `IDN` (section 5.8) in builds with IDN support, in this order. They match ASCII case-insensitively, and the plugin always writes them in uppercase. In a build without IDN support, `IDN` is an unknown type.
+- The supported types are `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV` and `TXT`, followed by the pseudo-type `IDN` (section 5.8), in this order. They match ASCII case-insensitively, and the plugin always writes them in uppercase.
 - The layout is `list` on both triggers. Every item, suggestions and outcome items included, has the same image from `icon`.
 
 ### 5.2 Type suggestions
@@ -209,7 +209,7 @@ Looks up DNS records with the syntax `dns <type> <domain>`.
 - This section covers every type except `IDN`, which never reaches the network.
 - On the lookup trigger, `query` first calls the host's `wait` service with `debounce_ms` (0001 section 10.3) and returns without a lookup if the generation was canceled meanwhile. Only the latest query of a typing burst therefore reaches the network. A lookup still in flight when canceled is abandoned.
 - The domain is looked up as an absolute name, a trailing dot accepted. Resolver search domains are never appended.
-- A domain with a non-ASCII character goes out in its ACE form (section 5.7). A conversion error, or such a domain in a build without IDN support, counts as a domain that is no valid name. An ASCII domain goes out unchanged.
+- A domain with a non-ASCII character goes out in its ACE form (section 5.7). A conversion error counts as a domain that is no valid name. An ASCII domain goes out unchanged.
 - For `PTR`, an IPv4 or IPv6 literal is converted to its reverse name under `in-addr.arpa` or `ip6.arpa`. Any other domain goes out unchanged. The queried name is the name actually sent.
 - Lookups use class `IN` and go to the system's configured recursive resolvers. The hosts file and other name service sources are not consulted.
 - A failure without a usable response reports a plugin diagnostic that states the problem and yields no items. This covers an unknown type, a domain that is no valid name, no configured resolver, unreachable resolvers, the `timeout_ms` deadline and a malformed response. The cause is logged.
@@ -271,8 +271,6 @@ Record data has two text forms: the clean form for titles and the zone form for 
 - A type without a supported name, wherever the plugin writes it, is its IANA mnemonic, or `TYPE` followed by its decimal value when it has none (RFC 3597).
 
 ### 5.7 Internationalized names
-
-IDN support is a build option. Without it, names always show in ACE form, and the ACE title equals the title.
 
 - Conversion in either direction follows UTS #46 with nontransitional processing, CheckBidi and CheckJoiners, and without the STD3 rules, which would refuse `_` labels such as `_dmarc`.
 - A name in the clean form shows in Unicode when it holds a label starting with `xn--`, ASCII case-insensitively, and converts without error. A name with an escape (section 5.6) or a conversion error shows as received, in whole.
