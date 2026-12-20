@@ -420,7 +420,7 @@ Evaluates the whole query as an arithmetic expression, without a prefix, and con
 - Integer literals in other bases start with `0x` (hexadecimal), `0o` (octal) or `0b` (binary), such as `0xff`. The prefix is lowercase, hexadecimal digits match ASCII case-insensitively.
 - Operators, from lowest to highest precedence, are `+ -`, `* /`, unary `-` and `^`. `^` is right-associative and binds tighter than unary minus, so `-2^2` is `-4`. Parentheses group, and whitespace is ignored.
 - Functions take one parenthesized argument: `sqrt`, `cbrt`, `abs`, `exp`, `ln`, `log` (base 10), `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil` and `round`. Angles are in radians. The constants are `pi` and `e`. Names are lowercase and match exactly.
-- The expression ends where a letter stands in place of an operator after a complete operand. The rest of the query is its unit part (section 8.5). Since implicit multiplication doesn't exist, a trailing name can only be a unit.
+- The expression ends where a complete operand is followed by a letter or `°` instead of an operator. The rest of the query is its unit part (section 8.5). Since implicit multiplication doesn't exist, a trailing name can only be a unit.
 - A query that is not a complete expression, such as `3+` or `sqrt(`, yields no items. This keeps the section absent while the user is typing. An error in an already complete part, as in `1/0 +`, stays unreported until the whole query is complete.
 - Nesting deeper than 200 levels of parentheses, function arguments, unary minus and exponents is no complete expression.
 
@@ -501,8 +501,8 @@ Each kind's first unit is its base. Values are exact definitions in that base. N
 | | `lb` | pound | 0.45359237 |
 | | `st` | stone | 6.35029318 |
 | Temperature | `K` | kelvin | x |
-| | `C` (`degC`) | degree Celsius | x + 273.15 |
-| | `F` (`degF`) | degree Fahrenheit | (x + 459.67) × 5/9 |
+| | `C` (`degC`, `°C`) | degree Celsius | x + 273.15 |
+| | `F` (`degF`, `°F`) | degree Fahrenheit | (x + 459.67) × 5/9 |
 | Volume | `l` (`L`) | liter | 1 |
 | | `ml` (`mL`) | milliliter | 0.001 |
 | | `m^3` | cubic meter | 1000 |

@@ -1247,7 +1247,7 @@ TEST_CASE("host: calls from a privileged plugin's own thread follow the generati
     REQUIRE(instance != nullptr);
     const u64 first = test_privileged_generation.load();
 
-    // a thread of the test stands in for one the plugin runs
+    // a test thread acts as one the plugin runs
     std::thread{[instance, first] {
         std::vector<result_item> late(1);
         late[0].key = "late";

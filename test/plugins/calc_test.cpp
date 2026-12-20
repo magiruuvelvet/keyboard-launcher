@@ -195,6 +195,8 @@ TEST_CASE("calc: a target converts to one unit", "[plugins][calc]") {
 TEST_CASE("calc: temperatures are absolute", "[plugins][calc]") {
     CHECK(title_of("-40 C to F") == "-40 F");
     CHECK(title_of("10 degC to degF") == "50 F");
+    CHECK(title_of("20\302\260C to \302\260F") == "68 F");
+    CHECK(title_of("-40 \302\260F to C") == "-40 C");
     CHECK(title_of("0 K to C") == "-273.15 C");
     CHECK(item_for("0 K to C").completion == "(-273.15) C");
 }

@@ -14,6 +14,6 @@ struct desktop_exec_fields final {
     std::string_view path; // the entry's path
 };
 
-// the argv of an Exec value as it stands in the file, string escapes included. false for an
+// the argv of an Exec value as written in the file, string escapes included. false for an
 // invalid command line, out is then unspecified
 bool desktop_exec_argv(std::string_view value, const desktop_exec_fields &fields, std::vector<std::string> *out);

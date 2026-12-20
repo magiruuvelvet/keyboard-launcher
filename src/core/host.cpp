@@ -502,8 +502,8 @@ bool finish_invoke(host *h, finished_invoke *finished) {
             break;
     }
 
-    // the disposition stands in for the hide of a follow-up kind that hides. the only other valid
-    // kind is set_query, whose new generation leaves nothing to dispose of
+    // a follow-up kind that hides leaves the hide to the disposition. the only other valid kind is
+    // set_query, whose new generation has nothing left to dispose of
     if (result.follow_up.has_value() && !run_action(h, finished->instance, *result.follow_up, {})) {
         return true;
     }

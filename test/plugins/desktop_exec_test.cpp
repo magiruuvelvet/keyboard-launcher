@@ -12,7 +12,7 @@ namespace {
 using argv = std::vector<std::string>;
 
 struct exec_case final {
-    std::string_view value; // as it stands in the file
+    std::string_view value; // as written in the file
     std::optional<argv> expected;
 };
 
