@@ -135,10 +135,7 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
     this->window->setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
 
     this->focus = QObject::connect(this->window, &QWindow::activeChanged, this->window, [this] {
-        const bool hides = this->h == nullptr || host_config(this->h.get()).hide_on_focus_loss;
-        if (hides && !this->window->isActive() && this->window->isVisible()) {
-            this->hide_window();
-        }
+        this->focus_changed();
     });
 
     this->layout = QObject::connect(this->model, &ResultModel::layout_changed, this->window, [this] {
@@ -218,6 +215,13 @@ App::App(QWindow *window, const Theme *theme, ResultModel *model, MenuModel *men
     QObject::connect(&this->hide_timer, &QTimer::timeout, &this->hide_timer, [this] {
         this->hide_window();
     });
+
+    this->focus_timer.setSingleShot(true);
+    QObject::connect(&this->focus_timer, &QTimer::timeout, &this->focus_timer, [this] {
+        if (this->hides_on_focus_loss() && !this->window->isActive() && this->window->isVisible()) {
+            this->hide_window();
+        }
+    });
 }
 
 // the windows and the models outlive the app and may still signal as they go
@@ -291,6 +295,29 @@ void App::reset_model() {
     this->refresh_detail();
 }
 
+bool App::hides_on_focus_loss() const {
+    return this->h == nullptr || host_config(this->h.get()).hide_on_focus_loss;
+}
+
+// some window managers briefly hand focus to an input method's window when a composition ends.
+// a delayed hide waits for focus to come back instead of hiding the window under the user
+void App::focus_changed() {
+    if (this->window->isActive()) {
+        this->focus_timer.stop();
+        return;
+    }
+    if (!this->hides_on_focus_loss() || !this->window->isVisible() || this->focus_timer.isActive()) {
+        return;
+    }
+    const u32 delay_ms = this->h != nullptr ? host_config(this->h.get()).hide_on_focus_loss_delay_ms : 0;
+    if (delay_ms == 0) {
+        this->hide_window();
+        return;
+    }
+    // config caps it at 2^31 - 1
+    this->focus_timer.start(static_cast<int>(delay_ms));
+}
+
 // the shown rows plus a margin of one viewport height above and below
 void App::report_visible() {
     host *h = this->h.get();
@@ -322,6 +349,7 @@ void App::fit_height() {
 void App::hide_window() {
     this->hide_after_copy = false;
     this->hide_timer.stop();
+    this->focus_timer.stop();
     this->close_menu();
     this->hide_label(false);
     this->window->hide();
@@ -691,6 +719,7 @@ void App::selection_changed() {
 void App::window_show() {
     this->hide_after_copy = false;
     this->hide_timer.stop();
+    this->focus_timer.stop();
     place_window(this->window, host_config(this->h.get()), *this->theme, this->model->window_height());
     this->window->show();
     this->window->raise();

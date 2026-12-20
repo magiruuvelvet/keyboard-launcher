@@ -73,7 +73,8 @@ struct config final {
     u32 window_max_height = 640;
     f64 window_top = 1.0 / 3.0;
     bool hide_on_focus_loss = true;
-    std::string language; // a canonical tag, empty for auto
+    u32 hide_on_focus_loss_delay_ms = 0; // 0 hides right away
+    std::string language;                // a canonical tag, empty for auto
     bool pointer_events = true;
     bool middle_click_paste = false;
     u32 items_per_section = 100;

@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: required ICU in core, Unicode filter folding and word boundaries. Next: host diagnostics as message templates. Plans: 0001 at spec revision 57, impl 41; 0002 at 46, impl 25; jmdict at 1; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 284 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `window.hide_on_focus_loss_delay_ms`. Next: host diagnostics as message templates. Plans: 0001 at spec revision 58, impl 41; 0002 at 46, impl 25; jmdict at 1; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 284 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -91,8 +91,11 @@ The order is the intended implementation order and may be resorted.
 59. [x] Core: required ICU, Unicode case folding, `White_Space` terms, Unicode word boundaries
 60. [x] drop `KBD_LAUNCHER_PLUGIN_UNICODE`, `KBD_LAUNCHER_DNS_ICU`, `KBD_LAUNCHER_MPV_ICU`; required `icu-i18n`
 61. [ ] jmdict: JMdict and KANJIDIC2 index, cache, languages, deinflection, code filters, help and kanji items; remove `kiten`
+62. [x] Config: `window.hide_on_focus_loss_delay_ms`, focus regained cancels the hide
 
 ## Changelog
+
+- 2026-12-20: An opt-in `window.hide_on_focus_loss_delay_ms` lets the window stay unfocused that long before focus loss hides it, and regaining focus cancels the hide. Some window managers briefly hand focus to an input method window when a composition ends. Telling such windows apart would need X11 queries per input method and nothing on Wayland.
 
 - 2026-12-20: The `dns` IDN item completes to the query with its converted name, which makes Tab toggle a name between Unicode and punycode. Comparing both forms otherwise meant retyping or pasting the name. An unchanged name gets no completion, since re-running a local conversion shows the same item.
 

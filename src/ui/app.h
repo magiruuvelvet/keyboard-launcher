@@ -72,8 +72,13 @@ class App final : public HostSink, public KeyTarget {
     // which ignores input meanwhile
     bool hide_after_copy = false;
     QTimer hide_timer;
+    // runs while focus loss waits out window.hide_on_focus_loss_delay_ms, regaining focus stops it
+    QTimer focus_timer;
 
     void reset_model();
+    // read on every focus change, which applies a reloaded value right away
+    bool hides_on_focus_loss() const;
+    void focus_changed();
     void report_visible();
     void fit_height();
     void hide_window();

@@ -73,6 +73,7 @@ TEST_CASE("config: full example", "[config]") {
   max_height: 600
   top: 0.25
   hide_on_focus_loss: false
+  hide_on_focus_loss_delay_ms: 150
 
 mouse:
   pointer_events: false
@@ -125,6 +126,7 @@ instances:
     CHECK(cfg.window_max_height == 600);
     CHECK(cfg.window_top == 0.25);
     CHECK(!cfg.hide_on_focus_loss);
+    CHECK(cfg.hide_on_focus_loss_delay_ms == 150);
     CHECK(!cfg.pointer_events);
     CHECK(cfg.middle_click_paste);
     CHECK(cfg.items_per_section == 50);
