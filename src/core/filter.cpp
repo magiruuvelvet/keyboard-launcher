@@ -28,15 +28,6 @@ std::string_view safe_view(kbl_str str) {
     return str.ptr != nullptr ? std::string_view{str.ptr, str.len} : std::string_view{};
 }
 
-bool ascii_only(std::string_view text) {
-    for (const char c : text) {
-        if (static_cast<u8>(c) >= 0x80) {
-            return false;
-        }
-    }
-    return true;
-}
-
 // length is the nonzero utf8_sequence_length at pos
 UChar32 decode_at(std::string_view text, std::size_t pos, std::size_t length) {
     constexpr u8 LEAD_BITS[] = {0, 0x7f, 0x1f, 0x0f, 0x07};
@@ -192,7 +183,7 @@ bool filter_walk(kbl_str filter, const kbl_str *fields, u32 count, kbl_filter_ra
         }
 
         std::string_view term = text.substr(pos, end - pos);
-        if (!ascii_only(term)) {
+        if (!str_ascii_only(term)) {
             fold(term, &folded_term);
             term = folded_term;
         }
@@ -201,7 +192,7 @@ bool filter_walk(kbl_str filter, const kbl_str *fields, u32 count, kbl_filter_ra
         const term_tier enough = rank != nullptr ? TIER_WHOLE_WORD : TIER_SUBSTRING;
         for (u32 i = 0; i < count && best < enough; ++i) {
             std::string_view field = safe_view(fields[i]);
-            if (!ascii_only(field)) {
+            if (!str_ascii_only(field)) {
                 fold(field, &folded_field);
                 field = folded_field;
             }

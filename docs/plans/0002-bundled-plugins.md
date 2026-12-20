@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 44, 2026-12-20. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 46, 2026-12-20. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 ## 1. Scope
 
@@ -284,8 +284,9 @@ The pseudo-type `IDN` converts the domain of the lookup trigger between its Unic
 
 - A domain with a non-ASCII character converts to ACE, any other domain to Unicode. Conversion follows section 5.7, applies to the domain as typed, without the escapes of section 5.6, and keeps a trailing dot.
 - A conversion error reports a plugin diagnostic that states the problem and yields no items.
-- Otherwise the plugin pushes one item. Its key and title are the converted domain, its subtitle is the domain as typed, or empty when that equals the title. It carries no completion.
-- Its only action, "Copy", is a `copy` of the title.
+- Otherwise the plugin pushes one item. Its key and title are the converted domain, its subtitle is the domain as typed, or empty when that equals the title.
+- Its completion is the lookup query (section 5.5) for type `IDN` and the title. Tab therefore puts the converted domain into the query, and the following conversion shows the other form again. The item carries no completion when the title equals the domain as typed, or when the query doesn't end with the type and domain.
+- Its only action is a `copy` of the title. Its label is "Copy punycode" when the domain as typed holds a non-ASCII character, "Copy IDN" when the title does, and "Copy" when both are ASCII.
 
 Example triggers: regex `dns\s+(\S+)\s+(\S+)` (lookup), regex `dns(?:\s+(\S*))?` (suggestion).
 

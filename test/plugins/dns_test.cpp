@@ -421,10 +421,11 @@ TEST_CASE("dns: IDN converts a name to its other form without a lookup", "[plugi
         ace.subtitle == "B\xC3\xBC"
                         "cher.example.");
     REQUIRE(ace.actions.size() == 1);
-    CHECK(ace.actions[0].label == "Copy");
+    CHECK(ace.actions[0].label == "Copy punycode");
     CHECK(ace.actions[0].kind == action_kind::copy);
     CHECK(ace.actions[0].args == std::vector<std::string>{"xn--bcher-kva.example."});
-    CHECK(ace.completion.empty());
+    // Tab swaps the converted name into the query, and the next conversion turns it back
+    CHECK(ace.completion == "dns IDN xn--bcher-kva.example.");
 
     const test_recorder to_unicode = lookup("dns IDN www.xn--bcher-kva.example", "IDN", "www.xn--bcher-kva.example");
     REQUIRE(to_unicode.items.size() == 1);
@@ -432,11 +433,19 @@ TEST_CASE("dns: IDN converts a name to its other form without a lookup", "[plugi
         to_unicode.items[0].title == "www.b\xC3\xBC"
                                      "cher.example");
     CHECK(to_unicode.items[0].subtitle == "www.xn--bcher-kva.example");
+    CHECK(
+        to_unicode.items[0].completion == "dns IDN www.b\xC3\xBC"
+                                          "cher.example");
+    REQUIRE(to_unicode.items[0].actions.size() == 1);
+    CHECK(to_unicode.items[0].actions[0].label == "Copy IDN");
 
     const test_recorder unchanged = lookup("dns idn example.com", "idn", "example.com");
     REQUIRE(unchanged.items.size() == 1);
     CHECK(unchanged.items[0].title == "example.com");
     CHECK(unchanged.items[0].subtitle.empty());
+    CHECK(unchanged.items[0].completion.empty());
+    REQUIRE(unchanged.items[0].actions.size() == 1);
+    CHECK(unchanged.items[0].actions[0].label == "Copy");
 
     const test_recorder invalid = lookup("dns idn xn--a.example", "idn", "xn--a.example");
     CHECK(invalid.items.empty());

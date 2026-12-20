@@ -298,13 +298,18 @@ record_texts translate_texts(const dns_state &s) {
     return texts;
 }
 
+// the query text in front of the lookup trigger's type, nullopt when the query doesn't end in it
+std::optional<std::string_view> query_prefix(const kbl_match &match) {
+    return dns_lookup_prefix(str_view(match.query), str_view(match.captures[1]), str_view(match.captures[2]));
+}
+
+std::string lookup_query(std::string_view prefix, std::string_view type, std::string_view target) {
+    return std::string{prefix}.append(type).append(" ").append(target);
+}
+
 void push_rows(const dns_state &s, u64 generation, const kbl_match &match, const dns_rows &rows) {
     const record_texts texts = translate_texts(s);
-    const std::optional<std::string_view> prefix =
-        dns_lookup_prefix(str_view(match.query), str_view(match.captures[1]), str_view(match.captures[2]));
-    const auto lookup_query = [&prefix](std::string_view type, std::string_view target) {
-        return std::string{*prefix}.append(type).append(" ").append(target);
-    };
+    const std::optional<std::string_view> prefix = query_prefix(match);
 
     const u32 cap = s.host->item_cap(s.instance);
     const std::size_t record_count = std::min<std::size_t>(rows.records.size(), cap);
@@ -343,13 +348,13 @@ void push_rows(const dns_state &s, u64 generation, const kbl_match &match, const
             add(texts.copy_ace, KBL_ACTION_COPY, row.ace_title);
         }
         if (prefix.has_value() && !row.target.empty()) {
-            queries[i * 3 + 0] = lookup_query("A", row.target);
-            queries[i * 3 + 1] = lookup_query("AAAA", row.target);
+            queries[i * 3 + 0] = lookup_query(*prefix, "A", row.target);
+            queries[i * 3 + 1] = lookup_query(*prefix, "AAAA", row.target);
             add(texts.look_up_a, KBL_ACTION_SET_QUERY, queries[i * 3 + 0]);
             add(texts.look_up_aaaa, KBL_ACTION_SET_QUERY, queries[i * 3 + 1]);
         }
         if (prefix.has_value() && !row.address.empty()) {
-            queries[i * 3 + 2] = lookup_query("PTR", row.address);
+            queries[i * 3 + 2] = lookup_query(*prefix, "PTR", row.address);
             add(texts.look_up_ptr, KBL_ACTION_SET_QUERY, queries[i * 3 + 2]);
         }
         add(texts.copy_zone, KBL_ACTION_COPY, row.zone_line);
@@ -366,8 +371,10 @@ void push_rows(const dns_state &s, u64 generation, const kbl_match &match, const
     }
 }
 
-// the IDN pseudo-type: one item with the converted name as title and the input as subtitle
-void convert(const dns_state &s, u64 generation, std::string_view name) {
+// the IDN pseudo-type: one item with the converted name as title and the input as subtitle. Tab
+// swaps the name in the query for the converted one, which the next conversion turns back
+void convert(const dns_state &s, u64 generation, const kbl_match &match) {
+    const std::string_view name = str_view(match.captures[2]);
     std::string converted;
     if (!dns_idn_convert(name, &converted)) {
         const kbl_arg args[] = {{str_from("name"), str_from(name)}};
@@ -375,7 +382,12 @@ void convert(const dns_state &s, u64 generation, std::string_view name) {
         return;
     }
 
-    const std::string label = str_translate(s.host, s.instance, "Copy");
+    // a non-ASCII name converts to punycode. an ASCII name converts to an IDN unless it holds no
+    // punycode label, which leaves it ASCII and in neither form alone
+    const std::string_view label_source = !str_ascii_only(name)        ? "Copy punycode"
+                                          : !str_ascii_only(converted) ? "Copy IDN"
+                                                                       : "Copy";
+    const std::string label = str_translate(s.host, s.instance, label_source);
     const kbl_str copy_arg = str_from(converted);
     kbl_action copy{};
     copy.label = str_from(label);
@@ -383,8 +395,14 @@ void convert(const dns_state &s, u64 generation, std::string_view name) {
     copy.args = &copy_arg;
     copy.arg_count = 1;
 
+    const bool changed = name != converted;
+    const std::optional<std::string_view> prefix = query_prefix(match);
+    const std::string completion =
+        changed && prefix.has_value() ? lookup_query(*prefix, DNS_IDN_TYPE, converted) : std::string{};
+
     kbl_item item = plain_item(s, converted, converted);
-    item.subtitle = str_from(name != converted ? name : std::string_view{});
+    item.subtitle = str_from(changed ? name : std::string_view{});
+    item.completion = str_from(completion);
     item.actions = &copy;
     item.action_count = 1;
     s.host->push_items(s.instance, generation, &item, 1);
@@ -396,7 +414,7 @@ void lookup(const dns_state &s, u64 generation, const kbl_match &match) {
 
     // a local conversion, which has no lookup to debounce
     if (str_ascii_iequal(type_text, DNS_IDN_TYPE)) {
-        convert(s, generation, domain);
+        convert(s, generation, match);
         return;
     }
 

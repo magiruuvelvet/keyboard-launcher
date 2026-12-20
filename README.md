@@ -72,7 +72,7 @@ Lists and starts the applications of the desktop entry files in the configured d
 
 ### dns
 
-Looks up DNS records with `dns <type> <domain>` and suggests the record types. The `IDN` pseudo-type converts a name between Unicode and punycode without a lookup.
+Looks up DNS records with `dns <type> <domain>` and suggests the record types. The `IDN` pseudo-type converts a name between Unicode and punycode without a lookup, and Tab swaps the converted name into the query.
 
 | Setting | Default | Meaning |
 |---|---|---|

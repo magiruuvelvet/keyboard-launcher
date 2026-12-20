@@ -215,12 +215,6 @@ void append_quoted(std::string *out, std::string_view text) {
     out->push_back('"');
 }
 
-bool ascii_only(std::string_view text) {
-    return std::all_of(text.begin(), text.end(), [](char c) {
-        return static_cast<u8>(c) < 0x80;
-    });
-}
-
 // UTS #46 in either direction. false on any conversion error
 bool idna_convert(std::string_view name, bool to_ascii, std::string *out) {
     UErrorCode status = U_ZERO_ERROR;
@@ -754,11 +748,11 @@ bool dns_name_labels(std::string_view name, std::vector<std::string> *labels) {
 }
 
 bool dns_idn_convert(std::string_view name, std::string *out) {
-    return idna_convert(name, !ascii_only(name), out);
+    return idna_convert(name, !str_ascii_only(name), out);
 }
 
 bool dns_query_name(std::string_view domain, ares_dns_rec_type_t type, std::string *out) {
-    if (!ascii_only(domain)) {
+    if (!str_ascii_only(domain)) {
         if (!idna_convert(domain, true, out)) {
             return false;
         }

@@ -40,6 +40,15 @@ constexpr char str_ascii_upper(char c) {
     return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
 }
 
+constexpr bool str_ascii_only(std::string_view text) {
+    for (const char c : text) {
+        if (static_cast<u8>(c) >= 0x80) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // ASCII letters compare case-insensitively, all other bytes exactly
 constexpr bool str_ascii_iequal(std::string_view a, std::string_view b) {
     if (a.size() != b.size()) {
