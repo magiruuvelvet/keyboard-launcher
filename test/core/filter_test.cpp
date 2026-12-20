@@ -33,10 +33,49 @@ TEST_CASE("filter: every term occurs in one of the fields", "[filter]") {
     CHECK_FALSE(matches("certsLive", "Concerts", "Live Encore"));
 }
 
-TEST_CASE("filter: only ASCII letters fold", "[filter]") {
-    // U+00E9 and U+00C9, small and capital e with acute
-    CHECK(matches("caf\xc3\xa9", "CAF\xc3\xa9", ""));
-    CHECK_FALSE(matches("CAF\xc3\x89", "caf\xc3\xa9", ""));
+TEST_CASE("filter: terms and fields compare after Unicode simple case folding", "[filter]") {
+    // цвет and Цвет
+    CHECK(matches("\xd1\x86\xd0\xb2\xd0\xb5\xd1\x82", "\xd0\xa6\xd0\xb2\xd0\xb5\xd1\x82", ""));
+    // äpfel and Äpfel
+    CHECK(matches("\xc3\xa4pfel", "\xc3\x84PFEL", ""));
+    CHECK(matches("\xc3\x84pfel", "\xc3\xa4pfel", ""));
+    // U+212A KELVIN SIGN folds to k, in the filter and in a field
+    CHECK(matches("\xe2\x84\xaa", "K", ""));
+    CHECK(matches("k", "\xe2\x84\xaa", ""));
+    // U+1E9E capital sharp s folds to ß (status S), ß never to ss (status F)
+    CHECK(matches(
+        "stra\xc3\x9f"
+        "e",
+        "STRA\xe1\xba\x9e"
+        "E",
+        ""));
+    CHECK_FALSE(matches(
+        "stra\xc3\x9f"
+        "e",
+        "STRASSE", ""));
+    CHECK_FALSE(matches(
+        "strasse",
+        "STRA\xc3\x9f"
+        "E",
+        ""));
+}
+
+TEST_CASE("filter: bytes outside valid UTF-8 compare exactly", "[filter]") {
+    CHECK(matches(
+        "\xff",
+        "A\xff"
+        "B",
+        ""));
+    CHECK_FALSE(matches("\xff", "\xfe", ""));
+    // folding continues around them
+    CHECK(matches("a\xff\xc3\xa4", "A\xff\xc3\x84", ""));
+}
+
+TEST_CASE("filter: White_Space characters separate terms", "[filter]") {
+    // U+3000 ideographic space and U+00A0 no-break space
+    CHECK(matches("enc\xe3\x80\x80live", "Concerts", "Live Encore"));
+    CHECK(matches("enc\xc2\xa0live", "Concerts", "Live Encore"));
+    CHECK(matches("\xe3\x80\x80\xc2\xa0", "", ""));
 }
 
 TEST_CASE("filter: a filter without terms matches everything", "[filter]") {
@@ -56,12 +95,29 @@ TEST_CASE("filter: rank counts each term by its best occurrence", "[filter]") {
         CHECK(ranked("cat", "concatenate", "cat food") == "1/0");
         CHECK(ranked("cat", "catalog", "concatenate") == "0/1");
     }
-    SECTION("field edges, ASCII whitespace and punctuation bound words, other bytes don't") {
+    SECTION("field edges, White_Space, Unicode punctuation and ASCII punctuation bound words") {
         CHECK(ranked("minus", "HYPHEN-MINUS") == "1/0");
         CHECK(ranked("min", "(min)", "x\tminute") == "1/0");
+        CHECK(ranked("a", "$a|") == "1/0");
+        // «Цвет» against цвет
+        CHECK(ranked("\xd1\x86\xd0\xb2\xd0\xb5\xd1\x82", "\xc2\xab\xd0\xa6\xd0\xb2\xd0\xb5\xd1\x82\xc2\xbb") == "1/0");
+        // 色、形 and 色 U+3000 形
+        CHECK(ranked("\xe8\x89\xb2 \xe5\xbd\xa2", "\xe8\x89\xb2\xe3\x80\x81\xe5\xbd\xa2") == "2/0");
+        CHECK(ranked("\xe5\xbd\xa2", "\xe8\x89\xb2\xe3\x80\x80\xe5\xbd\xa2") == "1/0");
+    }
+    SECTION("letters, non-ASCII symbols and bytes outside valid UTF-8 belong to words") {
         // U+00E9 small e with acute
         CHECK(ranked("x", "\xc3\xa9x") == "0/0");
         CHECK(ranked("caf", "caf\xc3\xa9") == "0/1");
+        // U+20AC euro sign, general category Sc
+        CHECK(
+            ranked(
+                "a", "\xe2\x82\xac"
+                     "a") == "0/0");
+        CHECK(
+            ranked(
+                "a", "\xff"
+                     "a\xff") == "0/0");
     }
     SECTION("matches exactly when filter match does") {
         CHECK_FALSE(filter_rank(str_from("cat dog"), nullptr, 0, nullptr));

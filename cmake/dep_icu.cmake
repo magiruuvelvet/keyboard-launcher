@@ -1,1 +1,4 @@
-kbd_launcher_feature_pkg(KBD_LAUNCHER_BUILD_PLUGIN_UNICODE KBD_LAUNCHER_PLUGIN_UNICODE "unicode plugin" ICU icu-uc)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(ICU REQUIRED IMPORTED_TARGET icu-uc)
+
+message(STATUS "kbd-launcher: ICU ${ICU_VERSION}")

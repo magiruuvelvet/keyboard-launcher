@@ -1,6 +1,6 @@
 # Progress report
 
-Last updated 2026-12-19.
+Last updated 2026-12-20.
 
 This report tracks where the implementation stands relative to the plan. It is updated as items land, following these rules.
 
@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `filter rank` service and `unicode` name ranking. Next: host diagnostics as message templates. Plans: 0001 at spec revision 57, impl 40; 0002 at 43, impl 25; jmdict at 1; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 281 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: required ICU in core, Unicode filter folding and word boundaries. Next: host diagnostics as message templates. Plans: 0001 at spec revision 57, impl 41; 0002 at 43, impl 25; jmdict at 1; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 284 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -88,8 +88,9 @@ The order is the intended implementation order and may be resorted.
 56. [x] ABI: item flags, `KBL_ITEM_HIGHLIGHT`, `show_highlights` instance key, accent strip in the list row margin at the window edge, grid cell accent border
 57. [x] Plugins: mpv highlight on the current playlist entry, `show_highlights` in the example snippet
 58. [x] ABI: `filter rank` service, whole-word and word-prefix counts; unicode name mode ranked
-59. [ ] Core: required ICU, Unicode case folding, `White_Space` terms, Unicode word boundaries; drop `KBD_LAUNCHER_PLUGIN_UNICODE`, `KBD_LAUNCHER_DNS_ICU`
-60. [ ] jmdict: JMdict and KANJIDIC2 index, cache, languages, deinflection, code filters, help and kanji items; remove `kiten`
+59. [x] Core: required ICU, Unicode case folding, `White_Space` terms, Unicode word boundaries
+60. [ ] drop `KBD_LAUNCHER_PLUGIN_UNICODE`, `KBD_LAUNCHER_DNS_ICU`
+61. [ ] jmdict: JMdict and KANJIDIC2 index, cache, languages, deinflection, code filters, help and kanji items; remove `kiten`
 
 ## Changelog
 

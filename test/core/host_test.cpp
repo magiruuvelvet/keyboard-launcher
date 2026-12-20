@@ -1442,7 +1442,7 @@ TEST_CASE("builtins: help lists every configured instance", "[host][builtin]") {
     CHECK(items[4].actions[0].kind == action_kind::set_query);
     CHECK(items[4].actions[0].args == std::vector<std::string>{"U+"});
 
-    // terms fold ASCII case and may each match another field
+    // terms fold case and may each match another field
     host_set_query(h.get(), "? title NOLIB");
     REQUIRE(pump(h.get(), [&h] {
         return !host_section(h.get(), 0).items.empty();

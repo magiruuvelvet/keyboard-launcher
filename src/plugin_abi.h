@@ -244,14 +244,17 @@ typedef struct kbl_host {
      * result and 0, and is logged */
     size_t (*expand_path)(kbl_instance *instance, kbl_str path, char *out, size_t capacity);
 
-    /* true when every term of filter, split on ASCII whitespace, occurs in one of the fields.
-     * ASCII letters compare case-insensitively, all other bytes exactly. an empty filter matches.
-     * strings are read by length, a null pointer counts as empty and null fields as none */
+    /* true when every term of filter, split on characters with the Unicode White_Space property,
+     * occurs in one of the fields. terms and fields compare after Unicode simple case folding,
+     * independent of locale and without normalization. bytes outside valid UTF-8 stay unfolded
+     * and compare exactly. an empty filter matches. strings are read by length, a null pointer
+     * counts as empty and null fields as none */
     bool (*filter_match)(kbl_str filter, const kbl_str *fields, uint32_t count);
 
     /* true exactly when filter_match is, and then fills out unless it is null. an occurrence
-     * starts a word after a field edge, ASCII whitespace or ASCII punctuation, and is a whole word
-     * when one also follows it. bytes at or above 0x80 belong to words */
+     * starts a word after a field edge, a White_Space character, a character of Unicode general
+     * category P or an ASCII punctuation character, judged on the folded text, and is a whole word
+     * when one also follows it. all other characters and bytes outside valid UTF-8 belong to words */
     bool (*filter_rank)(kbl_str filter, const kbl_str *fields, uint32_t count, kbl_filter_rank *out);
 
     /* both return null on failure and fill error unless it is null. duplicate keys, invalid

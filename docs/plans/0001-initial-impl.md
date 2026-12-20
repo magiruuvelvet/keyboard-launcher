@@ -1,18 +1,6 @@
 # keyboard-launcher: initial implementation
 
-Revision 40, 2026-12-19. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
-
-## ICU in core
-
-- `cmake/dep_icu.cmake`: a required `pkg_check_modules(ICU REQUIRED IMPORTED_TARGET icu-uc)` like `dep_pcre2.cmake`, included unconditionally. `kbd_launcher_core` links `PkgConfig::ICU` privately with `U_SHOW_CPLUSPLUS_API=0`.
-- Drop `KBD_LAUNCHER_PLUGIN_UNICODE`: `unicode` is always built and links `PkgConfig::ICU`.
-- Drop `KBD_LAUNCHER_DNS_ICU` and `cmake/dep_dns.cmake`'s second lookup: `dns` always links `PkgConfig::ICU` and loses its `#if KBD_LAUNCHER_DNS_ICU` paths, in the plugin and in `test/CMakeLists.txt`.
-- `KBD_LAUNCHER_MPV_ICU` stays, since it also needs `icu-i18n`.
-- `src/core/filter.cpp`: fold terms and fields with `u_strFoldCase(..., U_FOLD_CASE_DEFAULT, ...)` over UTF-16, or per code point with `u_foldCase` while decoding UTF-8, and match on the folded UTF-8. Bytes outside valid UTF-8 pass through unfolded. Keep the `memchr` path for terms and fields that are pure ASCII, which `unicode`'s full name scan relies on for its ~3 ms.
-- `src/core/filter.cpp`: split the filter on `u_isUWhiteSpace`. Word boundaries add `u_isUWhiteSpace` and `U_GET_GC_MASK(c) & U_GC_P_MASK` to the existing ASCII whitespace and punctuation checks, decoding the code point before and after an occurrence on the folded text.
-- `plugin_abi.h`: the `filter_match` and `filter_rank` comments state Unicode simple case folding, `White_Space` term splitting and the Unicode word boundaries instead of the ASCII-only rules.
-- `test/core/filter_test.cpp`: `цвет` matches `Цвет`, `äpfel` matches `Äpfel`, U+212A KELVIN SIGN matches `k`, `straße` doesn't match `STRASSE` (simple folding only), invalid UTF-8 compares bytewise, U+3000 and U+00A0 separate filter terms, `«Цвет»` and `色、形` give whole words, a letter after `é` is no word start, and `$`/`|` stay boundaries.
-- README: `icu-uc` under Requirements; remove the `KBD_LAUNCHER_PLUGIN_UNICODE` and `KBD_LAUNCHER_DNS_ICU` rows from the build options table.
+Revision 41, 2026-12-20. Specification: [`0001-initial.md`](0001-initial.md). UI mockup: [`0001-initial-mockup.html`](0001-initial-mockup.html).
 
 ## Translation
 

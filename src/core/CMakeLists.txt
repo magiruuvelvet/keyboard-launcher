@@ -72,5 +72,8 @@ target_link_libraries(kbd_launcher_core
         ${CMAKE_DL_LIBS}
         kbd_launcher_first_party
         kbd_launcher_pcre2
+        PkgConfig::ICU
         ryml
 )
+
+target_compile_definitions(kbd_launcher_core PRIVATE U_SHOW_CPLUSPLUS_API=0)

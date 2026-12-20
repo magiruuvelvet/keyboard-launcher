@@ -37,14 +37,10 @@ if(KBD_LAUNCHER_NONDUMPABLE AND NOT KBD_LAUNCHER_PLATFORM MATCHES "^(LINUX|FREEB
 endif()
 
 # bundled plugin options
-set(KBD_LAUNCHER_PLUGIN_UNICODE "AUTO" CACHE STRING "Build the unicode plugin")
-set_property(CACHE KBD_LAUNCHER_PLUGIN_UNICODE PROPERTY STRINGS AUTO ON OFF)
 set(KBD_LAUNCHER_PLUGIN_CALC "AUTO" CACHE STRING "Build the calc plugin")
 set_property(CACHE KBD_LAUNCHER_PLUGIN_CALC PROPERTY STRINGS AUTO ON OFF)
 set(KBD_LAUNCHER_PLUGIN_DNS "AUTO" CACHE STRING "Build the dns plugin")
 set_property(CACHE KBD_LAUNCHER_PLUGIN_DNS PROPERTY STRINGS AUTO ON OFF)
-set(KBD_LAUNCHER_DNS_ICU "AUTO" CACHE STRING "Build the dns plugin with internationalized domain names through ICU")
-set_property(CACHE KBD_LAUNCHER_DNS_ICU PROPERTY STRINGS AUTO ON OFF)
 set(KBD_LAUNCHER_PLUGIN_PASS "AUTO" CACHE STRING "Build the pass plugin")
 set_property(CACHE KBD_LAUNCHER_PLUGIN_PASS PROPERTY STRINGS AUTO ON OFF)
 set(KBD_LAUNCHER_PLUGIN_VIRSH "AUTO" CACHE STRING "Build the virsh plugin")
@@ -91,10 +87,7 @@ add_subdirectory(src/plugins/freerdp)
 add_subdirectory(src/plugins/status-codes)
 add_subdirectory(src/plugins/mpv)
 add_subdirectory(src/plugins/uuid)
-
-if(KBD_LAUNCHER_BUILD_PLUGIN_UNICODE)
-    add_subdirectory(src/plugins/unicode)
-endif()
+add_subdirectory(src/plugins/unicode)
 
 if(KBD_LAUNCHER_BUILD_PLUGIN_CALC)
     add_subdirectory(src/plugins/calc)
