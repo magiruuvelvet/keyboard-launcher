@@ -1,0 +1,8 @@
+
+  # "icon application" shows the icon theme image named "application"
+  - name: "icon-lookup"
+    title: "Icon lookup"
+    plugin: "icon-lookup"
+    triggers:
+      - match: "prefix"
+        pattern: "icon "
