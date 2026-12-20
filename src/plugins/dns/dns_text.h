@@ -29,14 +29,12 @@ inline constexpr dns_type DNS_TYPES[] = {
 };
 
 // a pseudo-type that converts a name between its Unicode and ACE forms instead of a lookup.
-// suggested after DNS_TYPES in builds with IDN support
+// suggested after DNS_TYPES
 inline constexpr std::string_view DNS_IDN_TYPE = "IDN";
 
-#if defined(KBD_LAUNCHER_DNS_ICU)
 // name in the other form: ACE when it holds a non-ASCII character, Unicode otherwise. false on a
 // conversion error
 bool dns_idn_convert(std::string_view name, std::string *out);
-#endif
 
 // ASCII case-insensitively, null for an unsupported type
 const dns_type *dns_type_find(std::string_view name);

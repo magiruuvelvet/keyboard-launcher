@@ -8,9 +8,7 @@
 #include "plugins/mpv/mpv_thumbs.h"
 #endif
 
-#ifdef KBD_LAUNCHER_MPV_ICU
 #include "plugins/mpv/mpv_collate.h"
-#endif
 
 #include <algorithm>
 #include <charconv>
@@ -75,9 +73,7 @@ struct mpv_state final {
     std::vector<mpv_video> library; // in the configured order
     std::vector<u32> library_index; // mpv_library_index of library
     std::mt19937_64 random;
-#ifdef KBD_LAUNCHER_MPV_ICU
     mpv_collator *collator = nullptr; // with the collate order only
-#endif
 #ifdef KBD_LAUNCHER_MPV_THUMBNAILS
     mpv_thumbs *thumbs = nullptr;
 #endif
@@ -117,7 +113,6 @@ bool read_order(const kbl_host *host, kbl_instance *instance, mpv_state *s, std:
         return false;
     }
 
-#ifdef KBD_LAUNCHER_MPV_ICU
     s->order = library_order::collate;
     std::string tag;
     std::string_view source = "no preferred language";
@@ -145,10 +140,6 @@ bool read_order(const kbl_host *host, kbl_instance *instance, mpv_state *s, std:
                              "\"";
     s->host->log(s->instance, str_from(line));
     return true;
-#else
-    *error = "order \"collate\" needs ICU, which this build lacks";
-    return false;
-#endif
 }
 
 // false with the reason in error
@@ -231,7 +222,6 @@ bool ensure_library(mpv_state *s, u64 generation) {
     switch (s->order) {
         case library_order::filesystem:
             break;
-#ifdef KBD_LAUNCHER_MPV_ICU
         case library_order::collate: {
             std::string sort_cause;
             if (mpv_collator_sort(s->collator, &s->library, &sort_cause)) {
@@ -241,7 +231,6 @@ bool ensure_library(mpv_state *s, u64 generation) {
             mpv_library_sort_paths(&s->library);
             break;
         }
-#endif
         case library_order::bytewise:
         default:
             mpv_library_sort_paths(&s->library);
@@ -660,9 +649,7 @@ void destroy_state(mpv_state *s) {
 #ifdef KBD_LAUNCHER_MPV_THUMBNAILS
     mpv_thumbs_stop(s->thumbs);
 #endif
-#ifdef KBD_LAUNCHER_MPV_ICU
     mpv_collator_close(s->collator);
-#endif
     delete s;
 }
 

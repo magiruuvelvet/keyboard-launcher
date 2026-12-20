@@ -15,15 +15,11 @@ set_target_properties(kbd_launcher_plugin_dns PROPERTIES
 )
 
 target_include_directories(kbd_launcher_plugin_dns PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_compile_definitions(kbd_launcher_plugin_dns PRIVATE U_SHOW_CPLUSPLUS_API=0)
 target_link_libraries(kbd_launcher_plugin_dns PRIVATE
     kbd_launcher_first_party
     PkgConfig::CARES
+    PkgConfig::ICU
 )
-
-if(KBD_LAUNCHER_BUILD_DNS_ICU)
-    # the C API suffices, which keeps ICU's C++ classes out of the translation unit
-    target_compile_definitions(kbd_launcher_plugin_dns PRIVATE KBD_LAUNCHER_DNS_ICU U_SHOW_CPLUSPLUS_API=0)
-    target_link_libraries(kbd_launcher_plugin_dns PRIVATE PkgConfig::DNS_ICU)
-endif()
 
 kbd_launcher_example_snippet(30 example.yaml)

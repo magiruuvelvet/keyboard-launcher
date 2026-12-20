@@ -283,8 +283,7 @@ TEST_CASE("mpv: search matches words anywhere in the relative path without exten
         CHECK(keys_for(&f, "encore") == std::vector<std::string>{concert});
         CHECK(keys_for(&f, "remaster live") == std::vector<std::string>{concert});
         CHECK(keys_for(&f, "2019 par") == std::vector<std::string>{concert});
-        CHECK(keys_for(&f, "filme/CAFÉ").empty());
-        CHECK(keys_for(&f, "filme/Café") == std::vector<std::string>{"Filme/Café – Noir.MP4"});
+        CHECK(keys_for(&f, "filme/CAFÉ") == std::vector<std::string>{"Filme/Café – Noir.MP4"});
     }
     SECTION("the extension is not searched") {
         CHECK(keys_for(&f, "remastered3").empty());
@@ -315,8 +314,6 @@ TEST_CASE("mpv: the filesystem order walks each directory's files before its sub
         CHECK(f.rec.follow_ups[0].args.back() == paths_join(f.root, item.key));
     }
 }
-
-#ifdef KBD_LAUNCHER_MPV_ICU
 
 TEST_CASE("mpv: the collate order", "[plugins][mpv]") {
     SECTION("compares numbers by value and keeps each directory's subtree together") {
@@ -354,8 +351,6 @@ TEST_CASE("mpv: the collate order", "[plugins][mpv]") {
         CHECK(keys_for(&f, " ") == std::vector<std::string>{"亜.mkv", "安.mkv", "愛.mkv"});
     }
 }
-
-#endif
 
 TEST_CASE("mpv: the library follows file symlinks but not directory symlinks", "[plugins][mpv]") {
     mpv_fixture f{"real/clip.mkv"};
@@ -483,13 +478,9 @@ TEST_CASE("mpv: settings that fail create", "[plugins][mpv]") {
     CHECK(create_fails(with("append_keeps_shown", "1")));
     CHECK_FALSE(create_fails(with("order", "filesystem")));
     CHECK(create_fails(with("order", "natural")));
-#ifdef KBD_LAUNCHER_MPV_ICU
     CHECK_FALSE(create_fails(with("order", "collate")));
     CHECK(
         create_fails({{"root", "/videos"}, {"socket", "/tmp/mpv.sock"}, {"order", "collate"}, {"collation", "ja_JP"}}));
-#else
-    CHECK(create_fails(with("order", "collate")));
-#endif
     CHECK(create_fails({{"socket", "/tmp/mpv.sock"}}));
     CHECK(create_fails({{"root", "/videos"}}));
 }

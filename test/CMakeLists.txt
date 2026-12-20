@@ -104,11 +104,8 @@ endif()
 # record texts are tested on built responses, without a resolver
 if(TARGET kbd_launcher_plugin_dns)
     target_sources(kbd_launcher_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/plugins/dns/dns_text.cpp")
-    target_link_libraries(kbd_launcher_tests PRIVATE PkgConfig::CARES)
-    if(KBD_LAUNCHER_BUILD_DNS_ICU)
-        target_compile_definitions(kbd_launcher_tests PRIVATE KBD_LAUNCHER_DNS_ICU U_SHOW_CPLUSPLUS_API=0)
-        target_link_libraries(kbd_launcher_tests PRIVATE PkgConfig::DNS_ICU)
-    endif()
+    target_compile_definitions(kbd_launcher_tests PRIVATE U_SHOW_CPLUSPLUS_API=0)
+    target_link_libraries(kbd_launcher_tests PRIVATE PkgConfig::CARES PkgConfig::ICU)
 endif()
 
 # codes, codecs, URIs and the file format are tested on the shared library, databases are written through it
@@ -127,9 +124,6 @@ endif()
 
 if(KBD_LAUNCHER_BUILD_MPV_THUMBNAILS)
     target_compile_definitions(kbd_launcher_tests PRIVATE KBD_LAUNCHER_MPV_THUMBNAILS)
-endif()
-if(KBD_LAUNCHER_BUILD_MPV_ICU)
-    target_compile_definitions(kbd_launcher_tests PRIVATE KBD_LAUNCHER_MPV_ICU)
 endif()
 
 if(NOT bundled_plugin_dir STREQUAL "")

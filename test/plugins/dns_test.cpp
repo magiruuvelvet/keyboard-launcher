@@ -150,17 +150,12 @@ TEST_CASE("dns: create refuses invalid settings", "[plugins][dns]") {
 }
 
 TEST_CASE("dns: suggestions list the types that start with the partial type", "[plugins][dns]") {
-    std::vector<std::string> types{"A", "AAAA", "CAA", "CNAME", "MX", "NS", "PTR", "SOA", "SRV", "TXT"};
-#if defined(KBD_LAUNCHER_DNS_ICU)
-    types.emplace_back("IDN");
-#endif
+    const std::vector<std::string> types{"A", "AAAA", "CAA", "CNAME", "MX", "NS", "PTR", "SOA", "SRV", "TXT", "IDN"};
     const test_recorder all = suggestions("dns", std::nullopt);
     CHECK(all.layout == section_layout::list);
     CHECK(titles_of(all.items) == types);
-#if defined(KBD_LAUNCHER_DNS_ICU)
     CHECK(all.items.back().subtitle == "Convert between Unicode and punycode without a lookup");
     CHECK(suggestions("dns i", "i").items[0].completion == "dns IDN ");
-#endif
     CHECK(all.items[4].completion == "dns MX ");
     CHECK(all.items[4].subtitle.empty());
     CHECK(all.items[4].actions.empty());
@@ -365,7 +360,6 @@ TEST_CASE("dns: PTR lookups send the reverse name of an IP literal", "[plugins][
     CHECK(name == "Example.COM.");
 }
 
-#if defined(KBD_LAUNCHER_DNS_ICU)
 TEST_CASE("dns: internationalized names show in Unicode with the ACE form alongside", "[plugins][dns]") {
     std::string name;
     REQUIRE(dns_query_name(
@@ -449,21 +443,3 @@ TEST_CASE("dns: IDN converts a name to its other form without a lookup", "[plugi
     CHECK(
         invalid.diagnostics == std::vector<std::string>{"xn--a.example is not a valid internationalized domain name"});
 }
-#else
-TEST_CASE("dns: without IDN support, names stay ASCII and IDN is an unknown type", "[plugins][dns]") {
-    std::string name;
-    CHECK_FALSE(dns_query_name(
-        "b\xC3\xBC"
-        "cher.example",
-        ARES_REC_TYPE_A, &name));
-    CHECK(
-        lookup("dns idn example.com", "idn", "example.com").diagnostics ==
-        std::vector<std::string>{"Unknown record type idn"});
-
-    test_response response;
-    response.add_mx("example.com", 10, "xn--bcher-kva.example");
-    const dns_record_row row = only_row(response, ARES_REC_TYPE_MX, "example.com");
-    CHECK(row.title == "10 xn--bcher-kva.example");
-    CHECK(row.ace_title == row.title);
-}
-#endif

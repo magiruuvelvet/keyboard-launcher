@@ -31,7 +31,7 @@ Random screenshots can be found in [docs/screenshots/](./docs/screenshots/). Som
 - C++20 compiler
 - CMake 3.31+ (compatible with CMake 4.1)
 - Qt 6.9+ for the UI
-- ICU (`icu-uc`) for Unicode support
+- ICU (`icu-uc`, `icu-i18n`) for Unicode support
 - for optional bundled plugin dependencies see "Build options" below
 
 **Note:** there is currently no CMake install target.
@@ -185,4 +185,3 @@ Each option takes `AUTO`, `ON` or `OFF`, `AUTO` by default. `AUTO` builds the fe
 | `KBD_LAUNCHER_PLUGIN_TOTP` | `totp` | `libsodium` |
 | `KBD_LAUNCHER_PLUGIN_VIRSH` | `virsh` | `libvirt` |
 | `KBD_LAUNCHER_MPV_THUMBNAILS` | `mpv` thumbnails | `libffmpegthumbnailer` |
-| `KBD_LAUNCHER_MPV_ICU` | `mpv` `collate` order | `icu-uc`, `icu-i18n` |

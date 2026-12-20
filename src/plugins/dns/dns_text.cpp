@@ -13,10 +13,8 @@
 #include <sys/socket.h>
 #endif
 
-#if defined(KBD_LAUNCHER_DNS_ICU)
 #include <unicode/uidna.h>
 #include <unicode/utypes.h>
-#endif
 
 #include <algorithm>
 #include <cstddef>
@@ -223,7 +221,6 @@ bool ascii_only(std::string_view text) {
     });
 }
 
-#if defined(KBD_LAUNCHER_DNS_ICU)
 // UTS #46 in either direction. false on any conversion error
 bool idna_convert(std::string_view name, bool to_ascii, std::string *out) {
     UErrorCode status = U_ZERO_ERROR;
@@ -263,7 +260,6 @@ bool has_ace_label(const std::vector<std::string> &labels) {
         return label.size() >= 4 && str_ascii_iequal(std::string_view{label}.substr(0, 4), "xn--");
     });
 }
-#endif
 
 // a name from c-ares, which escapes as the presentation format does, in the given form
 std::string name_text(std::string_view received, text_form form) {
@@ -275,7 +271,7 @@ std::string name_text(std::string_view received, text_form form) {
         return out;
     }
 
-    [[maybe_unused]] bool escaped = false; // read only with IDN support
+    bool escaped = false;
     for (std::size_t i = 0; i < labels.size(); ++i) {
         if (i > 0) {
             out.push_back('.');
@@ -291,12 +287,11 @@ std::string name_text(std::string_view received, text_form form) {
         return ".";
     }
 
-#if defined(KBD_LAUNCHER_DNS_ICU)
     std::string unicode;
     if (form == text_form::clean && !escaped && has_ace_label(labels) && idna_convert(out, false, &unicode)) {
         return unicode;
     }
-#endif
+
     return out;
 }
 
@@ -758,21 +753,15 @@ bool dns_name_labels(std::string_view name, std::vector<std::string> *labels) {
     return wire_len <= MAX_NAME_WIRE_LEN;
 }
 
-#if defined(KBD_LAUNCHER_DNS_ICU)
 bool dns_idn_convert(std::string_view name, std::string *out) {
     return idna_convert(name, !ascii_only(name), out);
 }
-#endif
 
 bool dns_query_name(std::string_view domain, ares_dns_rec_type_t type, std::string *out) {
     if (!ascii_only(domain)) {
-#if defined(KBD_LAUNCHER_DNS_ICU)
         if (!idna_convert(domain, true, out)) {
             return false;
         }
-#else
-        return false;
-#endif
     } else {
         *out = domain;
         if (type == ARES_REC_TYPE_PTR) {

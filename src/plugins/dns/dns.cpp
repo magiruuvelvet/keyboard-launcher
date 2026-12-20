@@ -93,14 +93,12 @@ void suggest(const dns_state &s, u64 generation, const kbl_match &match) {
         offer(type.name);
     }
 
-#if defined(KBD_LAUNCHER_DNS_ICU)
     offer(DNS_IDN_TYPE);
     // IDN is no record type, which its name alone doesn't tell
     const std::string idn_subtitle =
         types.empty() || types.back() != DNS_IDN_TYPE
             ? std::string{}
             : str_translate(s.host, s.instance, "Convert between Unicode and punycode without a lookup");
-#endif
 
     std::vector<std::string> completions(types.size());
     std::vector<kbl_item> items(types.size());
@@ -108,11 +106,9 @@ void suggest(const dns_state &s, u64 generation, const kbl_match &match) {
         completions[i] = dns_suggestion_completion(query, partial, types[i]);
         items[i] = plain_item(s, types[i], types[i]);
         items[i].completion = str_from(completions[i]);
-#if defined(KBD_LAUNCHER_DNS_ICU)
         if (types[i] == DNS_IDN_TYPE) {
             items[i].subtitle = str_from(idn_subtitle);
         }
-#endif
     }
 
     if (!items.empty()) {
@@ -370,7 +366,6 @@ void push_rows(const dns_state &s, u64 generation, const kbl_match &match, const
     }
 }
 
-#if defined(KBD_LAUNCHER_DNS_ICU)
 // the IDN pseudo-type: one item with the converted name as title and the input as subtitle
 void convert(const dns_state &s, u64 generation, std::string_view name) {
     std::string converted;
@@ -394,19 +389,16 @@ void convert(const dns_state &s, u64 generation, std::string_view name) {
     item.action_count = 1;
     s.host->push_items(s.instance, generation, &item, 1);
 }
-#endif
 
 void lookup(const dns_state &s, u64 generation, const kbl_match &match) {
     const std::string_view type_text = str_view(match.captures[1]);
     const std::string_view domain = str_view(match.captures[2]);
 
-#if defined(KBD_LAUNCHER_DNS_ICU)
     // a local conversion, which has no lookup to debounce
     if (str_ascii_iequal(type_text, DNS_IDN_TYPE)) {
         convert(s, generation, domain);
         return;
     }
-#endif
 
     if (!s.host->wait(s.instance, generation, s.debounce_ms)) {
         return;

@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 43, 2026-12-19. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 44, 2026-12-20. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 ## 1. Scope
 
@@ -78,7 +78,7 @@ The instance triggers on `any`. The plugin splits the query on ASCII whitespace 
 - Search mode applies otherwise. Every word filters the library, and results follow `order`.
 - `bytewise` orders by relative path bytewise.
 - `filesystem` keeps the walk order. A directory's files come in the order the filesystem lists them, then each subdirectory's walk in listing order. The order may change whenever the directory contents change.
-- `collate` orders by relative path, one path component at a time, so each directory's subtree stays contiguous. Components compare under the Unicode Collation Algorithm with the CLDR tailoring for `collation`, digit runs by numeric value. Ill-formed UTF-8 compares as U+FFFD, and paths that collate equal fall back to `bytewise`. A tag without collation data falls back to the root collation. `create` logs the tag, where it came from and the collation data that applies. A malformed tag fails `create`, as does `collate` in a build without collation support.
+- `collate` orders by relative path, one path component at a time, so each directory's subtree stays contiguous. Components compare under the Unicode Collation Algorithm with the CLDR tailoring for `collation`, digit runs by numeric value. Ill-formed UTF-8 compares as U+FFFD, and paths that collate equal fall back to `bytewise`. A tag without collation data falls back to the root collation. `create` logs the tag, where it came from and the collation data that applies. A malformed tag fails `create`.
 - The filter (section 2.1) runs over the relative path without extension. A word only has to occur somewhere in it, across punctuation and word boundaries. `encore`, `remaster live` and `2019 par` match `Concerts/[Live 2019]-Encore (Remastered) part 2`, while `remastered3` doesn't.
 - The layout is `list` in status mode and `grid` in the others.
 - Only status mode contacts mpv. The plugin connects per query and per invoke and keeps no connection open in between.

@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: required ICU in core, Unicode filter folding and word boundaries. Next: host diagnostics as message templates. Plans: 0001 at spec revision 57, impl 41; 0002 at 43, impl 25; jmdict at 1; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 284 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: required ICU in core, Unicode filter folding and word boundaries. Next: host diagnostics as message templates. Plans: 0001 at spec revision 57, impl 41; 0002 at 44, impl 25; jmdict at 1; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 284 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -62,7 +62,7 @@ The order is the intended implementation order and may be resorted.
 30. [x] Plugins: unicode, ICU, name mode
 31. [x] CLI: `--print-example-config`, per-plugin snippets
 32. [x] Config: regex trigger `completion` for help entries
-33. [x] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, `order` setting, `KBD_LAUNCHER_MPV_ICU`
+33. [x] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, `order` setting, ICU collation
 34. [x] Plugins: desktop entries, `setting count` service
 35. [x] 0002 plugins: freerdp, YAML connection file, `icon` setting, copy command
 36. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
@@ -89,10 +89,12 @@ The order is the intended implementation order and may be resorted.
 57. [x] Plugins: mpv highlight on the current playlist entry, `show_highlights` in the example snippet
 58. [x] ABI: `filter rank` service, whole-word and word-prefix counts; unicode name mode ranked
 59. [x] Core: required ICU, Unicode case folding, `White_Space` terms, Unicode word boundaries
-60. [ ] drop `KBD_LAUNCHER_PLUGIN_UNICODE`, `KBD_LAUNCHER_DNS_ICU`
+60. [x] drop `KBD_LAUNCHER_PLUGIN_UNICODE`, `KBD_LAUNCHER_DNS_ICU`, `KBD_LAUNCHER_MPV_ICU`; required `icu-i18n`
 61. [ ] jmdict: JMdict and KANJIDIC2 index, cache, languages, deinflection, code filters, help and kanji items; remove `kiten`
 
 ## Changelog
+
+- 2026-12-20: `icu-i18n` is required next to `icu-uc`, and `KBD_LAUNCHER_MPV_ICU` is gone, which makes `mpv`'s `collate` order always available. Distributions ship both libraries in one package, and `icu-i18n` requires `icu-uc`, so once core required ICU the option only ever came out ON.
 
 - 2026-12-19: Core requires ICU. The filter services fold case per Unicode, split terms on Unicode whitespace and count Unicode punctuation as word boundaries. ASCII-only rules missed localized text such as Russian glosses and the U+3000 space input methods type. `unicode` and `dns` IDN lose their build options.
 
