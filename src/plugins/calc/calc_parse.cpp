@@ -283,7 +283,8 @@ void calc_parse(std::string_view text, calc_value *out, calc_parse_result *resul
     }
     skip_space(&p);
     if (p.pos < text.size()) {
-        if (!str_ascii_alpha(text[p.pos])) {
+        // U+00B0 DEGREE SIGN, which starts °C and °F
+        if (!str_ascii_alpha(text[p.pos]) && !text.substr(p.pos).starts_with("\xC2\xB0")) {
             return;
         }
         result->unit_part = text.substr(p.pos);

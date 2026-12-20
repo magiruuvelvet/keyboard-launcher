@@ -108,6 +108,9 @@ struct unit_alias final {
 constexpr unit_alias ALIASES[] = {
     {"degC", "C"},
     {"degF", "F"},
+    // octal escapes for U+00B0 DEGREE SIGN
+    {"\302\260C", "C"},
+    {"\302\260F", "F"},
     {"L", "l"},
     {"mL", "ml"},
 };
