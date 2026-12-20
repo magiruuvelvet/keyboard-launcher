@@ -220,6 +220,38 @@ TEST_CASE("calc: unit diagnostics", "[plugins][calc]") {
     CHECK(diagnostic_for("1/0 km") == "Division by zero");
 }
 
+TEST_CASE("calc: the help prefix lists functions, then constants", "[plugins][calc]") {
+    test_recorder rec;
+    rec.plugin = "calc";
+    rec.settings.emplace_back("help_prefix", "?calc");
+    test_run_plugin_query(&rec, "?calc");
+    CHECK(rec.diagnostics.empty());
+    CHECK(
+        keys_of(rec) == std::vector<std::string>{"sqrt", "cbrt", "abs", "exp", "ln", "log", "sin", "cos", "tan", "asin",
+                            "acos", "atan", "floor", "ceil", "round", "pi", "e"});
+    REQUIRE(rec.items.size() == 17);
+    CHECK(rec.items[0].title == "sqrt(x)");
+    CHECK(rec.items[0].subtitle == "Square root");
+    CHECK(rec.items[0].completion == "sqrt(");
+    CHECK(rec.items[0].actions.empty());
+    CHECK(rec.items[15].title == "pi");
+    CHECK(rec.items[15].completion == "pi");
+
+    // the filter covers the descriptions too
+    test_recorder filtered;
+    filtered.plugin = "calc";
+    filtered.settings.emplace_back("help_prefix", "?calc");
+    test_run_plugin_query(&filtered, "?calc  logarithm");
+    CHECK(keys_of(filtered) == std::vector<std::string>{"ln", "log", "e"});
+}
+
+TEST_CASE("calc: an empty help prefix fails create", "[plugins][calc]") {
+    test_recorder rec;
+    rec.plugin = "calc";
+    rec.settings.emplace_back("help_prefix", "");
+    CHECK(test_plugin_create_fails(&rec));
+}
+
 TEST_CASE("calc: integer bases", "[plugins][calc]") {
     const result_item hex = item_for("255 to hex");
     CHECK(hex.title == "0xff");

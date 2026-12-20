@@ -5,6 +5,7 @@
 #include "plugins/calc/calc_value.h"
 
 #include <cstddef>
+#include <span>
 #include <string_view>
 
 namespace {
@@ -12,27 +13,24 @@ namespace {
 // nesting beyond this is no complete expression, which bounds the recursion on the worker's stack
 constexpr u32 MAX_DEPTH = 200;
 
-struct function_name final {
-    std::string_view name;
-    calc_function fn;
-};
-
-constexpr function_name FUNCTIONS[] = {
-    {"sqrt", calc_function::sqrt},
-    {"cbrt", calc_function::cbrt},
-    {"abs", calc_function::abs},
-    {"exp", calc_function::exp},
-    {"ln", calc_function::ln},
-    {"log", calc_function::log},
-    {"sin", calc_function::sin},
-    {"cos", calc_function::cos},
-    {"tan", calc_function::tan},
-    {"asin", calc_function::asin},
-    {"acos", calc_function::acos},
-    {"atan", calc_function::atan},
-    {"floor", calc_function::floor},
-    {"ceil", calc_function::ceil},
-    {"round", calc_function::round},
+constexpr calc_name NAMES[] = {
+    {"sqrt", "Square root", calc_function::sqrt, nullptr},
+    {"cbrt", "Cube root", calc_function::cbrt, nullptr},
+    {"abs", "Absolute value", calc_function::abs, nullptr},
+    {"exp", "e raised to the argument", calc_function::exp, nullptr},
+    {"ln", "Natural logarithm", calc_function::ln, nullptr},
+    {"log", "Logarithm to base 10", calc_function::log, nullptr},
+    {"sin", "Sine of an angle in radians", calc_function::sin, nullptr},
+    {"cos", "Cosine of an angle in radians", calc_function::cos, nullptr},
+    {"tan", "Tangent of an angle in radians", calc_function::tan, nullptr},
+    {"asin", "Arcsine, in radians", calc_function::asin, nullptr},
+    {"acos", "Arccosine, in radians", calc_function::acos, nullptr},
+    {"atan", "Arctangent, in radians", calc_function::atan, nullptr},
+    {"floor", "Rounds down to an integer", calc_function::floor, nullptr},
+    {"ceil", "Rounds up to an integer", calc_function::ceil, nullptr},
+    {"round", "Rounds to the nearest integer, halves away from zero", calc_function::round, nullptr},
+    {"pi", "The ratio of a circle's circumference to its diameter", calc_function::sqrt, calc_set_pi},
+    {"e", "Euler's number, the base of the natural logarithm", calc_function::sqrt, calc_set_e},
 };
 
 // evaluation stops at the first error, parsing goes on: an incomplete query yields nothing even
@@ -137,17 +135,13 @@ bool parse_name(parser *p, calc_value *out, u32 depth) {
         ++p->pos;
     }
     const std::string_view name = p->text.substr(start, p->pos - start);
-    if (name == "pi") {
-        calc_set_pi(out);
-        return true;
-    }
-    if (name == "e") {
-        calc_set_e(out);
-        return true;
-    }
-    for (const function_name &entry : FUNCTIONS) {
+    for (const calc_name &entry : NAMES) {
         if (entry.name != name) {
             continue;
+        }
+        if (entry.constant != nullptr) {
+            entry.constant(out);
+            return true;
         }
         skip_space(p);
         if (peek(*p) != '(') {
@@ -275,6 +269,10 @@ bool parse_expr(parser *p, calc_value *out, u32 depth) {
 }
 
 } // namespace
+
+std::span<const calc_name> calc_names() {
+    return NAMES;
+}
 
 void calc_parse(std::string_view text, calc_value *out, calc_parse_result *result) {
     *result = calc_parse_result{};

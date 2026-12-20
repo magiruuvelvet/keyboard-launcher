@@ -1,6 +1,6 @@
 # keyboard-launcher: bundled plugins
 
-Revision 46, 2026-12-20. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
+Revision 47, 2026-12-20. Base specification: [`0001-initial.md`](0001-initial.md). Implementation part: [`0002-bundled-plugins-impl.md`](0002-bundled-plugins-impl.md).
 
 ## 1. Scope
 
@@ -406,7 +406,13 @@ Example trigger: regex `pass(?:\s+(.*))?`.
 
 ## 8. calc
 
-Evaluates the whole query as an arithmetic expression, without a prefix, and converts the result between units of a fixed set. The plugin has no settings.
+Evaluates the whole query as an arithmetic expression, without a prefix, and converts the result between units of a fixed set.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `help_prefix` | none | Query prefix that lists the functions and constants instead of evaluating (section 8.9). |
+
+- An empty `help_prefix` fails `create`, since it would make every query a help query.
 
 ### 8.1 Syntax
 
@@ -569,7 +575,15 @@ The base targets are `hex`, `oct`, `bin` and `dec`.
 
 Enter and Tab act on the selected item, which starts on the first non-empty section (0001 section 7.5). The instance belongs above any instance with an `any` trigger in the configuration.
 
-Example trigger: regex `(?=.*\d)[\d\s.+\-*/^()a-zA-Z]+`.
+### 8.9 Help items
+
+- A query starting with `help_prefix`, compared byte-exact, shows help items instead of being evaluated. The rest of the query is the filter (section 2.1), matched against the name and the description.
+- One item per function of section 8.1 in its order, then `pi` and `e`, up to the item cap.
+- A function's title is its name followed by `(x)`, a constant's title its name. The subtitle is a translated description. The key is the name.
+- A function completes to its name and `(`, a constant to its name. Help items have no actions.
+- The instance needs a trigger that routes the prefix to it, since the expression trigger requires a digit.
+
+Example triggers: regex `(?=.*\d)[\d\s.+\-*/^()a-zA-Z]+`, and prefix `?calc` with `help_prefix` set to `?calc`.
 
 ## 9. unicode
 

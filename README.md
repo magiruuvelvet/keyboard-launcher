@@ -58,7 +58,11 @@ Offers the commands `help`, `quit` and `reload`. An instance accepts only `any` 
 
 ### calc
 
-Evaluates the whole query as an arithmetic expression, exact where possible, and converts the result between units or into another integer base. It has no settings.
+Evaluates the whole query as an arithmetic expression, exact where possible, and converts the result between units or into another integer base.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `help_prefix` | none | Query prefix that lists the functions and constants, the rest of the query filtering them. The instance needs a trigger that routes the prefix to it. |
 
 ### desktop-entries
 

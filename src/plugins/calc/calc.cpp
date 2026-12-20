@@ -9,9 +9,11 @@
 
 #include <cstddef>
 #include <new>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -21,6 +23,7 @@ constexpr std::string_view APPROX_MARK = "\xE2\x89\x88 "; // U+2248 ALMOST EQUAL
 struct calc_state final {
     const kbl_host *host;
     kbl_instance *instance;
+    std::optional<std::string> help_prefix;
 };
 
 struct copy_action final {
@@ -252,7 +255,30 @@ void run_units(const calc_state &s, u64 generation, calc_value *v, const calc_pa
     }
 }
 
+void push_help(const calc_state &s, u64 generation, std::string_view filter) {
+    u32 remaining = s.host->item_cap(s.instance);
+    for (const calc_name &entry : calc_names()) {
+        if (remaining == 0) {
+            break;
+        }
+        const std::string description = str_translate(s.host, s.instance, entry.description);
+        const kbl_str fields[] = {str_from(entry.name), str_from(description)};
+        if (!s.host->filter_match(str_from(filter), fields, 2)) {
+            continue;
+        }
+        const bool function = entry.constant == nullptr;
+        const std::string title = function ? std::string{entry.name} + "(x)" : std::string{entry.name};
+        const std::string completion = function ? std::string{entry.name} + "(" : std::string{entry.name};
+        push_item(s, generation, entry.name, title, description, completion, {});
+        --remaining;
+    }
+}
+
 void run_query(const calc_state &s, u64 generation, std::string_view query) {
+    if (s.help_prefix && query.starts_with(*s.help_prefix)) {
+        push_help(s, generation, query.substr(s.help_prefix->size()));
+        return;
+    }
     calc_value v;
     calc_parse_result parsed;
     calc_parse(query, &v, &parsed);
@@ -271,7 +297,17 @@ void run_query(const calc_state &s, u64 generation, std::string_view query) {
 }
 
 bool calc_create(const kbl_host *host, kbl_instance *instance, void **state) {
-    *state = new (std::nothrow) calc_state{host, instance};
+    std::optional<std::string> help_prefix;
+    kbl_str value{};
+    if (host->setting(instance, str_from("help_prefix"), 0, &value)) {
+        // an empty prefix would turn every query into a help query
+        if (value.len == 0) {
+            host->log(instance, str_from("help_prefix is empty"));
+            return false;
+        }
+        help_prefix.emplace(str_view(value));
+    }
+    *state = new (std::nothrow) calc_state{host, instance, std::move(help_prefix)};
     if (*state == nullptr) {
         host->log(instance, str_from("out of memory"));
         return false;

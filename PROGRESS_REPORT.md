@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `window.hide_on_focus_loss_delay_ms`. Next: host diagnostics as message templates. Plans: 0001 at spec revision 58, impl 41; 0002 at 46, impl 25; jmdict at 1; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 284 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `calc` `help_prefix`. Next: host diagnostics as message templates. Plans: 0001 at spec revision 58, impl 41; 0002 at 47, impl 25; jmdict at 1; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 286 tests, plus 10 opt-in `[virsh]` tests. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -92,6 +92,7 @@ The order is the intended implementation order and may be resorted.
 60. [x] drop `KBD_LAUNCHER_PLUGIN_UNICODE`, `KBD_LAUNCHER_DNS_ICU`, `KBD_LAUNCHER_MPV_ICU`; required `icu-i18n`
 61. [ ] jmdict: JMdict and KANJIDIC2 index, cache, languages, deinflection, code filters, help and kanji items; remove `kiten`
 62. [x] Config: `window.hide_on_focus_loss_delay_ms`, focus regained cancels the hide
+63. [x] 0002 plugins: calc `help_prefix`, help items for functions and constants
 
 ## Changelog
 
