@@ -30,69 +30,10 @@ Last landed: `calc` `help_prefix`. Next: host diagnostics as message templates. 
 
 The order is the intended implementation order and may be resorted.
 
-1. [x] Build: Qt 6.9, QML module, PCRE2, rapidyaml
-2. [x] Config: `interface.backend`, xcb default on Linux and BSD
-3. [x] Plugin ABI header
-4. [x] Paths, log, env snapshot
-5. [x] Config: guarded parse, conversion, validation, UTF-8 check
-6. [x] Triggers: prefix, regex, captures, regex diagnostics
-7. [x] Plugin loader, ABI version check, descriptor check
-8. [x] Instance workers, task deque, host services
-9. [x] Results: staging, cap, item validation, plugin diagnostics
-10. [x] Host: routing, generations, wake fd, drain, host diagnostics
-11. [x] Selection: modes, navigation, diagnostic rows skipped
-12. [x] Singleton lock, IPC thread, multi-line reply, client, role dispatch, xcb override
-13. [x] Activation, invoke results, spawn, open, copy, sensitive copy
-14. [x] Builtin quit, reload, help; reload flow, degraded start
-15. [x] UI: window, placement, activation, focus loss, ESC closes the window
-16. [x] UI: theme, result model, diagnostic rows, QML delegates, footer hints, footer full-text block, query binder, window shadow, height follows content
-17. [x] UI: key filter navigation and Enter, Tab, Alt tap, Ctrl+U, action menu popup window, key and placement tests
-18. [x] UI: image cache and provider, fallback glyph, aspect-preserving fit, visibility hints
-19. [x] UI: hover selects, left click runs the default action, right click and Menu key open the action menu, menu hover and click, outside press consumed, `mouse.middle_click_paste` and `mouse.pointer_events` config bools, clicks on diagnostic rows ignored
-20. [x] QML source rules test
-21. [x] Core: platform `open` handler, Linux and BSD `xdg-open`
-22. [x] ABI: capture set flags
-23. [x] ABI: YAML parse, read and free services, shared rule pass with config
-24. [x] ABI: translate service, stub lookup, named placeholders, one/other plurals, window texts except host diagnostic bodies through it
-25. [ ] i18n: host diagnostics as message templates, rendered when shown
-26. [x] ABI: `filter match` service
-27. [x] ABI: image kinds, `text` images drawn in the icon slot
-28. [x] ABI: `expand path` service
-29. [x] ABI: diagnostics from `invoke` held, shown on keep results
-30. [x] Plugins: unicode, ICU, name mode
-31. [x] CLI: `--print-example-config`, per-plugin snippets
-32. [x] Config: regex trigger `completion` for help entries
-33. [x] Plugins: mpv, `KBD_LAUNCHER_MPV_THUMBNAILS`, `order` setting, ICU collation
-34. [x] Plugins: desktop entries, `setting count` service
-35. [x] 0002 plugins: freerdp, YAML connection file, `icon` setting, copy command
-36. [x] 0002 plugins: calc, GMP, MPFR, `KBD_LAUNCHER_PLUGIN_CALC`, unit table, bases
-37. [x] 0002 plugins: dns, c-ares, `KBD_LAUNCHER_PLUGIN_DNS`, response code items, follow-up lookups, zone lines, `icon` setting, `KBD_LAUNCHER_DNS_ICU` IDN, `IDN` pseudo-type
-38. [x] 0002 plugins: pass, libsecret, `KBD_LAUNCHER_PLUGIN_PASS`, shared image setting reader
-39. [x] 0002 plugins: status-codes, `protocol` setting, static IANA HTTP table, RFC 5321 SMTP table
-40. [x] 0002 plugins: uuid, UUIDv7 and UUIDv4 by argument, version suggestions, Tab regenerates
-41. [ ] 0004: resize flash while typing (low priority)
-42. [x] 0003: `language` key, Qt-detected languages, `language` host service
-43. [x] UI: scroll indicator, shown while the result area overflows, no pointer input
-44. [x] 0002 plugins: virsh, libvirt, `KBD_LAUNCHER_PLUGIN_VIRSH`, test driver tests
-45. [x] ABI: `prompt` action kind, `submit` entry, UI prompt mode, input wiping
-46. [x] 0005 plugins: totp, libsodium, `KBD_LAUNCHER_PLUGIN_TOTP`, in-tree SHA-1, database format, otpauth URIs, Steam format, lock deadline
-47. [x] 0005: `kbd-launcher-totp`, echo-off input, `--passphrase-fd`, `--secret-fd`, lock file, `icons` directory copies
-48. [x] 0005 plugins: totp `obsolete` flag, `--obsolete` and `--no-obsolete`, `hide_obsolete` setting
-49. [x] 0006: privileged plugins, root claims, settings trees, config-time validation, direct host calls, static plugin table
-50. [x] 0007: single `builtin` source, `src/builtins/`, `commands` setting, aliases
-51. [x] 0002 plugins: unicode character mode, one item per code point
-52. [ ] ABI: `kbl_image`, `buffer` and `svg` image kinds, image payload quota
-53. [x] Plugins: mpv status mode `list` layout, playlist items, Jump to, entry thumbnails below `root`, Next and Previous items
-54. [x] Config: `window.hide_on_focus_loss` bool
-55. [x] UI: grid completion in the footer's Tab hint, middle elision, "re-run" label on grid and list items
-56. [x] ABI: item flags, `KBL_ITEM_HIGHLIGHT`, `show_highlights` instance key, accent strip in the list row margin at the window edge, grid cell accent border
-57. [x] Plugins: mpv highlight on the current playlist entry, `show_highlights` in the example snippet
-58. [x] ABI: `filter rank` service, whole-word and word-prefix counts; unicode name mode ranked
-59. [x] Core: required ICU, Unicode case folding, `White_Space` terms, Unicode word boundaries
-60. [x] drop `KBD_LAUNCHER_PLUGIN_UNICODE`, `KBD_LAUNCHER_DNS_ICU`, `KBD_LAUNCHER_MPV_ICU`; required `icu-i18n`
-61. [ ] jmdict: JMdict and KANJIDIC2 index, cache, languages, deinflection, code filters, help and kanji items; remove `kiten`
-62. [x] Config: `window.hide_on_focus_loss_delay_ms`, focus regained cancels the hide
-63. [x] 0002 plugins: calc `help_prefix`, help items for functions and constants
+1. [ ] i18n: host diagnostics as message templates, rendered when shown
+2. [ ] ABI: `kbl_image`, `buffer` and `svg` image kinds, image payload quota
+3. [ ] jmdict: JMdict and KANJIDIC2 index, cache, languages, deinflection, code filters, help and kanji items, `kiten` removal
+4. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
 
@@ -100,7 +41,7 @@ The order is the intended implementation order and may be resorted.
 
 - 2026-12-20: The `dns` IDN item completes to the query with its converted name, which makes Tab toggle a name between Unicode and punycode. Comparing both forms otherwise meant retyping or pasting the name. An unchanged name gets no completion, since re-running a local conversion shows the same item.
 
-- 2026-12-20: `icu-i18n` is required next to `icu-uc`, and `KBD_LAUNCHER_MPV_ICU` is gone, which makes `mpv`'s `collate` order always available. Distributions ship both libraries in one package, and `icu-i18n` requires `icu-uc`, so once core required ICU the option only ever came out ON.
+- 2026-12-20: `icu-i18n` is required next to `icu-uc`, and `KBD_LAUNCHER_MPV_ICU` is gone, which makes `mpv`'s `collate` order always available. Distributions ship both libraries in one package, and `icu-i18n` requires `icu-uc`. Once core required ICU the option only ever came out ON.
 
 - 2026-12-19: Core requires ICU. The filter services fold case per Unicode, split terms on Unicode whitespace and count Unicode punctuation as word boundaries. ASCII-only rules missed localized text such as Russian glosses and the U+3000 space input methods type. `unicode` and `dns` IDN lose their build options.
 
@@ -138,13 +79,13 @@ The order is the intended implementation order and may be resorted.
 
 - 2026-12-15: The `totp` database defaults to `totp.kltotp` in the config directory instead of below `XDG_DATA_HOME`. Core resolves no data directory, and reading the environment from a plugin would bypass the paths the host decided on.
 
-- 2026-12-15: `totp` copy actions that find the plugin locked or the entry gone return "keep results" instead of "keep shown". Diagnostics reported during invoke show only with keep results, so the specified reason would have been dropped.
+- 2026-12-15: `totp` copy actions that find the plugin locked or the entry gone return "keep results" instead of "keep shown". Diagnostics reported during invoke show only with keep results. The specified reason would have been dropped.
 
 - 2026-12-15: The `totp` key lifetime counts suspended time. The monotonic clock stands still during suspend on Linux, which would have kept the key for hours after a lid close. The lock thread checks the wall clock as well, at least every 5 seconds.
 
 - 2026-12-15: An opt-in `KBD_LAUNCHER_NONDUMPABLE` makes the process non-dumpable and untraceable through `prctl` on Linux and `procctl` on FreeBSD, instead of locking secret buffers in memory. Qt's text input keeps unlockable copies of prompt input, which only a process-wide switch covers. Other BSDs have no such switch, and `RLIMIT_CORE` would pass on to spawned processes. The option therefore fails the configure step there.
 
-- 2026-12-14: `dns` gains an `IDN` pseudo-type that converts a name between Unicode and punycode locally, titled with the converted form. Record items convert only names inside record data, which real zones rarely hold in punycode, so the conversion was otherwise out of reach.
+- 2026-12-14: `dns` gains an `IDN` pseudo-type that converts a name between Unicode and punycode locally, titled with the converted form. Record items convert only names inside record data, which real zones rarely hold in punycode. The conversion was otherwise out of reach.
 
 - 2026-12-14: `pass` links with `-z nodelete` and stays loaded across reloads. Unloading it on glibc took libsecret along while GObject kept its types registered. The next load then failed to register them again, which left the service unavailable or hung the host. Non-ELF systems fail the configure step for the plugin.
 
@@ -194,7 +135,7 @@ The order is the intended implementation order and may be resorted.
 
 - 2026-12-10: Host diagnostic bodies stay formatted source-language strings for now and get their own item. Translating them means storing about 60 messages across config, loader and host as templates with arguments, which would have buried the translate service in one large change. The problems header already goes through the lookup.
 
-- 2026-12-10: A plugin YAML document is a copy of the parsed tree with its own string pool, not the parser's arena kept alive. Host strings need a NUL terminator, which rapidyaml's in-place scalars lack. Children sit next to each other, so a single node read gives kind, line, key, scalar and child range.
+- 2026-12-10: A plugin YAML document is a copy of the parsed tree with its own string pool, not the parser's arena kept alive. Host strings need a NUL terminator, which rapidyaml's in-place scalars lack. Children sit next to each other. A single node read gives kind, line, key, scalar and child range.
 
 - 2026-12-10: The translate service lands before the catalog format is chosen, with a lookup that always falls back to the source text. Plugins then use their final interface from the start instead of being retrofitted. Placeholders are named, and source texts carry only one and other plural forms.
 
@@ -214,7 +155,7 @@ The order is the intended implementation order and may be resorted.
 
 - 2026-12-09: `builtin.help` accepts only prefix triggers, and its items gain a "Copy name" action. Under `any`, help listed every instance for every query. Copy name is also the default action of instances without a prefix, which before had none.
 
-- 2026-12-09: The action menu is a `Qt::Popup` window instead of an overlay inside the result area, and may extend past the frame. An overlay can't fit below its item in a window with one or two rows. On xcb the popup is override-redirect without a grab, so focus and activation stay with the launcher.
+- 2026-12-09: The action menu is a `Qt::Popup` window instead of an overlay inside the result area, and may extend past the frame. An overlay can't fit below its item in a window with one or two rows. On xcb the popup is override-redirect without a grab. Focus and activation stay with the launcher.
 
 - 2026-12-09: The host no longer links libxcb to send its own `_NET_ACTIVE_WINDOW`. Qt's xcb platform already sends it from `requestActivate`. The extra request was redundant. Forcing the xcb platform stays.
 
