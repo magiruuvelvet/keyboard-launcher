@@ -1,9 +1,9 @@
 
-  # "." lists every application of the directories, the first directory winning per file name
   - name: "apps"
     title: "Applications"
     plugin: "desktop-entries"
     triggers:
+      # capture 1 filters the applications by name
       - match: "regex"
         pattern: "\\.(.*)"
         completion: "."

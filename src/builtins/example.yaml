@@ -1,11 +1,13 @@
 
-  # "?" lists every instance, "?uni" filters them
   - name: "builtin"
     title: "keyboard-launcher"
     plugin: "builtin"
+    # the builtin plugin accepts only "any" triggers, the aliases select the command
     triggers:
       - match: "any"
     settings:
+      # "alias" is the query for the command, the default is the command word. the help command
+      # matches queries that start with its alias and filters the instance list by the rest
       commands:
         - command: "help"
           alias: "?"

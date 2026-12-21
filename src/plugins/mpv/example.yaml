@@ -1,19 +1,23 @@
 
-  # any query searches the library, "mpv random" draws random picks, "mpv" adds the player state
   - name: "videos"
     title: "Videos"
     plugin: "mpv"
-    # keeps thumbnails across restarts
+    # thumbnail cache location, "persistent" retains the thumbnails across restarts
     private_dir: "persistent"
-    # marks the current playlist entry
+    # accent mark on the current playlist entry
     show_highlights: true
     triggers:
+      # set the random_prefix and status_query settings to change the queries for random picks
+      # ("mpv random") and player state ("mpv"), every other query searches the library
       - match: "any"
     settings:
       root: "~/Videos"
       extensions: ["mkv", "mp4", "webm"]
-      # "filesystem" keeps the directory listing order, "collate" sorts by language rules and
-      # numbers by value when built with ICU, the "collation" tag defaulting to the preferred language
+      # - "bytewise" sorts by ASCII/UTF-8 encoded bytes
+      # - "filesystem" sorts by directory listing order (inode number or equivalent)
+      # - "collate" sorts by language rules (icu-i18n), with the language tag in the "collation" setting
       order: "bytewise"
-      # the player is started with --input-ipc-server set to this path
+      # defaults to the "language" set in the YAML document root
+      #collation: "ja"
+      # the plugin starts mpv with --input-ipc-server set to this path
       socket: "~/.cache/mpv-socket"

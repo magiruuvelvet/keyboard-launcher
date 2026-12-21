@@ -1,47 +1,52 @@
-# keyboard-launcher configuration, printed by `keyboard-launcher --print-example-config`.
-# top-level values are the defaults.
+# keyboard-launcher configuration, printed by `keyboard-launcher --print-example-config`
+# every top-level value is the default
 
 interface:
-  # Qt platform backend, read once at startup: "auto" lets Qt decide,
-  # "xcb" runs as an X11 client (XWayland under Wayland).
-  # defaults to "xcb" on Linux and the BSDs, "auto" elsewhere
-  # backend: "auto"
+  # Qt platform backend, restart keyboard-launcher to apply a change:
+  # - "auto" uses the QT_QPA_PLATFORM environment variable or the Qt default
+  # - "xcb" runs as an X11 client, through XWayland in a Wayland session
+  # the default is "xcb" on Linux and the BSDs, "auto" on other platforms
+  #backend: "auto"
 
 window:
+  # width and maximum height in pixels, the result area scrolls above max_height
   width: 810
   max_height: 640
-  # top edge as a fraction of the screen's available height, the default is one third
+  # top edge as a fraction of the available screen height, 0.33 is one third
   top: 0.33
   hide_on_focus_loss: true
-
-  # milliseconds the window may stay unfocused before focus loss hides it, 0 hides it right away.
-  # for window managers that briefly hand focus to an input method window
+  # milliseconds without focus until the window hides, 0 hides it immediately
+  # set a delay for window managers that move the focus to an input method window for a short time
   hide_on_focus_loss_delay_ms: 0
 
-# auto follows the desktop session, a tag such as "de" or "pt-BR" overrides it
-# for the window text and localized plugin data
+# language of the UI and localized plugin data:
+# - "auto" uses the language of the desktop session
+# - a language tag overrides it, for example "de" or "pt-BR"
 language: "auto"
 
 mouse:
-  # false ignores the pointer everywhere except in the query input
+  # false disables the pointer everywhere except in the query input
   pointer_events: true
+  # true pastes the primary selection into the query on a middle click
   middle_click_paste: false
 
 limits:
+  # maximum item count per section, the "max_items" key of an instance overrides it
   items_per_section: 100
 
 clipboard:
-  # delay before a copied secret is cleared from the clipboard
+  # seconds until keyboard-launcher clears a copied secret from the clipboard
   sensitive_clear_seconds: 45
-
-  # milliseconds the window stays shown after a copy, 0 hides it right away
-  # for XWayland bridges that drop X clipboard data when no window exists or has focus
-  # you don't need this workaround on native X11 and native Wayland
+  # milliseconds the window remains visible after a copy, 0 hides it immediately
+  # set a delay for XWayland bridges that drop X clipboard data when the window hides
+  # native X11 and native Wayland sessions don't require this setting
+  # recommended value range: 20~40 try what works best for your setup
   copy_hide_delay_ms: 0
 
-# replace with the directory that holds the bundled plugin libraries
+# replace with the directory of the bundled plugin libraries
+# multiple plugin paths are supported
 plugin_paths:
   - "/path/to/keyboard-launcher/plugins"
 
-# sections appear in this order. regex triggers must match the whole query
+# the section order follows the instance order, a regex trigger must match the whole query
 instances:

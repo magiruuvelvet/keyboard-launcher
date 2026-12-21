@@ -1,15 +1,15 @@
 
-  # "otp" lists the entries of an encrypted TOTP database, "otp terms" filters by label. Enter
-  # copies the current code. the first query offers an Unlock item that asks for the passphrase.
-  # kbd-launcher-totp creates the database and manages its entries.
   - name: "totp"
     title: "TOTP"
     plugin: "totp"
     triggers:
+      # capture 1 filters the entries by label
       - match: "regex"
         pattern: "otp(?:\\s+(.*))?"
         completion: "otp "
     settings:
-      # relative to the config directory
+      # path relative to the config directory
+      # create and manage the database with "kbd-launcher-totp init" and "kbd-launcher-totp add LABEL"
       database: "totp.kltotp"
+      # seconds after an unlock until the plugin locks the database again, use doesn't extend it
       lock_after_seconds: "300"

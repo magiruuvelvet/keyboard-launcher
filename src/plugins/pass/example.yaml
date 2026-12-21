@@ -1,17 +1,13 @@
 
-  # "pass" lists the credentials of one Secret Service collection, "pass nas" filters by title and
-  # username. Enter fetches the secret and copies it.
-  #
-  # once loaded, the plugin stays in memory across reloads.
-  # only a restart of the host application unloads it or picks up a new version.
-  # reason: GObject type system (GLib) limitation when using dlopen->dlclose->dlopen again
+  # note: unloading and reloading this plugins requires an application restart
   - name: "pass"
     title: "Passwords"
     plugin: "pass"
     triggers:
+      # capture 1 filters the credentials by title and username
       - match: "regex"
         pattern: "pass(?:\\s+(.*))?"
         completion: "pass "
     settings:
-      # a collection label, or a D-Bus object path starting with "/"
+      # label of a Secret Service collection, or its D-Bus object path when the value starts with "/"
       collection: "Login"

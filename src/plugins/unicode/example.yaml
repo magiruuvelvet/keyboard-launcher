@@ -1,29 +1,29 @@
 
-  # "u+1f600" or "U+e9", case-insensitive, anything after whitespace is ignored
   - name: "unicode"
     title: "Unicode"
     plugin: "unicode"
     triggers:
+      # capture 1 is the code point in up to six hex digits
       - match: "regex"
         pattern: "(?i)u\\+([0-9a-f]*)(?:\\s.*)?"
-        # what Tab and Enter put into the query on the help entry
         completion: "U+"
 
-  # "uc smiling cat" lists the code points whose name holds every word
   - name: "unicode-name"
     title: "Unicode names"
     plugin: "unicode"
     triggers:
+      # the text after the prefix filters the code point names, every word must match
       - match: "prefix"
         pattern: "uc "
     settings:
+      # "notation" (default), "name" or "character", one mode per instance
       mode: "name"
 
-  # "ch é" lists each code point typed after the prefix, spaces included
   - name: "unicode-character"
     title: "Unicode characters"
     plugin: "unicode"
     triggers:
+      # every character after the prefix is one result, whitespace included
       - match: "prefix"
         pattern: "ch "
     settings:

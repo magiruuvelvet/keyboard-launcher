@@ -1,15 +1,13 @@
 
-  # "0.1+0.2", "sqrt(2)^2", "5 km" lists every length, "5 km to mi" one, "255 to hex" a base.
-  # "?calc" lists the functions and constants, "?calc log" filters them.
-  # place it above every instance with an "any" trigger
   - name: "calc"
     title: "Calculator"
     plugin: "calc"
     triggers:
+      # matches queries with a digit and only expression and unit characters
       - match: "regex"
         pattern: "(?=.*\\d)[\\d\\s.+\\-*/^()a-zA-Z]+"
       - match: "prefix"
         pattern: "?calc"
     settings:
-      # needs its own trigger, since the regex above requires a digit
+      # query prefix that lists the functions and constants, add a prefix trigger with the same value
       help_prefix: "?calc"

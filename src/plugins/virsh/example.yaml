@@ -1,12 +1,12 @@
 
-  # "virsh" lists the libvirt domains, running ones first, "virsh web" filters by title and name.
-  # Enter opens the domain in virt-viewer, the action menu boots, shuts down and copies
   - name: "virsh"
     title: "Virtual machines"
     plugin: "virsh"
     triggers:
+      # capture 1 filters the domains by title and name
       - match: "regex"
         pattern: "virsh(?:\\s+(.*))?"
         completion: "virsh "
     settings:
+      # "qemu:///session" for the domains of the current user, a URI with a password prompt fails
       uri: "qemu:///system"
