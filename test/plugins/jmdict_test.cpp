@@ -512,6 +512,19 @@ TEST_CASE("jmdict: typed kanji follow the words in query order", "[plugins][jmdi
     CHECK(keys_of(f.rec) == std::vector<std::string>{"/kanji/高", "/kanji/食"});
 }
 
+TEST_CASE("jmdict: a single typed kanji precedes the words", "[plugins][jmdict]") {
+    jmdict_fixture f;
+    test_plugin_session session{&f.rec};
+    query(&session, "食");
+    CHECK(keys_of(f.rec) == std::vector<std::string>{"/kanji/食", "/word/1000"});
+    query(&session, "食 eat");
+    CHECK(keys_of(f.rec) == std::vector<std::string>{"/word/1000", "/kanji/食", "/kanji/喰"});
+
+    f.rec.item_cap = 1;
+    query(&session, "食");
+    CHECK(keys_of(f.rec) == std::vector<std::string>{"/kanji/食"});
+}
+
 TEST_CASE("jmdict: kanji hits match by meaning or by a reading without markers", "[plugins][jmdict]") {
     jmdict_fixture f;
     test_plugin_session session{&f.rec};
@@ -558,8 +571,8 @@ TEST_CASE("jmdict: kanji items show readings, meanings and details", "[plugins][
     const std::string dot = " \xC2\xB7 ";
 
     query(&session, "食");
-    REQUIRE(keys_of(f.rec) == std::vector<std::string>{"/word/1000", "/kanji/食"});
-    const result_item &food = f.rec.items[1];
+    REQUIRE(keys_of(f.rec) == std::vector<std::string>{"/kanji/食", "/word/1000"});
+    const result_item &food = f.rec.items[0];
     const std::string title = "ショク、ジキ" + dot + "く.う、た.べる";
     const std::string subtitle =
         "eat, food" + dot + "9 strokes" + dot + "grade 2" + dot + "JLPT 4" + dot + "radical 184" + dot + "け、じき";

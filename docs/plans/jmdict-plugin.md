@@ -1,6 +1,6 @@
 # keyboard-launcher: jmdict plugin
 
-Revision 3, 2026-12-20. Base specifications: [`0001-initial.md`](0001-initial.md), [`0002-bundled-plugins.md`](0002-bundled-plugins.md) section 2.
+Revision 4, 2026-12-21. Base specifications: [`0001-initial.md`](0001-initial.md), [`0002-bundled-plugins.md`](0002-bundled-plugins.md) section 2.
 
 ## 1. Scope
 
@@ -95,6 +95,8 @@ With cap `c` and `k` typed kanji, the list holds, in this order:
 1. up to `c - min(k, c)` word items,
 2. the first `min(k, c)` typed kanji,
 3. kanji hits up to the remaining cap.
+
+A search text of a single kanji code point with an entry in KANJIDIC2, as its only term, puts that kanji before the word items. Otherwise the many words containing the kanji would push its item out of view.
 
 The search checks `is canceled` regularly and stops without pushing when the generation is canceled.
 

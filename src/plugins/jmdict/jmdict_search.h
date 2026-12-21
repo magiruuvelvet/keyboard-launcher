@@ -28,7 +28,8 @@ struct jmdict_word_hit final {
 
 struct jmdict_search_result final {
     std::vector<jmdict_word_hit> words;
-    std::vector<u32> kanji; // indexes into the kanji section, typed kanji first, then hits
+    std::vector<u32> kanji;   // indexes into the kanji section, typed kanji first, then hits
+    bool kanji_first = false; // true for a search text of one kanji alone
 };
 
 struct jmdict_cancel final {

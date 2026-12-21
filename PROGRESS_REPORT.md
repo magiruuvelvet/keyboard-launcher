@@ -12,7 +12,7 @@ This report tracks where the implementation stands relative to the plan. It is u
 
 ## Status
 
-Last landed: `jmdict`, replacing `kiten`. Next: host diagnostics as message templates. Plans: 0001 at spec revision 58, impl 41; 0002 at 47, impl 25; jmdict at 3, done; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 307 tests, plus 10 opt-in `[virsh]` tests and 1 opt-in `[edrdg]` test. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
+Last landed: `jmdict`, replacing `kiten`. Next: host diagnostics as message templates. Plans: 0001 at spec revision 58, impl 41; 0002 at 47, impl 25; jmdict at 4, done; 0003 at 4, catalogs a draft; 0004 a draft at 2; 0005 at 10, done; 0006 at 3, done; 0007 at 2, done. The suite has 308 tests, plus 10 opt-in `[virsh]` tests and 1 opt-in `[edrdg]` test. `mpv`, `freerdp`, `pass`, `virsh` and `dns` are untested against a real player, client, Secret Service, libvirt daemon or answering resolver.
 
 ## References
 
@@ -36,6 +36,8 @@ The order is the intended implementation order and may be resorted.
 4. [ ] 0004: resize flash while typing (low priority)
 
 ## Changelog
+
+- 2026-12-21: A `jmdict` search text of one kanji alone shows that kanji's item before the word items. On the full JMdict, the words containing a common kanji filled the cap or the visible rows ahead of it.
 
 - 2026-12-20: `jmdict` searches each term once through one text of all key match forms and one of all folded glosses, joined by newlines, with `memmem`, and maps the hits back to their records. Tiering each gloss took up to 47 ms per keystroke on the full JMdict. Queries of two or more letters now stay under 20 ms.
 

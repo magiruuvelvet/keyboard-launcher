@@ -263,12 +263,10 @@ bool resolve_codes(
     return known_all;
 }
 
-void push_results(const jmdict_state &s, u64 generation, const sources &src, const jmdict_search_result &result) {
-    const std::string copy = translate(s, "Copy");
-    std::vector<item_storage> items;
-    items.reserve(result.words.size() + result.kanji.size());
-
+void append_word_items(
+    const jmdict_state &s, const sources &src, const jmdict_search_result &result, std::vector<item_storage> *items) {
     if (!result.words.empty()) {
+        const std::string copy = translate(s, "Copy");
         const std::string copy_word = translate(s, "Copy word");
         const std::string copy_reading = translate(s, "Copy reading");
         const std::string copy_meanings = translate(s, "Copy meanings");
@@ -297,11 +295,15 @@ void push_results(const jmdict_state &s, u64 generation, const sources &src, con
             item.add_copy(copy_word, texts.word);
             item.add_copy(copy_reading, texts.readings);
             item.add_copy(copy_meanings, texts.senses);
-            items.push_back(std::move(item));
+            items->push_back(std::move(item));
         }
     }
+}
 
+void append_kanji_items(
+    const jmdict_state &s, const sources &src, const jmdict_search_result &result, std::vector<item_storage> *items) {
     if (!result.kanji.empty()) {
+        const std::string copy = translate(s, "Copy");
         const std::string copy_kanji = translate(s, "Copy kanji");
         const std::string copy_readings = translate(s, "Copy readings");
         const std::string copy_meanings = translate(s, "Copy meanings");
@@ -346,8 +348,20 @@ void push_results(const jmdict_state &s, u64 generation, const sources &src, con
             item.add_copy(copy_kanji, texts.literal);
             item.add_copy(copy_readings, texts.readings);
             item.add_copy(copy_meanings, texts.meanings);
-            items.push_back(std::move(item));
+            items->push_back(std::move(item));
         }
+    }
+}
+
+void push_results(const jmdict_state &s, u64 generation, const sources &src, const jmdict_search_result &result) {
+    std::vector<item_storage> items;
+    items.reserve(result.words.size() + result.kanji.size());
+    if (result.kanji_first) {
+        append_kanji_items(s, src, result, &items);
+        append_word_items(s, src, result, &items);
+    } else {
+        append_word_items(s, src, result, &items);
+        append_kanji_items(s, src, result, &items);
     }
     push_items(s, generation, items);
 }

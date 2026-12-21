@@ -457,6 +457,10 @@ bool jmdict_search(
     }
 
     result->kanji.assign(typed.begin(), typed.begin() + shown_typed);
+    result->kanji_first = shown_typed == 1 &&
+                          request.latin.empty() &&
+                          request.japanese.size() == 1 &&
+                          jmdict_code_points(request.japanese[0]).size() == 1;
     const std::size_t room = request.cap - shown_typed - result->words.size();
     const std::size_t count = std::min(room, hits.size());
     std::partial_sort(hits.begin(), hits.begin() + static_cast<std::ptrdiff_t>(count), hits.end(), kanji_before);
