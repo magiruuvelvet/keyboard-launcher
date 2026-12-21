@@ -1,8 +1,8 @@
 #include "core/str.h"
 #include "core/types.h"
 #include "plugin_abi.h"
+#include "plugins/shared/plugin_file.h"
 #include "plugins/totp/totp_db.h"
-#include "plugins/totp/totp_file.h"
 #include "plugins/totp/totp_otp.h"
 
 #include <sodium.h>
@@ -59,7 +59,7 @@ struct totp_state final {
     bool unlocked = false;
     SecureBuffer key;
     totp_db db;
-    totp_file_id file_id;
+    plugin_file_id file_id;
     steady_time steady_deadline;
     wall_time wall_deadline;
 
@@ -114,16 +114,16 @@ void report_missing(const totp_state &s) {
 }
 
 // reads the database file and parses its header. false after reporting why not
-bool read_database(const totp_state &s, std::vector<u8> *bytes, totp_file_id *id, totp_header *header) {
+bool read_database(const totp_state &s, std::vector<u8> *bytes, plugin_file_id *id, totp_header *header) {
     std::string cause;
 
-    switch (totp_file_read(s.database, bytes, id, &cause)) {
-        case totp_file_status::ok:
+    switch (plugin_file_read(s.database, bytes, id, &cause)) {
+        case plugin_file_status::ok:
             break;
-        case totp_file_status::missing:
+        case plugin_file_status::missing:
             report_missing(s);
             return false;
-        case totp_file_status::failed:
+        case plugin_file_status::failed:
         default:
             report_status(s, totp_db_status::read_failed, cause);
             return false;
@@ -141,20 +141,20 @@ bool read_database(const totp_state &s, std::vector<u8> *bytes, totp_file_id *id
 // caller holds the mutex. re-reads a changed file under the held key, locking when the
 // passphrase changed or the file can't be read. false after locking and reporting a failure
 bool refresh(totp_state *s) {
-    totp_file_id id;
+    plugin_file_id id;
     std::string cause;
 
-    switch (totp_file_stat(s->database, &id, &cause)) {
-        case totp_file_status::ok:
+    switch (plugin_file_stat(s->database, &id, &cause)) {
+        case plugin_file_status::ok:
             if (id == s->file_id) {
                 return true;
             }
             break;
-        case totp_file_status::missing:
+        case plugin_file_status::missing:
             lock_now(s);
             report_missing(*s);
             return false;
-        case totp_file_status::failed:
+        case plugin_file_status::failed:
         default:
             lock_now(s);
             report_status(*s, totp_db_status::read_failed, cause);
@@ -339,7 +339,7 @@ bool read_settings(totp_state *s, std::string *error) {
         s->database = str_path_join(str_view(host->config_dir(instance)), DEFAULT_DATABASE);
     }
 
-    s->database_dir = totp_file_dir(s->database);
+    s->database_dir = plugin_file_dir(s->database);
 
     if (!str_setting_int(host, instance, "lock_after_seconds", 1, &s->lock_after_seconds, error)) {
         return false;
@@ -415,7 +415,7 @@ void totp_query(void *state, u64 generation, const kbl_match *match) {
     }
 
     std::vector<u8> bytes;
-    totp_file_id id;
+    plugin_file_id id;
     totp_header header;
 
     if (read_database(s, &bytes, &id, &header)) {
@@ -492,7 +492,7 @@ u32 totp_submit(void *state, kbl_str action_id, kbl_str, kbl_str input) {
     }
 
     std::vector<u8> bytes;
-    totp_file_id id;
+    plugin_file_id id;
     totp_header header;
     if (!read_database(*s, &bytes, &id, &header)) {
         return KBL_INVOKE_KEEP_RESULTS;

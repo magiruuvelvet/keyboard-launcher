@@ -2,7 +2,7 @@
 
 #include "core/paths.h"
 #include "core/types.h"
-#include "plugins/totp/totp_file.h"
+#include "plugins/shared/plugin_file.h"
 
 #include <cerrno>
 #include <cstring>
@@ -94,7 +94,7 @@ bool make_icons_dir(const std::string &dir, std::string *error) {
 bool totp_icons_place(const std::string &database, const std::string &path, std::string *stored, std::string *error) {
     std::string source;
     std::string database_dir;
-    if (!absolute_normal(path, &source, error) || !absolute_normal(totp_file_dir(database), &database_dir, error)) {
+    if (!absolute_normal(path, &source, error) || !absolute_normal(plugin_file_dir(database), &database_dir, error)) {
         return false;
     }
 
@@ -116,9 +116,9 @@ bool totp_icons_place(const std::string &database, const std::string &path, std:
     }
 
     std::vector<u8> bytes;
-    totp_file_id id;
+    plugin_file_id id;
     std::string cause;
-    if (totp_file_read(source, &bytes, &id, &cause) != totp_file_status::ok) {
+    if (plugin_file_read(source, &bytes, &id, &cause) != plugin_file_status::ok) {
         *error = "cannot read " + path + ": " + cause;
         return false;
     }
@@ -127,23 +127,23 @@ bool totp_icons_place(const std::string &database, const std::string &path, std:
     const std::string target = paths_join(icons_dir, name);
     std::vector<u8> existing;
 
-    switch (totp_file_read(target, &existing, &id, &cause)) {
-        case totp_file_status::ok:
+    switch (plugin_file_read(target, &existing, &id, &cause)) {
+        case plugin_file_status::ok:
             if (existing != bytes) {
                 *error = target + " exists with different content";
                 return false;
             }
             break;
-        case totp_file_status::missing:
+        case plugin_file_status::missing:
             if (!make_icons_dir(icons_dir, error)) {
                 return false;
             }
-            if (!totp_file_replace(target, bytes, &cause)) {
+            if (!plugin_file_replace(target, bytes, &cause)) {
                 *error = cause;
                 return false;
             }
             break;
-        case totp_file_status::failed:
+        case plugin_file_status::failed:
         default:
             *error = "cannot read " + target + ": " + cause;
             return false;

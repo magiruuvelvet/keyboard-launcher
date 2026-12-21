@@ -4,8 +4,8 @@
 #include "core/str.h"
 #include "core/types.h"
 #include "core/utf8.h"
+#include "plugins/shared/plugin_file.h"
 #include "plugins/totp/totp_db.h"
-#include "plugins/totp/totp_file.h"
 #include "plugins/totp/totp_otp.h"
 #include "plugins/totp/totp_secret.h"
 #include "plugins/totp/totp_uri.h"
@@ -560,12 +560,12 @@ bool lock_database(const std::string &database, lock_ptr *lock) {
 
 // reads the database file and its header. false after reporting
 bool load_database(const std::string &database, std::vector<u8> *bytes, totp_header *header) {
-    totp_file_id id;
+    plugin_file_id id;
     std::string cause;
-    switch (totp_file_read(database, bytes, &id, &cause)) {
-        case totp_file_status::ok:
+    switch (plugin_file_read(database, bytes, &id, &cause)) {
+        case plugin_file_status::ok:
             break;
-        case totp_file_status::missing: {
+        case plugin_file_status::missing: {
             std::string command{TOOL_NAME};
             command += " --database ";
             str_append_shell_word(&command, database);
@@ -573,7 +573,7 @@ bool load_database(const std::string &database, std::vector<u8> *bytes, totp_hea
             report("no database exists at " + database + ", create it with " + command);
             return false;
         }
-        case totp_file_status::failed:
+        case plugin_file_status::failed:
         default:
             report(status_message(totp_db_status::read_failed, database, cause));
             return false;
@@ -625,7 +625,7 @@ bool write_database(
     }
 
     std::string cause;
-    if (!totp_file_replace(database, file, &cause)) {
+    if (!plugin_file_replace(database, file, &cause)) {
         report(status_message(totp_db_status::write_failed, database, cause));
         return false;
     }
@@ -681,7 +681,7 @@ bool finish_entry(const options &opt, totp_entry *entry, std::string *image) {
 
 int run_init(const options &opt) {
     std::string error;
-    if (!paths_make_dirs(totp_file_dir(opt.database), &error)) {
+    if (!paths_make_dirs(plugin_file_dir(opt.database), &error)) {
         report(error);
         return EXIT_ERROR;
     }
@@ -691,15 +691,15 @@ int run_init(const options &opt) {
         return EXIT_ERROR;
     }
 
-    totp_file_id id;
+    plugin_file_id id;
     std::string cause;
-    switch (totp_file_stat(opt.database, &id, &cause)) {
-        case totp_file_status::missing:
+    switch (plugin_file_stat(opt.database, &id, &cause)) {
+        case plugin_file_status::missing:
             break;
-        case totp_file_status::ok:
+        case plugin_file_status::ok:
             report(opt.database + " already exists");
             return EXIT_ERROR;
-        case totp_file_status::failed:
+        case plugin_file_status::failed:
         default:
             report("cannot inspect " + opt.database + ": " + cause);
             return EXIT_ERROR;

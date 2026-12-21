@@ -1,4 +1,3 @@
-# loader test libraries
 set(test_plugin_dir "${CMAKE_CURRENT_BINARY_DIR}/plugins")
 
 function(kbd_launcher_test_plugin variant)
@@ -53,10 +52,7 @@ add_executable(kbd_launcher_tests
     "${PROJECT_SOURCE_DIR}/src/ui/result_rows.cpp"
 )
 
-# test/ holds the shared test_ helpers
 target_include_directories(kbd_launcher_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-
-# the directory of one variant is the directory of all. multi-config generators add a subdirectory
 target_compile_definitions(kbd_launcher_tests PRIVATE
     KBD_LAUNCHER_TEST_PLUGIN_DIR="$<TARGET_FILE_DIR:kbd_launcher_test_plugin_valid>"
     KBD_LAUNCHER_TEST_QML_DIR="${PROJECT_SOURCE_DIR}/src/ui/qml"
@@ -67,9 +63,9 @@ add_dependencies(kbd_launcher_tests
     kbd_launcher_test_plugin_no_entry
 )
 
-# bundled plugins share one output directory, the first built one gives it
+# bundled plugins share one output directory
 set(bundled_plugin_dir "")
-foreach(plugin IN ITEMS mpv unicode calc status_codes freerdp uuid desktop_entries pass virsh dns totp kiten)
+foreach(plugin IN ITEMS mpv unicode calc status_codes freerdp uuid desktop_entries pass virsh dns totp jmdict)
     if(TARGET kbd_launcher_plugin_${plugin})
         target_sources(kbd_launcher_tests PRIVATE plugins/${plugin}_test.cpp)
         add_dependencies(kbd_launcher_tests kbd_launcher_plugin_${plugin})
@@ -79,7 +75,7 @@ foreach(plugin IN ITEMS mpv unicode calc status_codes freerdp uuid desktop_entri
     endif()
 endforeach()
 
-# the command line rules are tested without entry files
+# the command line rules are tested without .desktop files
 target_sources(kbd_launcher_tests PRIVATE
     plugins/desktop_exec_test.cpp
     "${PROJECT_SOURCE_DIR}/src/plugins/desktop-entries/desktop_exec.cpp"
@@ -90,25 +86,28 @@ if(TARGET kbd_launcher_plugin_pass)
     target_sources(kbd_launcher_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/plugins/pass/pass_entry.cpp")
 endif()
 
-# titles are tested without libkiten, which only the plugin itself links
-if(TARGET kbd_launcher_plugin_kiten)
-    target_sources(kbd_launcher_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/plugins/kiten/kiten_format.cpp")
+# data for the optional [edrdg] tests
+if(TARGET kbd_launcher_plugin_jmdict)
+    target_link_libraries(kbd_launcher_tests PRIVATE kbd_launcher_jmdict_zlib)
+    target_compile_definitions(kbd_launcher_tests PRIVATE
+        KBD_LAUNCHER_TEST_EDRDG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/edrdg"
+    )
 endif()
 
-# the test driver keeps test:///default's state only while a connection is open, which the tests
-# hold themselves to see what invoke changed
+# for the libvirt's test:///default driver
 if(TARGET kbd_launcher_plugin_virsh)
     target_link_libraries(kbd_launcher_tests PRIVATE PkgConfig::VIRT)
 endif()
 
-# record texts are tested on built responses, without a resolver
+# record texts are tested on built responses without a resolver
 if(TARGET kbd_launcher_plugin_dns)
     target_sources(kbd_launcher_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/plugins/dns/dns_text.cpp")
     target_compile_definitions(kbd_launcher_tests PRIVATE U_SHOW_CPLUSPLUS_API=0)
     target_link_libraries(kbd_launcher_tests PRIVATE PkgConfig::CARES PkgConfig::ICU)
 endif()
 
-# codes, codecs, URIs and the file format are tested on the shared library, databases are written through it
+# codes, codecs, URIs and the file format are tested on the shared library
+# databases are written through it
 if(TARGET kbd_launcher_totp_core)
     target_sources(kbd_launcher_tests PRIVATE plugins/totp_core_test.cpp)
     target_link_libraries(kbd_launcher_tests PRIVATE kbd_launcher_totp_core)

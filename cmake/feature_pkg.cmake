@@ -1,7 +1,3 @@
-# decides an optional feature built on pkg-config modules from an AUTO, ON or OFF cache option.
-# AUTO follows the pkg-config outcome, ON fails the configure step when the lookup fails, OFF skips
-# the lookup. out_var is set to TRUE or FALSE in the caller's scope. when TRUE, the imported target
-# PkgConfig::<prefix> exists in the caller's directory and below
 function(kbd_launcher_feature_pkg out_var option feature prefix)
     string(TOUPPER "${${option}}" mode)
     if(NOT mode MATCHES "^(AUTO|ON|OFF)$")
@@ -26,7 +22,8 @@ function(kbd_launcher_feature_pkg out_var option feature prefix)
 
     list(JOIN ARGN ", " modules)
     if(${prefix}_FOUND)
-        # pkg-config sets <prefix>_VERSION for a single module, <prefix>_<module>_VERSION for several
+        # <prefix>_VERSION for a single module
+        # <prefix>_<module>_VERSION for several modules
         set(versions "")
         foreach(module IN LISTS ARGN)
             if(NOT "${${prefix}_${module}_VERSION}" STREQUAL "")
@@ -35,6 +32,7 @@ function(kbd_launcher_feature_pkg out_var option feature prefix)
                 list(APPEND versions "${module} ${${prefix}_VERSION}")
             endif()
         endforeach()
+
         list(JOIN versions ", " versions)
         message(STATUS "kbd-launcher: ${feature} on (${versions})")
         set(${out_var} TRUE PARENT_SCOPE)

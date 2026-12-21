@@ -38,7 +38,6 @@ function(kbd_launcher_setup_sanitizers)
         list(APPEND flags -fno-sanitize=vptr)
     endif()
 
-    # keyed by the set, which reprobes when the list changes. the fingerprint guard covers compiler changes
     string(REPLACE "," "_" probe_suffix "${joined}")
     set(probe_var "KBD_LAUNCHER_SANITIZER_PROBE_${probe_suffix}")
 

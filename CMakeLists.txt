@@ -28,9 +28,8 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/platform.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/feature_pkg.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/example_config.cmake")
 
-option(KBD_LAUNCHER_NONDUMPABLE "Keep the process from dumping core and from being traced by other processes of the user" OFF)
-# OpenBSD, NetBSD and DragonFly lack a per-process switch. RLIMIT_CORE would pass on to every spawned
-# process and leave tracing open
+option(KBD_LAUNCHER_NONDUMPABLE "Prevent the process from dumping core and from being traced by other processes of the user" OFF)
+# RLIMIT_CORE is inherited by child processes
 if(KBD_LAUNCHER_NONDUMPABLE AND NOT KBD_LAUNCHER_PLATFORM MATCHES "^(LINUX|FREEBSD)$")
     message(FATAL_ERROR "kbd-launcher: KBD_LAUNCHER_NONDUMPABLE needs Linux or FreeBSD; "
         "configure with -DKBD_LAUNCHER_NONDUMPABLE=OFF")
@@ -47,8 +46,8 @@ set(KBD_LAUNCHER_PLUGIN_VIRSH "AUTO" CACHE STRING "Build the virsh plugin")
 set_property(CACHE KBD_LAUNCHER_PLUGIN_VIRSH PROPERTY STRINGS AUTO ON OFF)
 set(KBD_LAUNCHER_PLUGIN_TOTP "AUTO" CACHE STRING "Build the totp plugin")
 set_property(CACHE KBD_LAUNCHER_PLUGIN_TOTP PROPERTY STRINGS AUTO ON OFF)
-set(KBD_LAUNCHER_PLUGIN_KITEN "AUTO" CACHE STRING "Build the kiten plugin")
-set_property(CACHE KBD_LAUNCHER_PLUGIN_KITEN PROPERTY STRINGS AUTO ON OFF)
+set(KBD_LAUNCHER_PLUGIN_JMDICT "AUTO" CACHE STRING "Build the jmdict plugin")
+set_property(CACHE KBD_LAUNCHER_PLUGIN_JMDICT PROPERTY STRINGS AUTO ON OFF)
 set(KBD_LAUNCHER_MPV_THUMBNAILS "AUTO" CACHE STRING "Build the mpv plugin with thumbnails through libffmpegthumbnailer")
 set_property(CACHE KBD_LAUNCHER_MPV_THUMBNAILS PROPERTY STRINGS AUTO ON OFF)
 
@@ -72,14 +71,15 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_dns.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_pass.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_virsh.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_totp.cmake")
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_kiten.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_jmdict.cmake")
 
-# set after the dependencies, which keep their own output layout
+# set after all dependencies
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
 add_subdirectory(src/core)
 add_subdirectory(src/builtins)
+add_subdirectory(src/plugins/shared)
 add_subdirectory(src/plugins/desktop-entries)
 add_subdirectory(src/plugins/freerdp)
 add_subdirectory(src/plugins/icon-lookup)
@@ -109,8 +109,8 @@ if(KBD_LAUNCHER_BUILD_PLUGIN_TOTP)
     add_subdirectory(src/tools/totp)
 endif()
 
-if(KBD_LAUNCHER_BUILD_PLUGIN_KITEN)
-    add_subdirectory(src/plugins/kiten)
+if(KBD_LAUNCHER_BUILD_PLUGIN_JMDICT)
+    add_subdirectory(src/plugins/jmdict)
 endif()
 
 kbd_launcher_generate_example_config(kbd_launcher_core "${CMAKE_CURRENT_SOURCE_DIR}/src/core/example_config.yaml")
@@ -123,5 +123,5 @@ endif()
 
 message(STATUS "kbd-launcher: platform ${KBD_LAUNCHER_PLATFORM_ID}, toolchain ${KBD_LAUNCHER_TOOLCHAIN_FINGERPRINT}")
 
-# must stay last, after every platform-bound source list
+# must be called last, after every platform-bound source list
 kbd_launcher_platform_check()

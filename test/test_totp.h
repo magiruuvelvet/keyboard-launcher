@@ -1,8 +1,8 @@
 #pragma once
 
 #include "core/types.h"
+#include "plugins/shared/plugin_file.h"
 #include "plugins/totp/totp_db.h"
-#include "plugins/totp/totp_file.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -42,5 +42,5 @@ inline void test_totp_write(
     std::string detail;
     REQUIRE(totp_db_encrypt(header, key, entries, &file, &detail) == totp_db_status::ok);
     std::string cause;
-    REQUIRE(totp_file_replace(path, file, &cause));
+    REQUIRE(plugin_file_replace(path, file, &cause));
 }

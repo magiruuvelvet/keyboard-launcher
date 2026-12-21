@@ -93,7 +93,6 @@ function(kbd_launcher_platform_sources out_var module)
     set(${out_var} "${sources}" PARENT_SCOPE)
 endfunction()
 
-# called once after every target is defined, which lists all missing modules at once
 function(kbd_launcher_platform_check)
     get_property(missing GLOBAL PROPERTY KBD_LAUNCHER_MISSING_PLATFORM_MODULES)
     if(missing)

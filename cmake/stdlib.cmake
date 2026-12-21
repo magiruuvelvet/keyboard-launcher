@@ -10,9 +10,6 @@ include(CMakePushCheckState)
 
 option(KBD_LAUNCHER_STDLIB_FROM_QT "Build C++ targets against the standard library the Qt shared libraries link" OFF)
 
-# Qt passes standard library types through its API, such as std::function in QML type registration
-# and std::map inside QMap. a mismatch builds and links (for some reason), then crashes at run time.
-# the crashing is expected, but not the fact that linking works :/
 function(kbd_launcher_select_stdlib_from_qt)
     find_package(Qt6 6.9 REQUIRED COMPONENTS Core)
     get_target_property(qt_core Qt6::Core LOCATION)
@@ -20,7 +17,6 @@ function(kbd_launcher_select_stdlib_from_qt)
         message(FATAL_ERROR "kbd-launcher: KBD_LAUNCHER_STDLIB_FROM_QT can't locate the Qt6::Core library")
     endif()
 
-    # the dynamic section's NEEDED names sit in the string table as plain sonames
     file(STRINGS "${qt_core}" needed REGEX "^lib(std)?c\\+\\+\\.so\\.[0-9]+$")
     set(stdlib "")
     if(needed MATCHES "libstdc\\+\\+")
@@ -89,8 +85,6 @@ function(kbd_launcher_probe_stdlib flags stdlib probe_var)
     cmake_pop_check_state()
 endfunction()
 
-# clang locates libstdc++ headers only through a GCC installation, which a system with just the
-# libstdc++ headers lacks. detect the newest versioned header directory and its platform target directory.
 function(kbd_launcher_find_libstdcxx_headers out_var)
     set(${out_var} "" PARENT_SCOPE)
     execute_process(

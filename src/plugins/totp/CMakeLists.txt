@@ -1,16 +1,9 @@
-kbd_launcher_platform_sources(totp_file_sources totp_file
-    LINUX totp_file_posix.cpp
-    BSD totp_file_posix.cpp
-)
-
-# shared by the plugin, its command line tool and the tests
 add_library(kbd_launcher_totp_core STATIC
     totp_db.cpp
     totp_otp.cpp
     totp_secret.cpp
     totp_sha1.cpp
     totp_uri.cpp
-    ${totp_file_sources}
     "${PROJECT_SOURCE_DIR}/src/core/utf8.cpp"
 )
 
@@ -19,6 +12,7 @@ target_include_directories(kbd_launcher_totp_core PUBLIC "${PROJECT_SOURCE_DIR}/
 target_link_libraries(kbd_launcher_totp_core
     PUBLIC
         PkgConfig::SODIUM
+        kbd_launcher_plugin_file
     PRIVATE
         kbd_launcher_first_party
 )

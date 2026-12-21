@@ -26,8 +26,6 @@ function(kbd_launcher_compute_toolchain_fingerprint out_var)
         set(libc ${KBD_LAUNCHER_PLATFORM_ID})
     endif()
 
-    # CMake skips compiler identification for an existing build directory, which would
-    # leave CMAKE_CXX_COMPILER_VERSION stale after an in-place compiler upgrade
     set(version "${CMAKE_CXX_COMPILER_VERSION}")
     if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
         execute_process(

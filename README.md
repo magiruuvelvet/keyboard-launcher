@@ -93,13 +93,20 @@ Starts FreeRDP connections from a YAML file and copies their command lines.
 | `file` | required | Connection file, a `connections` list of entries with a `name` and an `argv` that starts with a FreeRDP client. |
 | `icon` | `preferences-desktop-remote-desktop` | Image of every item, an icon theme name or a path. |
 
-### kiten
+### jmdict
 
-Looks up Japanese words by kanji, reading or meaning in the EDICT dictionary that the Kiten application installs, located the way Kiten does. It needs Kiten's `edict` and `vconj` data files. Once loaded, it stays loaded until the host restarts.
+Looks up Japanese words in [JMdict](https://www.edrdg.org/dokuwiki/doku.php?id=wiki_index.php_jmdict-edict_dictionary_project) by spelling, reading or meaning, and kanji in [KANJIDIC2](https://www.edrdg.org/dokuwiki/doku.php?id=wiki_index.php_kanjidic_project). A query with an inflected verb or adjective also matches the dictionary form. A group of JMdict codes such as `(v1,P)` filters the words. The trigger without a query lists the codes.
+
+Download JMdict from <https://www.edrdg.org/pub/Nihongo/JMdict.gz> and KANJIDIC2 from <https://www.edrdg.org/kanjidic/kanjidic2.xml.gz>. The plugin reads both files compressed or decompressed. Both files are [licensed](https://www.edrdg.org/edrdg/licence.html) by the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/) under CC BY-SA 4.0.
+
+The plugin caches the index of each file in the private directory of the instance and rebuilds the index when the file changes.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `icon` | `kiten` | Image of every item, an icon theme name or a path. |
+| `jmdict` | none | Path to `JMdict.gz` or the decompressed XML. |
+| `kanjidic` | none | Path to `kanjidic2.xml.gz` or the decompressed XML. |
+| `languages` | preferred languages | BCP 47 tags in order of preference. They select the language of the word glosses and kanji meanings. English is always the last fallback. |
+| `icon` | `accessories-dictionary` | Image of word items, an icon theme name or a path. |
 
 ### mpv
 
@@ -184,7 +191,7 @@ Each option takes `AUTO`, `ON` or `OFF`, `AUTO` by default. `AUTO` builds the fe
 |---|---|---|
 | `KBD_LAUNCHER_PLUGIN_CALC` | `calc` | `gmp`, `mpfr` |
 | `KBD_LAUNCHER_PLUGIN_DNS` | `dns` | `libcares` 1.28 or later |
-| `KBD_LAUNCHER_PLUGIN_KITEN` | `kiten` | libkiten from KDE Kiten, found by its `libkiten/dictionarymanager.h` header and `kiten` library |
+| `KBD_LAUNCHER_PLUGIN_JMDICT` | `jmdict` | `expat` 2.4 or later, and `zlib-ng` or `zlib` |
 | `KBD_LAUNCHER_PLUGIN_PASS` | `pass` | `libsecret-1` |
 | `KBD_LAUNCHER_PLUGIN_TOTP` | `totp` | `libsodium` |
 | `KBD_LAUNCHER_PLUGIN_VIRSH` | `virsh` | `libvirt` |

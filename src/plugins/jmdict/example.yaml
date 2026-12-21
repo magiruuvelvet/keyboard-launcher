@@ -1,0 +1,17 @@
+
+  - name: "jmdict"
+    title: "Japanese dictionary"
+    plugin: "jmdict"
+    # index cache location, "persistent" retains the index across restarts and reloads
+    private_dir: "persistent"
+    triggers:
+      # capture 1 is the search text
+      - match: "regex"
+        pattern: "ja(?:\\s+(.*))?"
+        completion: "ja "
+    settings:
+      # download both files from:
+      # https://www.edrdg.org/pub/Nihongo/JMdict.gz
+      # https://www.edrdg.org/kanjidic/kanjidic2.xml.gz
+      jmdict: "~/.local/share/edrdg/JMdict.gz"
+      kanjidic: "~/.local/share/edrdg/kanjidic2.xml.gz"
