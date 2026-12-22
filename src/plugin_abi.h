@@ -1,8 +1,64 @@
-/* keyboard launcher plugin ABI, plain C99.
+/* Keyboard Launcher plugin ABI, C99.
  *
- * memory is never freed by the side that did not allocate it. data passed host to plugin is
- * valid for the duration of the call unless stated otherwise. data passed plugin to host is
- * copied before the call returns. any change to this file increments KBL_ABI_VERSION. */
+ * A plugin is a shared library that exports kbl_plugin_entry. The host loads the library and creates
+ * one or more instances of the plugin from the user's configuration. Each instance has its own
+ * settings, triggers, state and section in the result window.
+ *
+ *
+ * VERSIONING
+ *
+ * The host loads a plugin only if its abi_version is equal to the KBL_ABI_VERSION of the host.
+ * From the v1 release on, every ABI change increments KBL_ABI_VERSION. Before v1, the ABI can change
+ * incompatibly while the version stays 1. Until then, rebuild plugins for every host version.
+ *
+ *
+ * MEMORY
+ *
+ * Only the side that allocates memory frees it.
+ * Data from the host is valid until the call returns, unless this file specifies a longer lifetime.
+ * The host copies data from the plugin before the call returns.
+ * The host trusts pointers from the plugin. A length or count larger than the actual buffer causes
+ * an out-of-bounds read.
+ *
+ *
+ * THREADS
+ *
+ * Each instance has one worker thread. The host calls all kbl_plugin functions of an instance on that
+ * thread, one at a time. State that only these functions access does not require locks.
+ * Different instances of a plugin run concurrently. Data that instances share, such as global
+ * variables, requires synchronization.
+ * The plugin can start its own threads. It must stop and join them before destroy returns.
+ * The plugin can call host services from any thread, except follow_up.
+ *
+ *
+ * GENERATIONS
+ *
+ * A generation is a non-zero number that identifies one run of a query. Numbers increase over time.
+ * An instance has at most one current generation. It becomes current when the host queues the query
+ * call. The host cancels it when one of these events occurs:
+ *   1. A newer query selects the instance.
+ *   2. A newer query does not select the instance.
+ *   3. The user activates an invoke action or submits a prompt of the instance.
+ *   4. The host destroys the instance.
+ * In case 3, KBL_INVOKE_KEEP_RESULTS can make the generation current again.
+ *
+ * The host ignores updates for a generation that is not current. The plugin does not have to check
+ * is_canceled before an update. Long operations should check it, or use wait, to stop early.
+ *
+ *
+ * LIFECYCLE
+ *
+ * create is the first call. If it returns false, the host does not call the instance again.
+ * query, visible, invoke and submit follow in any number.
+ * destroy is the last call. The host discards queued query and visible calls before destroy. Queued
+ * invoke and submit calls still run.
+ *
+ *
+ * INVALID DATA
+ *
+ * push_items drops and logs each invalid item. The other items of the batch remain valid.
+ * Other services discard and log an invalid call, unless their description specifies otherwise.
+ * The host ignores unknown flag bits. */
 
 #ifndef KBD_LAUNCHER_PLUGIN_ABI_H
 #define KBD_LAUNCHER_PLUGIN_ABI_H
@@ -25,22 +81,39 @@ enum {
     KBL_ABI_VERSION = 1,
 };
 
-/* exceeding one drops the item, or discards and logs any other call */
+/* Limits for data from the plugin. Lengths are in bytes. */
 enum {
-    KBL_MAX_STR_LEN = 65536,
-    KBL_MAX_ACTIONS = 32,
-    KBL_MAX_ARGS = 4096,
-    KBL_MAX_DIAGNOSTICS = 4, /* per instance and generation */
-    KBL_MAX_TEXT_IMAGE_LEN = 64,
-    KBL_MAX_MESSAGE_ARGS = 32,
+    KBL_MAX_STR_LEN = 65536,     /* every kbl_str, except the source of yaml_parse and filter strings */
+    KBL_MAX_ACTIONS = 32,        /* per item */
+    KBL_MAX_ARGS = 4096,         /* per action */
+    KBL_MAX_DIAGNOSTICS = 4,     /* per instance and generation */
+    KBL_MAX_TEXT_IMAGE_LEN = 64, /* image string of kind KBL_IMAGE_TEXT */
+    KBL_MAX_MESSAGE_ARGS = 32,   /* per kbl_message */
 };
 
+/* Section layouts for set_layout. The default is KBL_LAYOUT_LIST. */
 enum {
-    KBL_LAYOUT_LIST = 0,
-    KBL_LAYOUT_GRID = 1,
+    KBL_LAYOUT_LIST = 0, /* one row per item with image, title and subtitle */
+    KBL_LAYOUT_GRID = 1, /* cells with a large image and the title below it */
 };
 
-/* kinds start at 1, which makes a zero-initialized action invalid */
+/* Values of kbl_action.kind. 0 is invalid. The text below omits the prefix KBL_ACTION_.
+ *
+ * SPAWN      Start a detached process without a shell. args is the argv. args[0] must not be empty.
+ *            A program without '/' is searched in PATH.
+ * OPEN       Open a path or URL with the default handler of the desktop. args[0] is the path or URL.
+ * COPY       Copy text to the clipboard. args[0] is the text.
+ * SET_QUERY  Replace the query. args[0] is the new query.
+ * INVOKE     Call kbl_plugin.invoke. args[0] is the action id.
+ * PROMPT     Read one line of masked input, then call kbl_plugin.submit. args[0] is the action id,
+ *            args[1] is the prompt text. The input does not become part of the query. The plugin must
+ *            implement submit.
+ *
+ * SPAWN accepts 1 to KBL_MAX_ARGS args. PROMPT requires exactly 2 non-empty args. All other kinds
+ * require exactly 1 non-empty arg.
+ *
+ * The window hides after SPAWN, OPEN and COPY. It stays visible after SET_QUERY. After INVOKE and
+ * PROMPT, the return value of invoke or submit controls the window. */
 enum {
     KBL_ACTION_SPAWN = 1,
     KBL_ACTION_OPEN = 2,
@@ -50,40 +123,49 @@ enum {
     KBL_ACTION_PROMPT = 6,
 };
 
-/* kbl_plugin.invoke and kbl_plugin.submit return value. keep shown re-runs the current query as a
- * new generation, keep results keeps the current generation, its selection and its view as they
- * are, and shows the diagnostics reported during invoke. any other value hides */
+/* Return values of kbl_plugin.invoke and kbl_plugin.submit. Any other value has the effect of
+ * KBL_INVOKE_HIDE. The list omits the prefix KBL_INVOKE_.
+ *
+ * HIDE          Hide the window and clear the query.
+ * KEEP_SHOWN    Run the current query again as a new generation.
+ * KEEP_RESULTS  Make the previous generation current again, unless a newer query started. Items,
+ *               selection and scroll position do not change. The host shows the diagnostics from
+ *               the invoke or submit call. It does not apply images that the plugin sent while the
+ *               generation was not current. It repeats the last visible call, so that the plugin can
+ *               send them again. The host still ignores push_items for the generation. */
 enum {
     KBL_INVOKE_HIDE = 0,
     KBL_INVOKE_KEEP_SHOWN = 1,
     KBL_INVOKE_KEEP_RESULTS = 2,
 };
 
-/* image kinds start at 1, which makes a zero-initialized kind invalid for a non-empty image. file
- * is an absolute path, icon a freedesktop icon theme name, text a short text the host draws as a
- * glyph in the image slot */
+/* Image kinds. 0 is invalid for a non-empty image string. */
 enum {
-    KBL_IMAGE_FILE = 1,
-    KBL_IMAGE_ICON = 2,
-    KBL_IMAGE_TEXT = 3,
+    KBL_IMAGE_FILE = 1, /* absolute path of an image file */
+    KBL_IMAGE_ICON = 2, /* freedesktop icon theme name */
+    KBL_IMAGE_TEXT = 3, /* short text, typically one character, that the host draws as the image */
 };
 
-/* kbl_action.flags */
+/* Bits of kbl_action.flags. */
 enum {
-    KBL_ACTION_SENSITIVE = 1, /* copy only */
+    /* Only for KBL_ACTION_COPY. The host requests that clipboard managers do not record the text, and
+     * clears the clipboard after a configurable delay if the text is still there. */
+    KBL_ACTION_SENSITIVE = 1,
 };
 
-/* kbl_item.flags */
+/* Bits of kbl_item.flags. */
 enum {
-    KBL_ITEM_HIGHLIGHT = 1, /* shown only where the instance's configuration allows it */
+    /* Mark the item visually. This has an effect only if the user enables highlights for the instance.
+     * The plugin can not query this option. */
+    KBL_ITEM_HIGHLIGHT = 1,
 };
 
 enum {
-    KBL_MAX_YAML_SOURCE = 16777216, /* bytes, a larger source is a parse error */
-    KBL_YAML_ERROR_SIZE = 512,
+    KBL_MAX_YAML_SOURCE = 16777216, /* maximum size of a YAML source in bytes */
+    KBL_YAML_ERROR_SIZE = 512,      /* size of kbl_yaml_error.message in bytes, including the NUL */
 };
 
-/* kbl_yaml_node.kind */
+/* Values of kbl_yaml_node.kind. */
 enum {
     KBL_YAML_NULL = 0,
     KBL_YAML_SCALAR = 1,
@@ -91,215 +173,304 @@ enum {
     KBL_YAML_MAPPING = 3,
 };
 
-/* opaque instance token, valid until destroy returns */
+/* Opaque instance token. Valid until destroy returns. */
 typedef struct kbl_instance kbl_instance;
 
-/* opaque read-only tree, readable from any thread until freed */
+/* Opaque, read-only YAML document. Any thread can read it until yaml_free. */
 typedef struct kbl_yaml_doc kbl_yaml_doc;
 
-/* UTF-8. an empty string means the field is absent. strings from the host always have a
- * non-null ptr and ptr[len] == '\0'. strings to the host are read by len only and need no
- * terminator */
+/* UTF-8 string. len is the length in bytes without a terminator.
+ *
+ * In a string from the host, ptr is never null and ptr[len] is '\0'.
+ * In a string from the plugin, a terminator is not necessary. ptr can be null if len is 0.
+ *
+ * An empty string in an optional field means that the field is absent. */
 typedef struct kbl_str {
     const char *ptr;
     size_t len;
 } kbl_str;
 
-/* captures[0] is the full query. regex triggers use PCRE2 syntax. capture_set runs parallel to
- * captures: false for a regex group that took no part in the match, whose capture is empty.
- * captures[0] and the prefix remainder are always set */
+/* The query and the trigger that selected the instance.
+ *
+ * The contents of captures depend on the trigger type in the configuration:
+ *   any     captures[0] is the full query.
+ *   prefix  captures[0] is the full query, captures[1] is the text after the prefix.
+ *   regex   captures[0] is the full query, captures[1] and up are the groups of the pattern. The
+ *           pattern uses PCRE2 syntax and always matches the full query. */
 typedef struct kbl_match {
     kbl_str query;
-    uint32_t trigger_index;
+    uint32_t trigger_index; /* 0-based position in the trigger list of the instance */
     const kbl_str *captures;
+
+    /* Parallel to captures. False only for a regex group that did not participate in the match. Its
+     * capture is empty. A group that matched the empty string is true. */
     const bool *capture_set;
-    uint32_t capture_count;
+    uint32_t capture_count; /* number of elements in captures and in capture_set */
 } kbl_match;
 
-/* the number of filter terms by the tier of their best occurrence across all fields, the rest
- * having only substring occurrences */
+/* Match quality from filter_rank. Each filter term counts at most once, by its best occurrence in all
+ * fields. The order from best to worst is whole word, word prefix, other substring. Terms that occur
+ * only as other substrings are not part of either count. */
 typedef struct kbl_filter_rank {
     uint32_t whole_words;
     uint32_t word_prefixes;
 } kbl_filter_rank;
 
-/* args is the argv for spawn, the action id and the prompt text for prompt, and exactly one
- * element for every other kind: the path or URL, the text, or the action id. cwd applies to spawn
- * only. prompt takes one line of masked input outside the query and hands it to submit, which a
- * plugin offering it must have */
+/* One operation of an item. */
 typedef struct kbl_action {
-    kbl_str label;
-    uint32_t kind;
-    uint32_t flags;
-    const kbl_str *args;
+    kbl_str label;       /* required, display text */
+    uint32_t kind;       /* KBL_ACTION_SPAWN to KBL_ACTION_PROMPT */
+    uint32_t flags;      /* KBL_ACTION_SENSITIVE or 0 */
+    const kbl_str *args; /* depends on kind, see the KBL_ACTION_* kinds */
     uint32_t arg_count;
-    kbl_str cwd;
+    kbl_str cwd; /* optional, only for KBL_ACTION_SPAWN, absolute path, default is the home directory */
 } kbl_action;
 
-/* image_kind is one of KBL_IMAGE_* and ignored when image is empty. unknown flag bits are ignored.
- * actions[0] is the default action */
+/* One selectable result. */
 typedef struct kbl_item {
-    kbl_str key;
-    kbl_str title;
-    kbl_str subtitle;
-    kbl_str image;
-    uint32_t image_kind;
-    uint32_t flags;
-    kbl_str completion;
-    const kbl_action *actions;
-    uint32_t action_count;
+    kbl_str key;               /* required, unique within the instance and generation */
+    kbl_str title;             /* required */
+    kbl_str subtitle;          /* optional */
+    kbl_str image;             /* optional, the host shows a generic image if empty */
+    uint32_t image_kind;       /* KBL_IMAGE_*, ignored if image is empty */
+    uint32_t flags;            /* KBL_ITEM_HIGHLIGHT or 0 */
+    kbl_str completion;        /* optional, query text for the Tab key */
+    const kbl_action *actions; /* actions[0] is the default action */
+    uint32_t action_count;     /* the user can not activate an item with 0 actions */
 } kbl_item;
 
-/* name is ASCII lowercase letters, digits and '_', starting with a letter */
+/* Value for a placeholder in a kbl_message. */
 typedef struct kbl_arg {
-    kbl_str name;
+    kbl_str name; /* ASCII lowercase letters, digits and '_', starts with a letter */
     kbl_str value;
 } kbl_arg;
 
-/* a source text with optional context. plural is empty for a message with a single form, which
- * leaves count unused. otherwise the singular serves a count of 1, the plural every other count,
- * and {count} stands for the count in decimal. {name} placeholders take the argument of that name,
- * {{ and }} stand for literal braces */
+/* Text for translate.
+ *
+ * singular is the source text and also the lookup key together with context. If plural is empty, the
+ * host always uses singular and ignores count. Otherwise the source text is singular for a count of 1
+ * and plural for every other count.
+ *
+ * The host replaces {name} with the value of the argument with that name. If plural is not empty, the
+ * host replaces {count} with count in decimal and ignores an argument with the name "count". {{ and }}
+ * produce literal braces. The host does not search values for placeholders. An unused argument is
+ * valid. A placeholder without an argument stays in the text, and the host logs it. */
 typedef struct kbl_message {
-    kbl_str context;
-    kbl_str singular;
-    kbl_str plural;
+    kbl_str context;  /* optional, separates equal source texts with different meanings */
+    kbl_str singular; /* required */
+    kbl_str plural;   /* optional */
     uint64_t count;
     const kbl_arg *args;
     uint32_t arg_count;
 } kbl_message;
 
-/* line is 1-based, 0 where none applies. message is NUL-terminated and cut to fit */
+/* Error from yaml_parse or yaml_load. */
 typedef struct kbl_yaml_error {
-    uint32_t line;
-    char message[KBL_YAML_ERROR_SIZE];
+    uint32_t line;                     /* 1-based, 0 if a line does not apply */
+    char message[KBL_YAML_ERROR_SIZE]; /* NUL-terminated UTF-8, the host truncates long messages */
 } kbl_yaml_error;
 
-/* node 0 is the root. the children of a node are the ids first_child to first_child + count - 1
- * in document order. key is the entry's key when the parent is a mapping, scalar the text of a
- * scalar, both empty otherwise. a quoted "" is an empty scalar, not null. line is 1-based: a
- * mapping entry's is its key's, a value without any text takes its parent's, 0 where none applies */
+/* One node of a YAML document. Node 0 is the root. The children of a node have consecutive ids from
+ * first_child to first_child + count - 1, in document order. */
 typedef struct kbl_yaml_node {
-    uint32_t kind;
+    uint32_t kind; /* KBL_YAML_* */
+
+    /* 1-based source line, 0 if a line does not apply. The line of a mapping entry is the line of its
+     * key. A value without source text has the line of its parent. */
     uint32_t line;
-    kbl_str key;
-    kbl_str scalar;
-    uint32_t first_child;
-    uint32_t count;
+    kbl_str key;          /* key of a mapping entry, otherwise empty */
+    kbl_str scalar;       /* text of a scalar, otherwise empty. A quoted "" is an empty scalar, not a null */
+    uint32_t first_child; /* valid only if count is not 0 */
+    uint32_t count;       /* number of children, 0 for a scalar or null */
 } kbl_yaml_node;
 
-/* host services. every entry is callable from any thread unless stated otherwise. calls for a
- * superseded generation are accepted and discarded */
+/* Host services. The table is valid until destroy returns. */
 typedef struct kbl_host {
-    /* index 0 is a scalar value or the first list element. false past the end or for an unknown
-     * key. the string stays valid until destroy returns */
+    /* Instance configuration. These values do not change during the lifetime of the instance. The
+     * strings are valid until destroy returns. */
+
+    /* Read one value of a settings key. A string setting has one value at index 0. A list setting has
+     * one value per element. Returns false if the key is absent or null, or if index is out of range.
+     * An empty string is a valid value. */
     bool (*setting)(kbl_instance *instance, kbl_str key, uint32_t index, kbl_str *out);
 
-    /* the number of values of a settings key, 1 for a string and 0 for an empty list. false for
-     * an unknown key or a null value, which tells an empty list apart from an absent key */
+    /* Read the number of values of a settings key. The count is 1 for a string and 0 for an empty
+     * list. Returns false if the key is absent or null. */
     bool (*setting_count)(kbl_instance *instance, kbl_str key, uint32_t *count);
+
+    /* Maximum number of items per generation. The host ignores items beyond it. */
     uint32_t (*item_cap)(kbl_instance *instance);
 
-    /* both stay valid until destroy returns */
+    /* Absolute path of a writable directory that only this instance uses. It exists when the host calls
+     * create. The configuration selects one of two types. The host deletes a temporary directory after
+     * destroy. A persistent directory remains, but the user can delete it at any time. Use it only
+     * for data that the plugin can generate again. */
     kbl_str (*private_dir)(kbl_instance *instance);
+
+    /* Absolute path of the directory that contains the configuration file. */
     kbl_str (*config_dir)(kbl_instance *instance);
 
-    /* the instance's preferred language tags in order, index 0 the most preferred, such as "de"
-     * or "pt-BR". false past the end, an empty list leaves only the plugin's source data. the
-     * string stays valid until destroy returns */
+    /* Read one language tag from the list of preferred languages, for example "de" or "pt-BR". Index 0
+     * is the most preferred language. Returns false if index is out of range. The list can be empty. In
+     * that case, use the default texts of the plugin. */
     bool (*language)(kbl_instance *instance, uint32_t index, kbl_str *out);
+
+    /* Logging and cancellation. */
+
+    /* Write one line to the log of the host. The host adds the instance name. */
     void (*log)(kbl_instance *instance, kbl_str message);
+
+    /* Returns true if generation is not the current generation. */
     bool (*is_canceled)(kbl_instance *instance, uint64_t generation);
 
-    /* true when the time is up, false as soon as the generation is canceled */
+    /* Block for the specified time. Returns true after the full time. Returns false as soon as the host
+     * cancels the generation, or immediately if it is not current. During invoke and submit, the
+     * generation of the latest query is not current. */
     bool (*wait)(kbl_instance *instance, uint64_t generation, uint32_t milliseconds);
+
+    /* Results. The host ignores these calls if generation is not current. All of them except push_items
+     * stay available after query returns. */
+
+    /* Set the layout of the section. layout is one of KBL_LAYOUT_*. */
     void (*set_layout)(kbl_instance *instance, uint64_t generation, uint32_t layout);
 
-    /* discarded once query has returned for the generation */
+    /* Append items to the section. The plugin can call this more than once per generation. The host
+     * ignores calls after query returns for the generation, and items beyond item_cap.
+     * An item is invalid if a required field is empty, if its key already exists in the generation, or
+     * if a field, image or action violates the rules in this file. */
     void (*push_items)(kbl_instance *instance, uint64_t generation, const kbl_item *items, uint32_t count);
 
-    /* an image that would make the item invalid is discarded and logged */
+    /* Replace the image of the item with this key. An empty image selects the generic image. The host
+     * ignores a key that is not in the section. */
     void (*set_image)(kbl_instance *instance, uint64_t generation, kbl_str key, uint32_t image_kind, kbl_str image);
 
-    /* a non-selectable row at the top of the generation's section. an empty or invalid UTF-8
-     * message, or one beyond KBL_MAX_DIAGNOSTICS, is discarded. during invoke or submit, those for
-     * the generation of the latest query are held until the call returns, and are shown only when
-     * it returns KBL_INVOKE_KEEP_RESULTS without a set_query follow-up */
+    /* Show a message to the user at the top of the section, for example an error. The user can not
+     * select it. It does not count toward item_cap. The host ignores an empty message. It discards and
+     * logs messages beyond KBL_MAX_DIAGNOSTICS.
+     * During invoke and submit, use the generation of the latest query. The host then shows the message
+     * only if the call returns KBL_INVOKE_KEEP_RESULTS without a KBL_ACTION_SET_QUERY follow-up. */
     void (*diagnostic)(kbl_instance *instance, uint64_t generation, kbl_str message);
 
-    /* worker thread during invoke or submit only. copies the action, a later call replaces it.
-     * invoke and prompt actions are rejected. the disposition replaces the hide of a spawn, open
-     * or copy, and is ignored after a set_query */
+    /* Set an action that the host runs after invoke or submit returns. Call this only on the worker
+     * thread during invoke or submit. A later valid call replaces the action.
+     * The action follows the same rules as an item action, including the required label.
+     * KBL_ACTION_INVOKE and KBL_ACTION_PROMPT are invalid here.
+     * After KBL_ACTION_SPAWN, KBL_ACTION_OPEN and KBL_ACTION_COPY, the return value of invoke or submit
+     * controls the window. After KBL_ACTION_SET_QUERY, the host ignores the return value. */
     void (*follow_up)(kbl_instance *instance, const kbl_action *action);
 
-    /* translates message for the instance's plugin and replaces its placeholders. writes the
-     * UTF-8 result and a NUL into out only when capacity holds both, and returns the result's
-     * length without the NUL either way. invalid UTF-8, an invalid argument name, an empty
-     * singular or an exceeded limit yields an empty result and 0, and is logged */
+    /* Text output. translate and expand_path write UTF-8 text to a buffer of the plugin.
+     * Both return the length of the result in bytes without the NUL. They write the result and a NUL
+     * only if capacity is larger than that length. Otherwise they do not change the buffer, and the
+     * plugin can call again with a larger one. out can be null to query the length.
+     * On an error, both log it, produce an empty result and return 0. */
+
+    /* Translate a message to the preferred language and replace its placeholders. If a translation does
+     * not exist, the result uses the source text.
+     * Errors are an empty singular, an invalid argument name, invalid UTF-8 and a value above a limit. */
     size_t (*translate)(kbl_instance *instance, const kbl_message *message, char *out, size_t capacity);
 
-    /* replaces a "~" that is the whole path or followed by '/' with the home directory and leaves
-     * every other path unchanged, "~user" and relative paths included. writes into out under the
-     * contract of translate. invalid UTF-8 or a result above KBL_MAX_STR_LEN yields an empty
-     * result and 0, and is logged */
+    /* Replace a leading "~" with the home directory if it is the whole path or if '/' follows it. Other
+     * paths do not change, including "~user" and relative paths.
+     * Errors are invalid UTF-8 and a path or result longer than KBL_MAX_STR_LEN. */
     size_t (*expand_path)(kbl_instance *instance, kbl_str path, char *out, size_t capacity);
 
-    /* true when every term of filter, split on characters with the Unicode White_Space property,
-     * occurs in one of the fields. terms and fields compare after Unicode simple case folding,
-     * independent of locale and without normalization. bytes outside valid UTF-8 stay unfolded
-     * and compare exactly. an empty filter matches. strings are read by length, a null pointer
-     * counts as empty and null fields as none */
+    /* Filter. Whitespace separates the terms of a filter. The filter matches if every term is a
+     * substring of at least one field. A filter without terms matches everything, also without fields.
+     *
+     * Whitespace is every character with the Unicode property White_Space. The comparison ignores case
+     * through Unicode simple case folding. It does not depend on the locale and does not normalize the
+     * text. Bytes that are not valid UTF-8 match only equal bytes.
+     *
+     * A string with a null ptr is empty. If fields is null, the host ignores count. */
+
+    /* Returns true if the filter matches. */
     bool (*filter_match)(kbl_str filter, const kbl_str *fields, uint32_t count);
 
-    /* true exactly when filter_match is, and then fills out unless it is null. an occurrence
-     * starts a word after a field edge, a White_Space character, a character of Unicode general
-     * category P or an ASCII punctuation character, judged on the folded text, and is a whole word
-     * when one also follows it. all other characters and bytes outside valid UTF-8 belong to words */
+    /* Returns the same value as filter_match. If the filter matches and out is not null, the host writes
+     * the match quality to out. Otherwise out does not change.
+     *
+     * A word boundary is the start or end of a field, whitespace, a character of the Unicode general
+     * category P, or an ASCII punctuation character. A whole word has a boundary on both sides. A word
+     * prefix has a boundary only before it. */
     bool (*filter_rank)(kbl_str filter, const kbl_str *fields, uint32_t count, kbl_filter_rank *out);
 
-    /* both return null on failure and fill error unless it is null. duplicate keys, invalid
-     * UTF-8 and NUL bytes are errors, anchors, aliases and merge keys are resolved. the plugin
-     * frees the document with yaml_free, the host frees any it still holds after destroy */
+    /* YAML. The host resolves anchors, aliases and merge keys. Duplicate keys in a mapping, more than
+     * one document in a source, invalid UTF-8 and NUL bytes are errors. An empty source produces a
+     * document with a null root.
+     *
+     * yaml_parse and yaml_load return null on failure and write the first error to error if it is not
+     * null. The host does not log these errors. Free each document with yaml_free. After destroy
+     * returns, the host frees all remaining documents of the instance. */
+
+    /* Parse a YAML text of at most KBL_MAX_YAML_SOURCE bytes. */
     kbl_yaml_doc *(*yaml_parse)(kbl_instance *instance, kbl_str source, kbl_yaml_error *error);
 
-    /* path is absolute or relative to config_dir */
+    /* Parse a YAML file of at most KBL_MAX_YAML_SOURCE bytes. A relative path starts at config_dir. The
+     * host does not expand "~". */
     kbl_yaml_doc *(*yaml_load)(kbl_instance *instance, kbl_str path, kbl_yaml_error *error);
 
-    /* false for an id outside the document. the strings stay valid until the document is freed */
+    /* Read one node. Returns false if id is out of range. The strings are valid until yaml_free. */
     bool (*yaml_node)(const kbl_yaml_doc *doc, uint32_t id, kbl_yaml_node *out);
 
-    /* null is ignored */
+    /* Free a document of this instance. The host ignores null. */
     void (*yaml_free)(kbl_instance *instance, kbl_yaml_doc *doc);
 } kbl_host;
 
-/* all calls run serially on the instance's worker thread. host and instance stay valid until
- * destroy returns. a false return from create disables the instance without a destroy call. the
- * plugin releases its partial state and logs why before returning. destroy stops and joins every
- * thread the plugin started. visible may be null, and submit when the plugin offers no prompt
- * action. submit gets the entered text, empty or not, valid until it returns. the plugin keeps no
- * reference to it and wipes any copy once it no longer needs it */
+/* Plugin descriptor. It must stay valid and constant while the library is loaded.
+ * create, destroy, query and invoke are required. visible and submit can be null. */
 typedef struct kbl_plugin {
-    /* stays the first field in every ABI version, which lets the host check it before anything else */
+    /* Must be KBL_ABI_VERSION. This is the first field in every ABI version. The host reads it before
+     * all other fields. */
     uint32_t abi_version;
-    kbl_str id;
-    kbl_str name;
-    kbl_str description;
+    kbl_str id;          /* identifies the plugin, for example in the lookup of translations */
+    kbl_str name;        /* display name in the source language */
+    kbl_str description; /* one line in the source language */
+
+    /* Create the state of an instance. The host passes *state to all other functions. host and instance
+     * are valid until destroy returns.
+     * On failure, free all resources, log the reason and return false. The host then disables the
+     * instance and does not call destroy. */
     bool (*create)(const kbl_host *host, kbl_instance *instance, void **state);
+
+    /* Stop and join all threads of the instance and free its state. The host waits for this function
+     * during reload and exit. */
     void (*destroy)(void *state);
+
+    /* Produce the results for a query with push_items. Return early if the host cancels the generation.
+     * Other calls to the instance wait until query returns. Do slow work that is not necessary for the
+     * items, such as thumbnails, on a separate thread and send the result with set_image. */
     void (*query)(void *state, uint64_t generation, const kbl_match *match);
+
+    /* Run a KBL_ACTION_INVOKE action. action_id is args[0] of the action, item_key is the key of its
+     * item. Returns one of KBL_INVOKE_*.
+     * To start a process or access the clipboard, use follow_up. */
     uint32_t (*invoke)(void *state, kbl_str action_id, kbl_str item_key);
+
+    /* Optional. The host calls this when the set of visible items changes. keys is the complete set in
+     * display order and includes some items near the visible area. count can be 0.
+     * Use it only to prioritize work, such as loading images. The host can skip intermediate sets. */
     void (*visible)(void *state, uint64_t generation, const kbl_str *keys, uint32_t count);
+
+    /* Required for KBL_ACTION_PROMPT, otherwise optional. Process the input of a prompt. action_id,
+     * item_key and the return value are the same as for invoke. input can be empty.
+     * input can contain a secret. Do not store a pointer to it. Overwrite each copy as soon as it is no
+     * longer necessary. */
     uint32_t (*submit)(void *state, kbl_str action_id, kbl_str item_key, kbl_str input);
 } kbl_plugin;
 
+/* Type of kbl_plugin_entry. */
 typedef const kbl_plugin *(*kbl_plugin_entry_fn)(void);
 
 #ifdef __cplusplus
 }
 #endif
 
-/* exported by every plugin library, returns a static descriptor */
 #define KBL_PLUGIN_ENTRY_SYMBOL "kbl_plugin_entry"
+
+/* Entry point. Every plugin library must export this function. It returns a pointer to the static
+ * plugin descriptor. The host calls it once per instance, before create. Other instances of the plugin
+ * can run at the same time. */
 KBD_LAUNCHER_C_ABI const kbl_plugin *kbl_plugin_entry(void);
 
 #endif
