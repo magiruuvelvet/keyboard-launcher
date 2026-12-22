@@ -381,7 +381,7 @@ The `builtin` source provides the commands `help`, `quit` and `reload`. [`0007-b
 
 ### 10.1 General rules
 
-- The interface is plain C. C++ types, Qt types, exceptions and RTTI don't cross the boundary.
+- The interface is plain C.
 - A string is a UTF-8 pointer plus a byte length. An empty string means that the field is absent, except for captures, which have a separate set state (section 7.1).
 - Every string from the host to a plugin has a non-null pointer and a NUL byte at position length. The length doesn't include the NUL. Plugins can therefore pass paths, settings and captures directly to C interfaces. The host reads strings from a plugin by length only, and they don't require a terminator.
 - Only the side that allocated memory frees it. Data from host to plugin is valid for the duration of the call. The host copies data from a plugin before the call returns.
@@ -521,26 +521,7 @@ The host parses YAML for plugins. Plugin-owned files therefore follow the same r
 - Strings from a document stay valid until the plugin frees the document. A document is independent of generations, and any thread can read it.
 - The plugin frees every document it parsed. The host frees all remaining documents when `destroy` returns.
 
-## 11. Illustrative plugin behaviors (non-normative)
-
-### 11.1 Video files
-
-The bundled `mpv` plugin ([`0002-bundled-plugins.md`](0002-bundled-plugins.md) section 3) implements this pattern.
-
-- The instance triggers on `any` and matches the query against relative paths under its configured root.
-- It sets layout `grid` and immediately pushes items with a generic video icon.
-- The instance has a persistent private directory. A plugin-owned thread pool generates thumbnails there and sends them through `set image`. The plugin reuses thumbnails after a restart if they are still valid for the source file. The pool processes the latest visibility set first and doesn't process keys that weren't visible.
-- The default action plays the video. Further actions include `open` for the containing directory.
-
-### 11.2 Desktop entries from fixed directories
-
-The bundled `desktop-entries` plugin ([`0002-bundled-plugins.md`](0002-bundled-plugins.md) section 10) implements this pattern.
-
-- The instance triggers on regex `\.(.*)`. The query `.` lists all entries. `.ste` filters the entries' names by capture 1.
-- It reads `*.desktop` files only from its configured directories. It doesn't read XDG paths.
-- The default action is `spawn` with argv from `Exec=`, after unquoting and field-code expansion per the Desktop Entry Specification. Desktop actions are further `spawn` actions.
-
-## 12. Rejected alternatives
+## 11. Rejected alternatives
 
 - Global shortcuts are unreliable under Wayland, including through XWayland.
 - Native Wayland (including layer-shell) doesn't guarantee focus and placement on all compositors.
