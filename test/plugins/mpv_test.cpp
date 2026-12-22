@@ -413,6 +413,22 @@ TEST_CASE("mpv: random mode", "[plugins][mpv]") {
         const std::vector<std::string> keys = keys_of(f.rec);
         CHECK(std::set<std::string>(keys.begin(), keys.end()) == std::set<std::string>{"a1.mkv", "a2.mkv"});
     }
+    SECTION("files with the same filename appear once and don't reduce the item count") {
+        for (const std::string_view file : {"x/clip.mkv", "y/clip.mkv", "z/clip.mkv", "clip.mp4", "clip 2.mkv"}) {
+            f.add(file);
+        }
+        test_plugin_session session{&f.rec};
+        for (u32 i = 0; i < 20; ++i) {
+            f.rec.items.clear();
+            test_session_query(&session, "mpv random clip");
+            std::set<std::string> filenames;
+            for (const std::string &key : keys_of(f.rec)) {
+                filenames.insert(key.substr(key.rfind('/') + 1));
+            }
+            CHECK(f.rec.items.size() == 3);
+            CHECK(filenames == std::set<std::string>{"clip.mkv", "clip.mp4", "clip 2.mkv"});
+        }
+    }
     SECTION("the prefix compares whole words case-insensitively") {
         test_run_plugin_query(&f.rec, "MPV  Random b");
         CHECK(keys_of(f.rec).size() == 3);

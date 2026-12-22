@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -553,7 +554,6 @@ void query_search(const mpv_state &s, u64 generation, std::string_view filter, u
     push_videos(s, generation, matched, {});
 }
 
-// a partial Fisher-Yates shuffle draws count distinct matches uniformly, in draw order
 void query_random(mpv_state *s, u64 generation, std::string_view filter, std::string_view query, u32 cap) {
     std::vector<const mpv_video *> matched;
     for (const mpv_video &video : s->library) {
@@ -563,15 +563,17 @@ void query_random(mpv_state *s, u64 generation, std::string_view filter, std::st
     }
 
     const std::size_t count = std::min<std::size_t>({matched.size(), s->random_count, cap});
-    for (std::size_t i = 0; i < count; ++i) {
+    std::vector<const mpv_video *> selected;
+    std::unordered_set<std::string_view> filenames;
+    for (std::size_t i = 0; i < matched.size() && selected.size() < count; ++i) {
         std::uniform_int_distribution<std::size_t> pick{i, matched.size() - 1};
         std::swap(matched[i], matched[pick(s->random)]);
+        if (filenames.insert(mpv_video_filename(*matched[i])).second) {
+            selected.push_back(matched[i]);
+        }
     }
 
-    matched.resize(count);
-
-    // Tab on the unchanged query starts a new draw
-    push_videos(*s, generation, matched, query);
+    push_videos(*s, generation, selected, query);
 }
 
 // replaces a running mpv with a new one through the follow-up spawn

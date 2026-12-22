@@ -56,7 +56,7 @@ The plugin searches a video library, selects random videos from it and plays vid
 | `socket` | required | Path of mpv's IPC socket. |
 | `player` | `mpv` | Player argv prefix. |
 | `random_prefix` | `mpv random` | Leading words that select random mode. |
-| `random_count` | 12 | Number of distinct videos per random query. |
+| `random_count` | 12 | Maximum number of videos per random query, each with a different filename. |
 | `status_query` | `mpv` | Words that select status mode. |
 | `timeout_ms` | 200 | Deadline for one IPC exchange. |
 | `append_keeps_shown` | `true` | "Add to playlist" returns "keep results" instead of "hide". |
@@ -74,7 +74,7 @@ The plugin searches a video library, selects random videos from it and plays vid
 The instance triggers on `any`. The plugin splits the query on ASCII whitespace into words and selects one of three modes. Mode selection compares whole query words with the words of `status_query` and `random_prefix`, ASCII case-insensitively.
 
 - Status mode applies when the words equal the words of `status_query`. It shows the status item and the playlist (section 3.4) without search results. When mpv is unreachable, it shows only a plugin diagnostic (section 2.4).
-- Random mode applies when the leading words equal the words of `random_prefix`. The remaining words filter the candidates. Each generation selects `random_count` distinct items uniformly from the matching files, or all of them if fewer match, and pushes them in random order.
+- Random mode applies when the leading words equal the words of `random_prefix`. The remaining words filter the candidates. Each generation draws matching files uniformly without replacement and skips a file if the selection already contains the same filename in another directory. The comparison is bytewise and includes the extension. The draw ends at `random_count` items or when no matching files remain. The plugin pushes the items in draw order.
 - Search mode applies otherwise. Every word filters the library, and `order` defines the order of the results.
 - `bytewise` orders by relative path bytewise.
 - `filesystem` uses the scan order. A directory's files come in the order of the filesystem listing, then the contents of each subdirectory in listing order. The order can change when the directory contents change.

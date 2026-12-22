@@ -155,7 +155,7 @@ Searches a video library, selects random videos and plays videos in mpv. It also
 | `socket` | required | Path to the mpv IPC socket. |
 | `player` | `[mpv]` | Player command as a list of arguments. The plugin appends the mpv options and the file path. |
 | `random_prefix` | `mpv random` | Start of the query for random videos. Additional words filter the videos. |
-| `random_count` | 12 | Number of random videos per query. |
+| `random_count` | 12 | Maximum number of random videos per query. Videos with the same filename in different directories appear only once. |
 | `status_query` | `mpv` | Query for the player status and the playlist. |
 | `timeout_ms` | 200 | Maximum duration of an IPC request in milliseconds. |
 | `append_keeps_shown` | `true` | Don't hide the window after the "Add to playlist" action. |
