@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <title>keyboard-launcher mockup</title>
 <style>
-  /* static mockup: no transitions or animations, by spec section 4 */
   * {
     box-sizing: border-box;
     transition: none !important;
@@ -56,11 +55,6 @@
     margin: 0 0 10px;
     color: var(--fg_dim);
     font-size: 13px;
-  }
-
-  .frame_caption b {
-    color: var(--fg);
-    font-weight: 600;
   }
 
   .window {
@@ -244,7 +238,6 @@
     font-size: 12px;
   }
 
-  /* the menu is anchored to its item, the host flips sides when space runs out */
   .row.has_menu,
   .cell.has_menu {
     position: relative;
@@ -291,7 +284,6 @@
     font-size: 14px;
   }
 
-  /* diagnostics wrap and are never elided or selected */
   .section_header.problems {
     color: var(--fg_problem);
   }
@@ -321,11 +313,11 @@
 <body>
 
 <h1>keyboard-launcher mockup</h1>
-<p class="page_note">Static states for spec 0001. Window width 720 px. Sections follow configured instance order. Font families are placeholders. The host uses the system's default font for all text.</p>
+<p class="page_note">This page shows static UI states for spec 0001 at a window width of 720 px. Sections are in configured instance order. The font families are placeholders. The host uses the system's default font for all text.</p>
 
 <!-- frame 1 -->
 <div class="frame">
-  <p class="frame_caption"><b>Mixed sections.</b> Query "interstellar" selects the "videos" (grid) and "files" (list) instances. The fourth thumbnail is still pending.</p>
+  <p class="frame_caption">The query "interstellar" selects the "videos" (grid) and "files" (list) instances. The fourth thumbnail is pending.</p>
   <div class="window">
     <div class="input_row">
       <span class="input_text">interstellar<span class="cursor"></span></span>
@@ -381,7 +373,7 @@
 
 <!-- frame 2 -->
 <div class="frame">
-  <p class="frame_caption"><b>Action menu, grid.</b> Same state after an Alt tap. In grid view the menu opens on the right side of the selected cell. It lists all actions of the item, and the first one is the default.</p>
+  <p class="frame_caption">An Alt tap opens the action menu. In a grid section, the menu opens on the right side of the selected cell. It lists all actions of the item. The first one is the default.</p>
   <div class="window">
     <div class="input_row">
       <span class="input_text">interstellar<span class="cursor"></span></span>
@@ -442,7 +434,7 @@
 
 <!-- frame 3 -->
 <div class="frame">
-  <p class="frame_caption"><b>Action menu, grid fallback.</b> The selected cell is in the last column, and there is no room on its right side. The menu opens on the left side instead.</p>
+  <p class="frame_caption">The selected cell is in the last column, and the action menu doesn't fit on its right side. The menu opens on the left side.</p>
   <div class="window">
     <div class="input_row">
       <span class="input_text">interstellar<span class="cursor"></span></span>
@@ -503,7 +495,7 @@
 
 <!-- frame 4 -->
 <div class="frame">
-  <p class="frame_caption"><b>Action menu, list.</b> In list view the menu opens right below the selected row and covers the rows beneath it.</p>
+  <p class="frame_caption">In a list section, the action menu opens directly below the selected row and covers the rows below it.</p>
   <div class="window">
     <div class="input_row">
       <span class="input_text">.ste<span class="cursor"></span></span>
@@ -562,7 +554,7 @@
 
 <!-- frame 5 -->
 <div class="frame">
-  <p class="frame_caption"><b>Dot command.</b> Query ".ste" matches regex <code>\.(\S*)</code> of the "games" instance only. The selected row shows its Tab completion.</p>
+  <p class="frame_caption">The query ".ste" matches only the regex <code>\.(\S*)</code> of the "games" instance. The selected row shows its Tab completion.</p>
   <div class="window">
     <div class="input_row">
       <span class="input_text">.ste<span class="cursor"></span></span>
@@ -603,7 +595,7 @@
 
 <!-- frame 6 -->
 <div class="frame">
-  <p class="frame_caption"><b>Bare dot.</b> Query "." lists every entry in the configured directory, in plugin order. They don't fit under the height cap, and the scroll indicator at the right edge shows the visible part of the list.</p>
+  <p class="frame_caption">The query "." lists every entry in the configured directory, in plugin order. The entries exceed the maximum height, and the scroll indicator at the right edge shows the visible part of the list.</p>
   <div class="window">
     <div class="input_row">
       <span class="input_text">.<span class="cursor"></span></span>
@@ -652,7 +644,7 @@
 
 <!-- frame 7 -->
 <div class="frame">
-  <p class="frame_caption"><b>Built-in source.</b> Query "quit" matches the quit command of the "builtin" instance.</p>
+  <p class="frame_caption">The query "quit" matches the quit command of the "builtin" instance.</p>
   <div class="window">
     <div class="input_row">
       <span class="input_text">quit<span class="cursor"></span></span>
@@ -676,7 +668,7 @@
 
 <!-- frame 8 -->
 <div class="frame">
-  <p class="frame_caption"><b>Empty query.</b> No instance is selected and no results are shown. This is the state right after show.</p>
+  <p class="frame_caption">An empty query doesn't select an instance and doesn't show results. This is the initial state after show.</p>
   <div class="window">
     <div class="input_row">
       <span class="input_text"><span class="cursor"></span><span class="placeholder">Type to search</span></span>
@@ -686,7 +678,7 @@
 
 <!-- frame 9 -->
 <div class="frame">
-  <p class="frame_caption"><b>Diagnostics.</b> The last reload had an invalid configuration. The previous instances keep running. Host diagnostics sit in a pinned section above all instance sections, for every query. The "files" instance reported a plugin diagnostic for this generation, shown before its items. Diagnostic text wraps in full, and the selection skips diagnostic rows.</p>
+  <p class="frame_caption">The last reload had an invalid configuration. The previous instances are still running. A pinned section above all instance sections shows the host diagnostics for every query. The "files" instance reported a plugin diagnostic for this generation. It appears before the items of the instance. Diagnostic text wraps and is fully visible. The selection skips diagnostic rows.</p>
   <div class="window">
     <div class="input_row">
       <span class="input_text">interstellar<span class="cursor"></span></span>
