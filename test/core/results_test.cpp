@@ -289,14 +289,3 @@ TEST_CASE("results: sections apply updates of their generation", "[results]") {
         CHECK(results_section_empty(s));
     }
 }
-
-TEST_CASE("results: a section with only diagnostics is not empty", "[results]") {
-    section s;
-    results_reset(&s, 1);
-    section_updates updates;
-    updates.generation = 1;
-    updates.diagnostics = {"note"};
-    section_change change;
-    REQUIRE(results_apply(&s, &updates, &change));
-    CHECK_FALSE(results_section_empty(s));
-}

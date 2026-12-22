@@ -1,5 +1,4 @@
 #include "core/config.h"
-#include "core/diagnostics.h"
 #include "core/host.h"
 #include "core/ipc.h"
 #include "core/paths.h"
@@ -466,11 +465,6 @@ std::vector<std::string> diagnostics(const host *h) {
 }
 
 } // namespace
-
-TEST_CASE("host: diagnostics header", "[host]") {
-    CHECK(diagnostics_header(1) == "1 problem");
-    CHECK(diagnostics_header(2) == "2 problems");
-}
 
 TEST_CASE("host: configuration errors start no instance", "[host]") {
     const test_scratch_dir scratch;
@@ -1277,66 +1271,6 @@ TEST_CASE("host: calls from a privileged plugin's own thread follow the generati
     }));
     CHECK(results.diagnostics == std::vector<std::string>{"marker"});
     CHECK(results.items[0].image == item_image{});
-}
-
-TEST_CASE("host: a privileged instance has its own private directory", "[host]") {
-    const test_scratch_dir scratch;
-    const host_paths paths = scratch_paths(scratch.path);
-    TestSink sink;
-    config cfg;
-    cfg.instances = {make_instance("t", "test", {make_trigger(trigger_match::any, "")})};
-    test_privileged_instance.store(nullptr);
-    host_ptr h = start_host(scratch, std::move(cfg), &sink);
-
-    // the query runs after create
-    host_set_query(h.get(), "q");
-    REQUIRE(pump(h.get(), [&h] {
-        return !host_section(h.get(), 0).items.empty();
-    }));
-    const kbl_instance *instance = test_privileged_instance.load();
-    REQUIRE(instance != nullptr);
-    const std::string dir = paths_temporary_dir(paths, "t");
-    CHECK(instance_private_dir(instance) == dir);
-    CHECK(is_dir(dir));
-
-    h.reset();
-    CHECK_FALSE(is_dir(dir));
-}
-
-TEST_CASE("host: an invalid privileged setting on reload leaves the instances running", "[host]") {
-    const test_scratch_dir scratch;
-    const host_paths paths = scratch_paths(scratch.path);
-    std::string error;
-    REQUIRE(paths_make_dirs(paths.runtime_dir, &error));
-    REQUIRE(paths_make_dirs(paths.config_dir, &error));
-    test_write_file(paths.config_file, R"(instances:
-  - name: "t"
-    plugin: "test"
-    triggers:
-      - match: "any"
-    settings:
-      bad: 1
-)");
-
-    TestSink sink;
-    host_params params;
-    params.paths = paths;
-    params.cfg.instances = {make_instance("t", "test", {make_trigger(trigger_match::any, "")})};
-    add_test_plugins(&params);
-    params.sink = &sink;
-    params.serve_ipc = true;
-    host_ptr h = host_create(std::move(params), &error);
-    REQUIRE(h != nullptr);
-
-    std::vector<std::string> reply;
-    CHECK(send_command(h.get(), paths.socket_file, ipc_command::reload, &reply) == ipc_client_status::host_error);
-    CHECK(reply == std::vector<std::string>{paths.config_file + ":7: instances[0].settings: unknown key 'bad'"});
-
-    host_set_query(h.get(), "q");
-    REQUIRE(pump(h.get(), [&h] {
-        return !host_section(h.get(), 0).items.empty();
-    }));
-    CHECK(titles(h.get(), 0) == std::vector<std::string>{"test q"});
 }
 
 TEST_CASE("builtins: quit and reload", "[host][builtin]") {

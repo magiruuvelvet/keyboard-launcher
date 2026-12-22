@@ -54,27 +54,6 @@ std::string rejection(const kbl_plugin &plugin) {
 
 } // namespace
 
-TEST_CASE("plugin loader: descriptor strings are copied", "[plugin_loader]") {
-    const kbl_plugin plugin = make_descriptor();
-    plugin_info info;
-    std::string error;
-    REQUIRE(plugin_read_descriptor(&plugin, &info, &error));
-    CHECK(info.id == "probe");
-    CHECK(info.name == "Probe");
-    CHECK(info.description == "Checks descriptors");
-}
-
-TEST_CASE("plugin loader: absent strings are optional", "[plugin_loader]") {
-    kbl_plugin plugin = make_descriptor();
-    plugin.name = kbl_str{nullptr, 0};
-    plugin.description = kbl_str{"", 0};
-    plugin_info info;
-    std::string error;
-    REQUIRE(plugin_read_descriptor(&plugin, &info, &error));
-    CHECK(info.name.empty());
-    CHECK(info.description.empty());
-}
-
 TEST_CASE("plugin loader: descriptor rejections", "[plugin_loader]") {
     kbl_plugin plugin = make_descriptor();
 

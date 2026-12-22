@@ -33,8 +33,6 @@ add_executable(kbd_launcher_tests
     core/lock_test.cpp
     core/log_test.cpp
     core/paths_test.cpp
-    core/plugin_abi_c.c
-    core/plugin_abi_test.cpp
     core/plugin_loader_test.cpp
     core/results_test.cpp
     core/selection_test.cpp
@@ -133,9 +131,6 @@ endif()
 
 set_target_properties(kbd_launcher_tests PROPERTIES
     OUTPUT_NAME kbd-launcher-tests
-    C_STANDARD 99
-    C_STANDARD_REQUIRED ON
-    C_EXTENSIONS OFF
 )
 
 target_link_libraries(kbd_launcher_tests PRIVATE

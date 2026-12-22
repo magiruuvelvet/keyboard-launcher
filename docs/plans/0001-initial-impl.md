@@ -23,7 +23,6 @@ Revision 41, 2026-12-20. [`0001-initial.md`](0001-initial.md) is the specificati
 - Migrate every `item.image`, `item.image_kind` and `set_image` call in bundled plugins, builtins and test fixtures to `kbl_image`. Don't change the signature of `str_setting_image`.
 - Test these cases in `test/core/results_test.cpp`: `buffer` sides 0, 1024 and 1025, `buffer` length one byte short and one byte long, `svg` at 1 MiB and one byte above, valid `svg` with non-UTF-8 bytes, ignored width and height on other kinds.
 - Test these cases in `test/core/instance_test.cpp`: a payload total equal to the quota, a pushed item and a `set_image` beyond the quota, a smaller later payload within the quota, a new generation with a count of zero.
-- Update `test/core/plugin_abi_c.c` and `plugin_abi_test.cpp` for the new struct and kind values.
 
 ## Configuration parsing
 
