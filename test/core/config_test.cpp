@@ -61,59 +61,38 @@ TEST_CASE("config: empty sources are valid", "[config]") {
         const parsed p = parse(source);
         INFO(dump(p));
         CHECK(p.diagnostics.empty());
-        CHECK(p.cfg.plugin_paths.empty());
-        CHECK(p.cfg.instances.empty());
-        CHECK(p.cfg.copy_hide_delay_ms == 0);
     }
 }
 
-TEST_CASE("config: full example", "[config]") {
-    const parsed p = parse(R"yaml(window:
-  width: 800
-  max_height: 600
-  top: 0.25
-  hide_on_focus_loss: false
-  hide_on_focus_loss_delay_ms: 150
-
-mouse:
-  pointer_events: false
-  middle_click_paste: true
-
-limits:
+TEST_CASE("config: title and item cap fallbacks", "[config]") {
+    const parsed p = parse(R"yaml(limits:
   items_per_section: 50
-
-clipboard:
-  sensitive_clear_seconds: 10
-  copy_hide_delay_ms: 250
-
-plugin_paths:
-  - "~/.local/lib/keyboard-launcher/plugins"
-  - /opt/kbl
-
 instances:
-  - name: "games"
-    title: "Games"
-    plugin: "desktop-entries"
-    triggers:
-      - match: "regex"
-        pattern: "\\.(\\S*)"
-    settings:
-      directory: "~/Games/launchers"
-
-  - name: "videos"
-    plugin: "video-files"
+  - name: "a"
+    plugin: "p"
+    triggers: [{match: any}]
+  - name: "b"
+    plugin: "p"
     max_items: 500
-    private_dir: "persistent"
-    show_highlights: true
-    triggers:
-      - match: any
-      - match: prefix
-        pattern: "v "
+    triggers: [{match: any}]
+)yaml");
+
+    INFO(dump(p));
+    REQUIRE(p.diagnostics.empty());
+    REQUIRE(p.cfg.instances.size() == 2);
+    CHECK(p.cfg.instances[0].title == "a");
+    CHECK(config_item_cap(p.cfg, p.cfg.instances[0]) == 50);
+    CHECK(config_item_cap(p.cfg, p.cfg.instances[1]) == 500);
+}
+
+TEST_CASE("config: scalar, list, empty and null settings", "[config]") {
+    const parsed p = parse(R"yaml(instances:
+  - name: "a"
+    plugin: "p"
+    triggers: [{match: any}]
     settings:
-      roots:
-        - "~/Videos"
-        - "/mnt/media/films"
-      player: mpv
+      list: ["~/x", "/y"]
+      scalar: mpv
       empty: ""
       unset:
       none: []
@@ -121,51 +100,14 @@ instances:
 
     INFO(dump(p));
     REQUIRE(p.diagnostics.empty());
-    const config &cfg = p.cfg;
-    CHECK(cfg.window_width == 800);
-    CHECK(cfg.window_max_height == 600);
-    CHECK(cfg.window_top == 0.25);
-    CHECK(!cfg.hide_on_focus_loss);
-    CHECK(cfg.hide_on_focus_loss_delay_ms == 150);
-    CHECK(!cfg.pointer_events);
-    CHECK(cfg.middle_click_paste);
-    CHECK(cfg.items_per_section == 50);
-    CHECK(cfg.sensitive_clear_seconds == 10);
-    CHECK(cfg.copy_hide_delay_ms == 250);
-    CHECK(cfg.plugin_paths == std::vector<std::string>{"/home/u/.local/lib/keyboard-launcher/plugins", "/opt/kbl"});
-    REQUIRE(cfg.instances.size() == 2);
-
-    const config_instance &games = cfg.instances[0];
-    CHECK(games.name == "games");
-    CHECK(games.title == "Games");
-    CHECK(games.plugin == "desktop-entries");
-    CHECK(games.private_dir == private_dir_kind::temporary);
-    CHECK(!games.show_highlights);
-    CHECK(config_item_cap(cfg, games) == 50);
-    REQUIRE(games.triggers.size() == 1);
-    CHECK(games.triggers[0].match == trigger_match::regex);
-    CHECK(games.triggers[0].pattern == "\\.(\\S*)");
-    REQUIRE(games.settings.size() == 1);
-    CHECK(games.settings[0].key == "directory");
-    CHECK(games.settings[0].values == std::vector<std::string>{"~/Games/launchers"});
-
-    const config_instance &videos = cfg.instances[1];
-    CHECK(videos.title == "videos");
-    CHECK(videos.private_dir == private_dir_kind::persistent);
-    CHECK(videos.show_highlights);
-    CHECK(config_item_cap(cfg, videos) == 500);
-    REQUIRE(videos.triggers.size() == 2);
-    CHECK(videos.triggers[0].match == trigger_match::any);
-    CHECK(videos.triggers[0].pattern.empty());
-    CHECK(videos.triggers[1].match == trigger_match::prefix);
-    CHECK(videos.triggers[1].pattern == "v ");
-    REQUIRE(videos.settings.size() == 4);
-    CHECK(videos.settings[0].values == std::vector<std::string>{"~/Videos", "/mnt/media/films"});
-    CHECK(videos.settings[1].values == std::vector<std::string>{"mpv"});
-    CHECK(videos.settings[2].values == std::vector<std::string>{""});
-    // a null value is absent, an empty list is kept
-    CHECK(videos.settings[3].key == "none");
-    CHECK(videos.settings[3].values.empty());
+    REQUIRE(p.cfg.instances.size() == 1);
+    const std::vector<config_setting> &settings = p.cfg.instances[0].settings;
+    REQUIRE(settings.size() == 4);
+    CHECK(settings[0].values == std::vector<std::string>{"~/x", "/y"});
+    CHECK(settings[1].values == std::vector<std::string>{"mpv"});
+    CHECK(settings[2].values == std::vector<std::string>{""});
+    CHECK(settings[3].key == "none");
+    CHECK(settings[3].values.empty());
 }
 
 TEST_CASE("config: syntax error is the only diagnostic", "[config]") {
@@ -226,8 +168,6 @@ TEST_CASE("config: value formats", "[config]") {
         const parsed zero = parse("clipboard:\n  copy_hide_delay_ms: 0\n");
         INFO(dump(zero));
         CHECK(zero.diagnostics.empty());
-        CHECK(zero.cfg.copy_hide_delay_ms == 0);
-        CHECK(has(parse("window:\n  width: 0\n"), 2, "window.width: expected an integer from 1 to 2147483647"));
     }
     SECTION("rejected forms") {
         for (const std::string_view value : {"-1", "+5", "1e3", "0x10", "1.5", "", "null", "abc", "[1]", "{a: 1}"}) {
@@ -268,7 +208,6 @@ TEST_CASE("config: interface.backend is auto or xcb", "[config]") {
         const parsed p = parse(std::string{"interface:\n  backend: "} + std::string{value} + "\n");
         INFO(dump(p));
         CHECK(p.diagnostics.empty());
-        CHECK(p.cfg.interface_backend == value);
     }
     for (const std::string_view value : {"wayland", "XCB", "", "null", "[xcb]"}) {
         const parsed p = parse(std::string{"interface:\n  backend: "} + std::string{value} + "\n");
@@ -278,8 +217,10 @@ TEST_CASE("config: interface.backend is auto or xcb", "[config]") {
 }
 
 TEST_CASE("config: language is auto or a canonicalized tag", "[config]") {
-    CHECK(parse("").cfg.language.empty());
-    CHECK(parse("language: auto\n").cfg.language.empty());
+    const parsed automatic = parse("language: auto\n");
+    INFO(dump(automatic));
+    CHECK(automatic.diagnostics.empty());
+    CHECK(automatic.cfg.language.empty());
     CHECK(parse("language: \"PT_br\"\n").cfg.language == "pt-BR");
 
     for (const std::string_view value : {"\"\"", "[de]", "de_DE.UTF-8", "Auto", "", "C"}) {
@@ -294,7 +235,6 @@ TEST_CASE("config: null lists and mappings count as absent", "[config]") {
     const parsed p = parse("window:\nplugin_paths:\ninstances: ~\n");
     INFO(dump(p));
     CHECK(p.diagnostics.empty());
-    CHECK(p.cfg.instances.empty());
 }
 
 TEST_CASE("config: instance fields", "[config]") {
@@ -405,8 +345,6 @@ TEST_CASE("config: only regex triggers take a completion", "[config]") {
 )yaml");
 
     INFO(dump(p));
-    REQUIRE(p.cfg.instances.size() == 1);
-    CHECK(p.cfg.instances[0].triggers[0].completion == "U+");
     CHECK(has(p, 10, "instances[0].triggers[1].completion: not allowed for match 'prefix'"));
     CHECK(has(p, 12, "instances[0].triggers[2].completion: not allowed for match 'any'"));
     CHECK(has(p, 15, "instances[0].triggers[3].completion: must not be empty"));

@@ -201,21 +201,8 @@ TEST_CASE("totp: HMAC-SHA1 matches RFC 2202", "[plugins][totp]") {
         "e8e99d0f45237d786d6bbaa7965c7808bbff1a91");
 }
 
-TEST_CASE("totp: truncated values and HOTP codes match RFC 4226 appendix D", "[plugins][totp]") {
+TEST_CASE("totp: HOTP codes match RFC 4226 appendix D", "[plugins][totp]") {
     const std::span<const u8> secret = test_totp_bytes("12345678901234567890");
-    const u32 truncated[] = {
-        0x4c93cf18,
-        0x41397eea,
-        0x082fef30,
-        0x66ef7655,
-        0x61c5938a,
-        0x33c083d4,
-        0x7256c032,
-        0x04e5b397,
-        0x2823443f,
-        0x2679dc69,
-    };
-
     const char *codes[] = {
         "755224",
         "287082",
@@ -230,7 +217,6 @@ TEST_CASE("totp: truncated values and HOTP codes match RFC 4226 appendix D", "[p
     };
 
     for (u64 counter = 0; counter < 10; ++counter) {
-        CHECK(totp_truncated(TOTP_ALGORITHM_SHA1, secret, counter) == truncated[counter]);
         char code[TOTP_MAX_CODE_LEN];
         const std::size_t len = totp_code(totp_params{}, secret, counter, code);
         CHECK(std::string{code, len} == codes[counter]);

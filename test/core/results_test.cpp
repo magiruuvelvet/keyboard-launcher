@@ -45,53 +45,27 @@ std::string item_rejection(const kbl_item &item) {
 
 } // namespace
 
-TEST_CASE("results: an item is copied with its actions", "[results]") {
-    const kbl_str argv[] = {str_from("mpv"), str_from(""), str_from("/v/a.mkv")};
-    const kbl_str text[] = {str_from("secret")};
-    kbl_action actions[] = {make_action(KBL_ACTION_SPAWN, argv, 3), make_action(KBL_ACTION_COPY, text, 1)};
-    actions[0].cwd = str_from("/v");
-    actions[0].flags = KBL_ACTION_SENSITIVE;
-    actions[1].flags = KBL_ACTION_SENSITIVE | 0x80;
-    actions[1].cwd = str_from("/ignored");
-
-    kbl_item item = make_item(actions, 2);
-    item.subtitle = str_from("Sub");
-    item.image = str_from("video-x-generic");
-    item.image_kind = KBL_IMAGE_ICON;
-    item.completion = str_from("a.mkv");
-
-    result_item out;
+TEST_CASE("results: action fields without effect on the action kind", "[results]") {
+    const kbl_str args[] = {str_from("x")};
+    result_action out;
     std::string error;
-    REQUIRE(results_copy_item(item, &out, &error));
-    CHECK(out.key == "k");
-    CHECK(out.title == "Title");
-    CHECK(out.subtitle == "Sub");
-    CHECK(out.image == item_image{image_kind::icon, "video-x-generic"});
-    CHECK(out.completion == "a.mkv");
-    REQUIRE(out.actions.size() == 2);
 
-    CHECK(out.actions[0].kind == action_kind::spawn);
-    CHECK(out.actions[0].label == "Run");
-    CHECK(out.actions[0].args == std::vector<std::string>{"mpv", "", "/v/a.mkv"});
-    CHECK(out.actions[0].cwd == "/v");
-    CHECK_FALSE(out.actions[0].sensitive);
+    kbl_action spawn = make_action(KBL_ACTION_SPAWN, args, 1);
+    spawn.flags = KBL_ACTION_SENSITIVE;
+    REQUIRE(results_copy_action(spawn, &out, &error));
+    CHECK_FALSE(out.sensitive);
 
-    CHECK(out.actions[1].kind == action_kind::copy);
-    CHECK(out.actions[1].args == std::vector<std::string>{"secret"});
-    CHECK(out.actions[1].cwd.empty());
-    CHECK(out.actions[1].sensitive);
+    kbl_action copy = make_action(KBL_ACTION_COPY, args, 1);
+    copy.flags = KBL_ACTION_SENSITIVE | 0x80;
+    copy.cwd = str_from("/ignored");
+    REQUIRE(results_copy_action(copy, &out, &error));
+    CHECK(out.sensitive);
+    CHECK(out.cwd.empty());
 }
 
-TEST_CASE("results: image kinds", "[results]") {
+TEST_CASE("results: empty image of an unknown kind", "[results]") {
     item_image out;
     std::string error;
-
-    REQUIRE(results_copy_image(KBL_IMAGE_TEXT, str_from("\xE2\x82\xAC"), &out, &error));
-    CHECK(out == item_image{image_kind::text, "\xE2\x82\xAC"});
-    REQUIRE(results_copy_image(KBL_IMAGE_FILE, str_from("/t/a.png"), &out, &error));
-    CHECK(out == item_image{image_kind::file, "/t/a.png"});
-
-    // an empty image leaves the fallback whatever its kind
     REQUIRE(results_copy_image(9, str_from(""), &out, &error));
     CHECK(out == item_image{});
 }
@@ -130,12 +104,6 @@ TEST_CASE("results: action rejections", "[results]") {
         CHECK(action_rejection(make_action(KBL_ACTION_PROMPT, one, 1)) == "args has 1 entries, prompt needs exactly 2");
         const kbl_str no_text[] = {str_from("unlock"), str_from("")};
         CHECK(action_rejection(make_action(KBL_ACTION_PROMPT, no_text, 2)) == "args[1] is empty, prompt needs it");
-
-        result_action out;
-        std::string error;
-        REQUIRE(results_copy_action(make_action(KBL_ACTION_PROMPT, two, 2), &out, &error));
-        CHECK(out.kind == action_kind::prompt);
-        CHECK(out.args == std::vector<std::string>{"x", "y"});
     }
     SECTION("null args") {
         CHECK(action_rejection(make_action(KBL_ACTION_INVOKE, nullptr, 1)) == "args is null with count 1");

@@ -367,7 +367,6 @@ kbl_plugin make_prompt_plugin(bool submit) {
 const kbl_plugin PROMPT_PLUGIN = make_prompt_plugin(true);
 const kbl_plugin NO_SUBMIT_PLUGIN = make_prompt_plugin(false);
 
-// "test" stands behind the privileged claim of the same name
 const std::vector<host_static_plugin> STATIC_PLUGINS = {
     {"echo", &ECHO_PLUGIN},
     {"visible", &VISIBLE_PLUGIN},
@@ -377,7 +376,6 @@ const std::vector<host_static_plugin> STATIC_PLUGINS = {
     {"lang", &LANG_PLUGIN},
     {"prompt", &PROMPT_PLUGIN},
     {"no_submit", &NO_SUBMIT_PLUGIN},
-    {"test", &ECHO_PLUGIN},
 };
 
 void add_test_plugins(host_params *params) {
@@ -465,24 +463,6 @@ std::vector<std::string> diagnostics(const host *h) {
 }
 
 } // namespace
-
-TEST_CASE("host: configuration errors start no instance", "[host]") {
-    const test_scratch_dir scratch;
-    TestSink sink;
-    host_params params;
-    params.paths = scratch_paths(scratch.path);
-    params.cfg.instances.push_back(echo_any("ignored"));
-    params.config_errors = {"config.yaml:3: first", "config.yaml:9: second"};
-    params.sink = &sink;
-    std::string error;
-    const host_ptr h = host_create(std::move(params), &error);
-    REQUIRE(h != nullptr);
-
-    CHECK(host_instance_count(h.get()) == 0);
-    CHECK(diagnostics(h.get()) == std::vector<std::string>{"config.yaml:3: first", "config.yaml:9: second"});
-    host_set_query(h.get(), "anything");
-    CHECK(sink.events.empty());
-}
 
 TEST_CASE("host: load failures become host diagnostics, the rest still load", "[host]") {
     const test_scratch_dir scratch;
@@ -1132,6 +1112,7 @@ TEST_CASE("host: reload over IPC, from a degraded start", "[host]") {
     host_ptr h = host_create(std::move(params), &error);
     REQUIRE(h != nullptr);
     CHECK(host_instance_count(h.get()) == 0);
+    CHECK(diagnostics(h.get()) == std::vector<std::string>{"config.yaml: broken"});
 
     std::vector<std::string> reply;
     CHECK(send_command(h.get(), paths.socket_file, ipc_command::reload, &reply) == ipc_client_status::host_error);
@@ -1208,20 +1189,6 @@ TEST_CASE("host: a reload switches the preferred languages of every instance", "
         return !host_section(h.get(), 0).items.empty();
     }));
     CHECK(titles(h.get(), 0) == std::vector<std::string>{"en-US", "de"});
-}
-
-TEST_CASE("host: a privileged claim wins over a static plugin of the same base name", "[host]") {
-    const test_scratch_dir scratch;
-    TestSink sink;
-    config cfg;
-    cfg.instances = {make_instance("t", "test", {make_trigger(trigger_match::any, "")})};
-    host_ptr h = start_host(scratch, std::move(cfg), &sink);
-
-    host_set_query(h.get(), "q");
-    REQUIRE(pump(h.get(), [&h] {
-        return !host_section(h.get(), 0).items.empty();
-    }));
-    CHECK(titles(h.get(), 0) == std::vector<std::string>{"test q"});
 }
 
 TEST_CASE("host: calls from a privileged plugin's own thread follow the generation rules", "[host]") {

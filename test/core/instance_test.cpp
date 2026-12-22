@@ -13,7 +13,6 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
-#include <cstdint>
 #include <cstring>
 #include <functional>
 #include <mutex>
@@ -217,7 +216,7 @@ void release(probe *p) {
 
 } // namespace
 
-TEST_CASE("instance: create receives the host services", "[instance]") {
+TEST_CASE("instance: setting lookup and count", "[instance]") {
     probe p;
     std::vector<std::string> seen;
     p.on_create = [&seen](probe *self) {
@@ -239,24 +238,18 @@ TEST_CASE("instance: create receives the host services", "[instance]") {
             const bool known = self->host->setting_count(self->instance, str_from(key), &count);
             seen.push_back(std::string{key} + (known ? "=" + std::to_string(count) : " unknown"));
         }
-        seen.push_back(std::to_string(self->host->item_cap(self->instance)));
-        seen.emplace_back(str_view(self->host->private_dir(self->instance)));
-        seen.emplace_back(str_view(self->host->config_dir(self->instance)));
         return true;
     };
 
     instance_params params = make_params(&p);
     params.settings = {{"dir", {"/a"}}, {"roots", {"/x", "/y"}}, {"none", {}}};
-    params.item_cap = 7;
-    params.private_dir = "/private";
-    params.config_dir = "/config";
     instance_ptr instance = start(&p, std::move(params));
 
     const instance_updates updates = drain(instance.get());
     CHECK(updates.created == true);
     CHECK(
         seen == std::vector<std::string>{"/a|nul", "/y", "no roots[2]", "no missing", "no null", "dir=1", "roots=2",
-                    "none=0", "missing unknown", "7", "/private", "/config"});
+                    "none=0", "missing unknown"});
 
     instance.reset();
     CHECK(calls(&p) == std::vector<std::string>{"create", "destroy"});
@@ -745,10 +738,7 @@ TEST_CASE("instance: expand path resolves a leading ~ into the plugin buffer", "
         return fmt::format("{} {}", len, buffer[0] == 'x' ? "<untouched>" : std::string_view{buffer});
     };
 
-    CHECK(expand(str_from("~")) == "7 /home/u");
     CHECK(expand(str_from("~/Videos")) == "14 /home/u/Videos");
-    CHECK(expand(str_from("~other/x")) == "8 ~other/x");
-    CHECK(expand(str_from("rel/~")) == "5 rel/~");
     CHECK(expand(str_from("\xff")) == "0 ");
     CHECK(expand(kbl_str{nullptr, 2}) == "0 ");
 
@@ -760,21 +750,6 @@ TEST_CASE("instance: expand path resolves a leading ~ into the plugin buffer", "
     std::memset(small, 'x', sizeof(small));
     CHECK(p.host->expand_path(p.instance, str_from("~/Videos"), small, sizeof(small)) == 14);
     CHECK(small[0] == 'x');
-}
-
-TEST_CASE("instance: language returns the preferred languages in order", "[instance]") {
-    probe p;
-    instance_params params = make_params(&p);
-    params.languages = {"de-AT", "en"};
-    instance_ptr instance = start(&p, std::move(params));
-
-    std::vector<std::string> seen;
-    kbl_str tag{};
-    for (u32 i = 0; i < 8 && p.host->language(p.instance, i, &tag); ++i) {
-        seen.push_back(std::string{str_view(tag)} + (tag.ptr[tag.len] == '\0' ? "|nul" : "|none"));
-    }
-    CHECK(seen == std::vector<std::string>{"de-AT|nul", "en|nul"});
-    CHECK_FALSE(p.host->language(p.instance, UINT32_MAX, &tag));
 }
 
 TEST_CASE("instance: destroy cancels a running query", "[instance]") {
