@@ -1,13 +1,26 @@
 
+  # applications from desktop entry files (*.desktop)
   - name: "apps"
     title: "Applications"
     plugin: "desktop-entries"
     triggers:
-      # capture 1 filters the applications by name
+      # capture 1 filters by application name
       - match: "regex"
         pattern: "\\.(.*)"
         completion: "."
     settings:
+      # mandatory, the plugin doesn't read subdirectories
+      # if a file name exists in several directories, the first directory has priority
       directories:
         - "~/.local/share/applications"
         - "/usr/share/applications"
+
+      # command that starts applications, not set by default
+      # the path of the desktop file replaces {desktop}, or is the last argument without it
+      # by default, the plugin runs the command from the desktop file directly
+      #launcher: ["gio", "launch", "{desktop}"]
+
+      # terminal emulator for applications with Terminal=true, not set by default
+      # the application command replaces {argv}, or is at the end without it
+      # by default, the plugin doesn't list these applications
+      #terminal: ["alacritty", "-e", "{argv}"]

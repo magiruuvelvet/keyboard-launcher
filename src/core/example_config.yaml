@@ -1,52 +1,90 @@
-# keyboard-launcher configuration, printed by `keyboard-launcher --print-example-config`
-# every top-level value is the default
+# keyboard-launcher configuration
+#
+# "keyboard-launcher --print-example-config" prints this file. the configuration path is
+# $XDG_CONFIG_HOME/keyboard-launcher/config.yaml, or ~/.config/keyboard-launcher/config.yaml
+# if XDG_CONFIG_HOME is not set. "keyboard-launcher reload" applies changes.
+#
+# a line that starts with "#" and a key, without a space between them, is an optional setting.
+# it shows the default value, unless its description states otherwise. remove the "#" to set it.
 
 interface:
-  # Qt platform backend, restart keyboard-launcher to apply a change:
-  # - "auto" uses the QT_QPA_PLATFORM environment variable or the Qt default
-  # - "xcb" runs as an X11 client, through XWayland in a Wayland session
-  # the default is "xcb" on Linux and the BSDs, "auto" on other platforms
-  #backend: "auto"
+  # display platform, a change requires a restart of keyboard-launcher
+  #   "xcb"   X11, through XWayland in a Wayland session. default on Linux and the BSDs
+  #   "auto"  QT_QPA_PLATFORM environment variable or the Qt default. default on other platforms
+  #backend: "xcb"
 
 window:
-  # width and maximum height in pixels, the result area scrolls above max_height
-  width: 810
-  max_height: 640
-  # top edge as a fraction of the available screen height, 0.33 is one third
-  top: 0.33
-  hide_on_focus_loss: true
-  # milliseconds without focus until the window hides, 0 hides it immediately
-  # set a delay for window managers that move the focus to an input method window for a short time
-  hide_on_focus_loss_delay_ms: 0
+  # width in pixels
+  #width: 810
 
-# language of the UI and localized plugin data:
-# - "auto" uses the language of the desktop session
-# - a language tag overrides it, for example "de" or "pt-BR"
-language: "auto"
+  # maximum height in pixels, the results scroll if items require more space
+  #max_height: 640
+
+  # position of the top edge as a fraction of the available screen height, from 0 to 1
+  # the exact default is one third
+  #top: 0.33
+
+  # hide the window when it loses focus
+  #hide_on_focus_loss: true
+
+  # milliseconds without focus until the window hides, 0 hides it immediately
+  # increase the value if the window hides while you use an input method
+  #hide_on_focus_loss_delay_ms: 0
+
+# language of the UI and of localized plugin data
+# "auto" is the language of the desktop session, other values are tags such as "de" or "pt-BR"
+#language: "auto"
 
 mouse:
-  # false disables the pointer everywhere except in the query input
-  pointer_events: true
-  # true pastes the primary selection into the query on a middle click
-  middle_click_paste: false
+  # mouse input for results and menus, false limits the mouse to the query input
+  #pointer_events: true
+
+  # paste the primary selection into the query on a middle click
+  #middle_click_paste: false
 
 limits:
-  # maximum item count per section, the "max_items" key of an instance overrides it
-  items_per_section: 100
+  # maximum number of results per instance, "max_items" overrides it for one instance
+  #items_per_section: 100
 
 clipboard:
-  # seconds until keyboard-launcher clears a copied secret from the clipboard
-  sensitive_clear_seconds: 45
-  # milliseconds the window remains visible after a copy, 0 hides it immediately
-  # set a delay for XWayland bridges that drop X clipboard data when the window hides
-  # native X11 and native Wayland sessions don't require this setting
-  # recommended value range: 20~40 try what works best for your setup
-  copy_hide_delay_ms: 0
+  # seconds until keyboard-launcher removes a copied secret from the clipboard
+  #sensitive_clear_seconds: 45
 
-# replace with the directory of the bundled plugin libraries
-# multiple plugin paths are supported
+  # milliseconds until the window hides after a copy, 0 hides it immediately
+  # try 20 to 40 if copied text is missing in Wayland applications while the backend is "xcb"
+  #copy_hide_delay_ms: 0
+
+# directories that contain the plugin libraries, as absolute paths or with a leading "~"
+# replace the placeholder, the first directory that contains a plugin has priority
 plugin_paths:
   - "/path/to/keyboard-launcher/plugins"
 
-# the section order follows the instance order, a regex trigger must match the whole query
+# an instance is one configured use of a plugin. several instances can use the same plugin.
+# results appear in the order of this list.
+#
+# keys of an instance:
+#   name             mandatory, unique ID of the characters a-z, 0-9, "_" and "-"
+#   title            header above the results, default: the value of "name"
+#   plugin           mandatory, file name of the plugin library without its suffix
+#   max_items        maximum number of results, default: "items_per_section"
+#   private_dir      directory for plugin data such as caches, default: "temporary"
+#                    "temporary" is empty after each reload and restart
+#                    "persistent" is ~/.cache/keyboard-launcher/<name>
+#   show_highlights  mark the results that the plugin highlights, default: false
+#   triggers         mandatory, queries that activate the instance, the first match applies
+#   settings         settings of the plugin
+#
+# keys of a trigger:
+#   match            "any" matches every query
+#                    "prefix" matches queries that start with "pattern"
+#                    "regex" matches queries that match "pattern" (PCRE2) from start to end
+#   pattern          mandatory for "prefix" and "regex"
+#   completion       only for "regex", query that the help command inserts for the instance
+#
+# capture 1 in the descriptions below is the first regex group, or the text after a prefix.
+# in a double-quoted YAML string, "\\" is one backslash.
+#
+# relative paths in plugin settings start at the directory of the configuration file, and a
+# leading "~" is the home directory. an "icon" setting is an icon theme name, or the path of an
+# image file if it contains "/".
 instances:

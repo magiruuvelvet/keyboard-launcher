@@ -1,13 +1,14 @@
 
+  # list of HTTP or SMTP status codes
   - name: "http-status"
     title: "HTTP status codes"
     plugin: "status-codes"
     triggers:
-      # digits after the prefix filter by the start of the code, other text filters by name
+      # capture 1 is the start of a code, such as "40", or words from its description
       - match: "prefix"
         pattern: "http "
     settings:
-      # "http" or "smtp", one protocol per instance
+      # mandatory, "http" or "smtp"
       protocol: "http"
 
   - name: "smtp-status"

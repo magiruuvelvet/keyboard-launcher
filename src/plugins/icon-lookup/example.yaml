@@ -1,8 +1,9 @@
 
+  # preview of an icon from the icon theme, the plugin doesn't have settings
   - name: "icon-lookup"
     title: "Icon lookup"
     plugin: "icon-lookup"
     triggers:
-      # the text after the prefix is the icon theme name
+      # capture 1 is the exact icon name, such as "dialog-error"
       - match: "prefix"
         pattern: "icon "

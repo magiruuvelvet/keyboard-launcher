@@ -1,23 +1,52 @@
 
+  # video library search, random video selection and playlist control for mpv
   - name: "videos"
     title: "Videos"
     plugin: "mpv"
-    # thumbnail cache location, "persistent" retains the thumbnails across restarts
+    # with "temporary", the plugin generates the thumbnails again after each reload and restart
     private_dir: "persistent"
-    # accent mark on the current playlist entry
+    # mark the current playlist entry
     show_highlights: true
     triggers:
-      # set the random_prefix and status_query settings to change the queries for random picks
-      # ("mpv random") and player state ("mpv"), every other query searches the library
+      # "status_query" and "random_prefix" select the other modes, all other queries are searches
       - match: "any"
     settings:
+      # mandatory, video directory, includes subdirectories
       root: "~/Videos"
+
+      # file extensions of videos, the library is empty without this setting
       extensions: ["mkv", "mp4", "webm"]
-      # - "bytewise" sorts by ASCII/UTF-8 encoded bytes
-      # - "filesystem" sorts by directory listing order (inode number or equivalent)
-      # - "collate" sorts by language rules (icu-i18n), with the language tag in the "collation" setting
-      order: "bytewise"
-      # defaults to the "language" set in the YAML document root
-      #collation: "ja"
-      # the plugin starts mpv with --input-ipc-server set to this path
+
+      # mandatory, path of the mpv IPC socket, the plugin starts mpv with this path
+      # for other mpv processes, set --input-ipc-server to the same path
       socket: "~/.cache/mpv-socket"
+
+      # skip subdirectories with a name that starts with "."
+      #hide_dot_directories: true
+
+      # order of search results
+      #   "bytewise"    by the bytes of the path, uppercase before lowercase
+      #   "filesystem"  as in the directory listing of the filesystem, without sorting
+      #   "collate"     by the rules of a language, numbers by value
+      #order: "bytewise"
+
+      # language tag for the order "collate", the default is the top-level "language" setting
+      #collation: "ja"
+
+      # player command, the plugin appends the mpv options and the file path
+      #player: ["mpv"]
+
+      # query for the player status and the playlist
+      #status_query: "mpv"
+
+      # start of the query for random videos, further words filter the selection
+      #random_prefix: "mpv random"
+
+      # number of random videos per query
+      #random_count: 12
+
+      # maximum duration of a request to mpv in milliseconds
+      #timeout_ms: 200
+
+      # keep the window open after "Add to playlist"
+      #append_keeps_shown: true

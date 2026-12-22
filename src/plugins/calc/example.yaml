@@ -1,13 +1,17 @@
 
+  # calculator with unit and number base conversion, such as "2^10", "5 km to mi", "255 to hex"
+  # place it before instances with an "any" trigger, Enter then applies to the calculator result
   - name: "calc"
     title: "Calculator"
     plugin: "calc"
     triggers:
-      # matches queries with a digit and only expression and unit characters
+      # queries that contain a digit and otherwise only characters of expressions and units
       - match: "regex"
         pattern: "(?=.*\\d)[\\d\\s.+\\-*/^()a-zA-Z]+"
+      # query for "help_prefix"
       - match: "prefix"
         pattern: "?calc"
     settings:
-      # query prefix that lists the functions and constants, add a prefix trigger with the same value
+      # optional, query prefix that lists all functions and constants, not set by default
+      # it requires a prefix trigger with the same value
       help_prefix: "?calc"

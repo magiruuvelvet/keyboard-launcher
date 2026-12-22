@@ -1,12 +1,24 @@
 
+  # libvirt virtual machines: boot, shut down, reboot, open in a viewer
   - name: "virsh"
     title: "Virtual machines"
     plugin: "virsh"
     triggers:
-      # capture 1 filters the domains by title and name
+      # capture 1 filters by title and name
       - match: "regex"
         pattern: "virsh(?:\\s+(.*))?"
         completion: "virsh "
     settings:
-      # "qemu:///session" for the domains of the current user, a URI with a password prompt fails
-      uri: "qemu:///system"
+      # libvirt connection, "qemu:///session" contains the virtual machines of the current user
+      # the plugin doesn't support connections that require a password
+      #uri: "qemu:///system"
+
+      # viewer command, the plugin appends "--connect <uri> --attach <name>"
+      #viewer: ["virt-viewer"]
+
+      # icon per state, "suspended" is a guest in standby
+      #icon_running: "media-playback-playing"
+      #icon_paused: "media-playback-paused"
+      #icon_suspended: "system-suspend"
+      #icon_crashed: "dialog-error"
+      #icon_stopped: "media-playback-stopped"

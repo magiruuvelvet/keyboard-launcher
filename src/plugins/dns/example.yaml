@@ -1,15 +1,22 @@
 
+  # DNS records, such as "dns mx example.com". the type "idn" converts between Unicode and punycode
   - name: "dns"
     title: "DNS lookup"
     plugin: "dns"
     triggers:
-      # capture 1 is the record type, capture 2 is the domain at the end of the query
+      # lookup, capture 1 is the record type and capture 2 is the domain
       - match: "regex"
         pattern: "dns\\s+(\\S+)\\s+(\\S+)"
-      # capture 1 is an optional partial record type, Tab completes it to a full type
+      # list of record types, capture 1 is the start of a type
       - match: "regex"
         pattern: "dns(?:\\s+(\\S*))?"
         completion: "dns "
     settings:
-      # deadline in milliseconds for one lookup, retries included
-      timeout_ms: "2000"
+      # milliseconds without a query change until the lookup starts
+      #debounce_ms: 300
+
+      # maximum duration of a lookup in milliseconds, including retries
+      #timeout_ms: 2000
+
+      # icon of all results
+      #icon: "internet-services"

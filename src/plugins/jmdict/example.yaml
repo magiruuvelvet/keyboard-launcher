@@ -1,17 +1,25 @@
 
+  # Japanese dictionary for words and kanji
   - name: "jmdict"
     title: "Japanese dictionary"
     plugin: "jmdict"
-    # index cache location, "persistent" retains the index across restarts and reloads
+    # with "temporary", the plugin builds the search index again after each reload and restart
     private_dir: "persistent"
     triggers:
-      # capture 1 is the search text
+      # capture 1 is a Japanese word, a reading or a meaning, without it the plugin shows help
       - match: "regex"
         pattern: "ja(?:\\s+(.*))?"
         completion: "ja "
     settings:
-      # download both files from:
-      # https://www.edrdg.org/pub/Nihongo/JMdict.gz
-      # https://www.edrdg.org/kanjidic/kanjidic2.xml.gz
+      # dictionary files, gzip or uncompressed XML, at least one of the two is mandatory
+      # "jmdict" contains words: https://www.edrdg.org/pub/Nihongo/JMdict.gz
+      # "kanjidic" contains kanji: https://www.edrdg.org/kanjidic/kanjidic2.xml.gz
       jmdict: "~/.local/share/edrdg/JMdict.gz"
       kanjidic: "~/.local/share/edrdg/kanjidic2.xml.gz"
+
+      # languages of the meanings in order of preference, English is always the last fallback
+      # the default is the top-level "language" setting
+      #languages: ["de", "en"]
+
+      # icon of word results, kanji results show the kanji
+      #icon: "accessories-dictionary"

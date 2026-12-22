@@ -1,29 +1,33 @@
 
+  # Unicode characters by code point, by name or by the character itself, one instance per mode
   - name: "unicode"
     title: "Unicode"
     plugin: "unicode"
     triggers:
-      # capture 1 is the code point in up to six hex digits
+      # capture 1 is the code point in hexadecimal digits, such as "U+20AC"
       - match: "regex"
         pattern: "(?i)u\\+([0-9a-f]*)(?:\\s.*)?"
         completion: "U+"
+    settings:
+      # meaning of capture 1
+      #   "notation"   hexadecimal code point
+      #   "name"       words from the character name, such as "euro sign"
+      #   "character"  characters to identify, including whitespace
+      #mode: "notation"
 
   - name: "unicode-name"
     title: "Unicode names"
     plugin: "unicode"
     triggers:
-      # the text after the prefix filters the code point names, every word must match
       - match: "prefix"
         pattern: "uc "
     settings:
-      # "notation" (default), "name" or "character", one mode per instance
       mode: "name"
 
   - name: "unicode-character"
     title: "Unicode characters"
     plugin: "unicode"
     triggers:
-      # every character after the prefix is one result, whitespace included
       - match: "prefix"
         pattern: "ch "
     settings:

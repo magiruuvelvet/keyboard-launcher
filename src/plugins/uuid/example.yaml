@@ -1,9 +1,10 @@
 
+  # UUID generator, Tab generates a new UUID
   - name: "uuid"
     title: "UUID"
     plugin: "uuid"
     triggers:
-      # capture 1 is the UUID version, "7" or "4", an empty capture lists both versions
+      # capture 1 is the UUID version, "7" or "4", without it the plugin lists both versions
       - match: "regex"
         pattern: "uuidgen(?:\\s+(.*))?"
         completion: "uuidgen"

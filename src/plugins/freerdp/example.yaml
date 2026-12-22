@@ -1,13 +1,20 @@
 
+  # remote desktop connections through FreeRDP
   - name: "rdp"
     title: "Remote desktops"
     plugin: "freerdp"
     triggers:
-      # capture 1 filters the connections by name and user@host
+      # capture 1 filters by connection name, user and host
       - match: "regex"
         pattern: "rdp(?:\\s+(.*))?"
         completion: "rdp "
     settings:
-      # YAML file relative to the config directory, with a "connections" list of "name" and "argv"
-      # entries, argv starts with xfreerdp, wlfreerdp or sdl-freerdp and contains one /v: argument
+      # mandatory, YAML file with the connections. example content:
+      #   connections:
+      #     - name: "work-pc"
+      #       argv: ["xfreerdp", "/v:10.0.0.5", "/u:me", "/dynamic-resolution"]
+      # "argv" is the full command of xfreerdp, wlfreerdp or sdl-freerdp, "/v:" is mandatory
       file: "rdp-connections.yaml"
+
+      # icon of all connections
+      #icon: "preferences-desktop-remote-desktop"

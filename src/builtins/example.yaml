@@ -1,15 +1,21 @@
 
+  # commands of keyboard-launcher itself, this plugin doesn't require a library
   - name: "builtin"
     title: "keyboard-launcher"
     plugin: "builtin"
-    # the builtin plugin accepts only "any" triggers, the aliases select the command
     triggers:
+      # the plugin accepts only "any" and compares the query with the aliases below
       - match: "any"
     settings:
-      # "alias" is the query for the command, the default is the command word. the help command
-      # matches queries that start with its alias and filters the instance list by the rest
+      # available commands, remove an entry to disable it
+      #   "help"    list all instances, text after the alias filters the list
+      #   "quit"    stop keyboard-launcher
+      #   "reload"  reload the configuration and all plugins
+      # "alias" is the query for the command, default: the value of "command"
       commands:
         - command: "help"
           alias: "?"
         - command: "quit"
+          #alias: "quit"
         - command: "reload"
+          #alias: "reload"

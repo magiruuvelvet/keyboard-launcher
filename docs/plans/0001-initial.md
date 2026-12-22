@@ -1,6 +1,6 @@
 # keyboard-launcher: initial specification
 
-Revision 58, 2026-12-20. [`0001-initial-impl.md`](0001-initial-impl.md) is the implementation part. [`0001-initial-mockup.html`](0001-initial-mockup.html) is the UI mockup.
+Revision 59, 2026-12-22. [`0001-initial-impl.md`](0001-initial-impl.md) is the implementation part. [`0001-initial-mockup.html`](0001-initial-mockup.html) is the UI mockup.
 
 Before the v1 release, the plugin ABI can change incompatibly and its version stays 1. The increment rule of section 10.1 applies from v1 on.
 
@@ -280,7 +280,7 @@ The configuration file is `$XDG_CONFIG_HOME/keyboard-launcher/config.yaml`, with
 | `window.top` | number in [0, 1] | 1/3 | Top edge position as a fraction of the screen's available height. |
 | `window.hide_on_focus_loss` | bool | true | Hide the window when it loses focus (section 4). A reload applies a new value immediately. |
 | `window.hide_on_focus_loss_delay_ms` | int ms, 0 or more | 0 | Time without focus before the window hides. 0 hides it immediately (section 4). |
-| `language` | `auto` or language tag | `auto` | Language of the window text and of localized plugin data. `auto` uses the language of the desktop session ([`0003-i18n.md`](0003-i18n.md) section 2). |
+| `language` | `auto` or language tag | `auto` | Language of the UI and of localized plugin data. `auto` uses the language of the desktop session ([`0003-i18n.md`](0003-i18n.md) section 2). |
 | `mouse.pointer_events` | bool | true | Pointer input for items, the action menu and the result area. False limits it to the query input (section 7.4). |
 | `mouse.middle_click_paste` | bool | false | A middle click pastes the primary selection into the query (section 7.4). |
 | `limits.items_per_section` | int | 100 | Default item cap per section. |
@@ -367,11 +367,13 @@ instances:
 
 - The command doesn't take a lock, contact a host or open a display connection. It doesn't read the configuration file or the environment. It exits with `0`, or with `1` and a diagnostic on stderr when a write to stdout fails. A further argument is a usage error (exit `2`).
 - The output is UTF-8 YAML that is valid under sections 8.1 and 8.2 without changes. It depends only on the build, so one binary always prints the same bytes.
-- The output contains every top-level key with its default value. `window.top` is `0.33`, since one third doesn't have an exact decimal form.
+- The output contains every top-level key. Optional keys below `interface`, `window`, `mouse`, `limits` and `clipboard`, and `language`, are comments with their default value. `window.top` is `0.33`, since one third doesn't have an exact decimal form. `interface.backend` is `xcb` on every platform, and its comment describes the default per platform.
+- An optional setting in a comment has the form `#key: value`, without a space after `#`. A description has a space after `#`. The user removes the `#` to set the key.
 - `plugin_paths` contains one absolute placeholder path with a comment that instructs the user to replace it. With the placeholder, every bundled instance fails to load as in section 8.3, and the built-in sources work.
 - `instances` lists one instance per bundled plugin in the build, then the single `builtin` instance of [`0007-builtin.md`](0007-builtin.md) section 6. The output doesn't list plugins outside the build.
-- Bundled instances have the order of the plugin table in [`0002-bundled-plugins.md`](0002-bundled-plugins.md) section 1, except that `calc` comes before every instance with an `any` trigger. Each one uses its plugin's example trigger and an example value for every required setting. Optional settings appear only if the user probably has to change the default.
-- Comments explain only non-obvious values, such as a regex, a placeholder or a unit. Each comment has at most two lines. Comments are in the source language, since the output is a file for the user to edit.
+- Bundled instances have the order of the plugin table in [`0002-bundled-plugins.md`](0002-bundled-plugins.md) section 1, except that `calc` comes before every instance with an `any` trigger. Each one uses its plugin's example trigger and an example value for every required setting.
+- The instances of a plugin together show every setting of the plugin. An optional setting is a comment with its default value, or with an example value if a default doesn't exist. It is active only if the example instance depends on it.
+- Comments describe the purpose of every setting, the keys of an instance and the keys of a trigger. They are plain text without CommonMark, in the source language, since the output is a file for the user to edit.
 
 ## 9. Built-in sources
 

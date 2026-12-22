@@ -1,13 +1,24 @@
 
-  # note: unloading and reloading this plugins requires an application restart
+  # passwords from a Secret Service provider such as KeePassXC, KWallet or GNOME Keyring
+  # an update of this plugin requires a restart of keyboard-launcher
   - name: "pass"
     title: "Passwords"
     plugin: "pass"
     triggers:
-      # capture 1 filters the credentials by title and username
+      # capture 1 filters by title and username
       - match: "regex"
         pattern: "pass(?:\\s+(.*))?"
         completion: "pass "
     settings:
-      # label of a Secret Service collection, or its D-Bus object path when the value starts with "/"
+      # mandatory, label of the collection, or its D-Bus object path if it starts with "/"
       collection: "Login"
+
+      # attributes that can contain the username, the first non-empty one applies
+      #username_attributes: ["UserName", "username", "user"]
+
+      # ignore a username that is equal to the last part of the entry label
+      # KWallet doesn't store usernames and provides the entry name instead
+      #username_skip_label_name: false
+
+      # icon of all entries
+      #icon: "password-copy"
