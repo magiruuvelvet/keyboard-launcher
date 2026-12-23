@@ -38,6 +38,7 @@ Example trigger: regex `ja(?:\s+(.*))?`. Capture 1 is the query text. The layout
 
 - An entry holds spellings, readings and senses. Spellings and readings tagged search-only (`sK`, `sk`) match queries but are not shown.
 - A sense holds glosses in one language, that of its first gloss. Glosses without a language are English.
+- A sense's codes are the entity names of its own `field`, `misc` and `dial` elements, in document order without duplicates.
 - An entry's codes are the entity names of the `pos`, `misc`, `field` and `dial` elements of all its senses. Only English senses carry `pos`, and the codes apply to the whole entry regardless of the gloss language shown.
 - An entry is common when one of its spellings or readings carries `ichi1`, `news1`, `spec1`, `spec2` or `gai1`. Its frequency band is the lowest `nfXX` number among them, absent otherwise.
 - The code descriptions are the texts of the DTD's entity declarations.
@@ -135,7 +136,7 @@ Shown when the search text is empty, for an empty capture and for one of filter 
 
 - The key is `/word/` and the entry sequence number in decimal.
 - The title is the shown spellings joined by `、`, then ` 【` and the shown readings joined by `、` and `】`. An entry without shown spellings has only its readings, without brackets.
-- The subtitle is the shown senses, each as `(n) ` and its glosses joined by `, `, the senses joined by a space. A single sense has no number. A deinflected match starts the subtitle with its labels joined by `, ` and ` · `.
+- The subtitle is the shown senses joined by a space. Each sense is a prefix and its glosses joined by `, `. The prefix is the sense number and the sense's codes, joined by `,` in parentheses, then a space, for example `(1,biol) cell (2,comp) cell`. A single sense has no number, for example `(food) ramen`. A sense without a number and codes has no prefix. A deinflected match starts the subtitle with its labels joined by `, ` and ` · `.
 - The image is `icon`.
 
 | Label | Copies |

@@ -66,8 +66,16 @@ jmdict_word_texts jmdict_format_word(const jmdict_words &w, u32 entry_id, std::s
         for (u32 g = 0; g < sense.gloss_count; ++g) {
             append_joined(&glosses, jmdict_text(w.pool, w.glosses[sense.gloss_first + g].text), ", ");
         }
+        std::string prefix;
         if (entry.sense_count > 1) {
-            glosses = "(" + std::to_string(s + 1) + ") " + glosses;
+            prefix = std::to_string(s + 1);
+        }
+        for (u32 c = 0; c < sense.code_count; ++c) {
+            const jmdict_code &code = w.codes[w.sense_codes[sense.code_first + c]];
+            append_joined(&prefix, jmdict_text(w.pool, code.name), ",");
+        }
+        if (!prefix.empty()) {
+            glosses = "(" + prefix + ") " + glosses;
         }
         append_joined(&out.senses, glosses, " ");
     }

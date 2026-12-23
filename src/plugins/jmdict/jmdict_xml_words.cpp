@@ -72,6 +72,7 @@ struct pending_key final {
 struct pending_sense final {
     std::string language; // of the first gloss
     std::vector<std::string> glosses;
+    std::vector<u32> codes;
 };
 
 struct pending_entry final {
@@ -169,6 +170,12 @@ void on_priority(pending_entry *entry, std::string_view priority) {
     }
 }
 
+void add_code(std::vector<u32> *codes, u32 id) {
+    if (std::find(codes->begin(), codes->end(), id) == codes->end()) {
+        codes->push_back(id);
+    }
+}
+
 void on_code(words_parse *p, element kind, std::string_view name) {
     pending_entry &e = p->entry;
     if (kind == ELEMENT_KE_INF || kind == ELEMENT_RE_INF) {
@@ -179,12 +186,12 @@ void on_code(words_parse *p, element kind, std::string_view name) {
     }
 
     const u32 id = entity_id(p, name);
-    if (std::find(e.codes.begin(), e.codes.end(), id) == e.codes.end()) {
-        e.codes.push_back(id);
-    }
+    add_code(&e.codes, id);
 
     if (kind == ELEMENT_POS) {
         e.classes |= jmdict_class_of(name);
+    } else if (!e.senses.empty()) {
+        add_code(&e.senses.back().codes, id);
     }
 }
 
@@ -390,6 +397,9 @@ void add_entry(words_parse *p) {
                 w.glosses.push_back(gloss);
             }
             out.gloss_count = static_cast<u32>(w.glosses.size()) - out.gloss_first;
+            out.code_first = static_cast<u32>(w.sense_codes.size());
+            out.code_count = static_cast<u32>(sense.codes.size());
+            w.sense_codes.insert(w.sense_codes.end(), sense.codes.begin(), sense.codes.end());
             w.senses.push_back(out);
         }
     }
@@ -401,7 +411,6 @@ void add_entry(words_parse *p) {
     w.entries.push_back(entry);
 }
 
-// keeps the codes some entry carries, ordered by entries then name, and renumbers entry_codes
 void finish_codes(words_parse *p) {
     jmdict_words &w = *p->out;
     std::vector<u32> counts(p->entity_names.size(), 0);
@@ -434,8 +443,10 @@ void finish_codes(words_parse *p) {
         w.codes.push_back(code);
     }
 
-    for (u32 &id : w.entry_codes) {
-        id = renumbered[id];
+    for (std::vector<u32> *ids : {&w.entry_codes, &w.sense_codes}) {
+        for (u32 &id : *ids) {
+            id = renumbered[id];
+        }
     }
 }
 

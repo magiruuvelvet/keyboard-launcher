@@ -11,7 +11,7 @@
 // both indexes keep their strings in one pool and refer to them by span. every record holds only
 // u32 fields, which makes a section's bytes on disk its vector's bytes in memory
 
-constexpr u32 JMDICT_INDEX_VERSION = 1;
+constexpr u32 JMDICT_INDEX_VERSION = 2;
 constexpr u32 JMDICT_NONE = 0xffffffff;
 
 struct jmdict_span final {
@@ -54,6 +54,8 @@ struct jmdict_key final {
 struct jmdict_sense final {
     u32 gloss_first = 0;
     u32 gloss_count = 0;
+    u32 code_first = 0;
+    u32 code_count = 0;
 };
 
 // a gloss or a kanji meaning. folded is the text after simple case folding, whole the folded text
@@ -85,6 +87,7 @@ struct jmdict_words final {
     std::vector<jmdict_sense> senses;
     std::vector<jmdict_gloss> glosses;
     std::vector<u32> entry_codes;
+    std::vector<u32> sense_codes;
     std::vector<jmdict_code> codes;
     std::vector<u32> key_order;
     std::vector<char> pool;

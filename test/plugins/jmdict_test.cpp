@@ -32,6 +32,8 @@ constexpr std::string_view WORDS_HEAD = R"xml(<?xml version="1.0" encoding="UTF-
 <!ENTITY sK "search-only kanji form">
 <!ENTITY uk "word usually written using kana alone">
 <!ENTITY food "food, cooking">
+<!ENTITY biol "biology">
+<!ENTITY comp "computing">
 ]>
 <JMdict>
 )xml";
@@ -98,6 +100,12 @@ constexpr std::string_view WORDS_BODY = R"xml(<entry><ent_seq>1000</ent_seq>
 <entry><ent_seq>1012</ent_seq>
 <k_ele><keb>投与量</keb></k_ele><r_ele><reb>とうよりょう</reb></r_ele>
 <sense><pos>&n;</pos><gloss>doses</gloss></sense>
+</entry>
+<entry><ent_seq>1013</ent_seq>
+<k_ele><keb>細胞</keb></k_ele><r_ele><reb>さいぼう</reb></r_ele>
+<sense><pos>&n;</pos><field>&biol;</field><misc>&uk;</misc><gloss>cell</gloss></sense>
+<sense><pos>&n;</pos><gloss>unit</gloss></sense>
+<sense><field>&comp;</field><gloss>node</gloss></sense>
 </entry>
 <entry><ent_seq>3001</ent_seq><r_ele><reb>ぜき</reb></r_ele><sense><pos>&n;</pos><gloss>ze six</gloss></sense></entry>
 <entry><ent_seq>3002</ent_seq><r_ele><reb>ぜか</reb></r_ele><sense><pos>&n;</pos><gloss>ze five</gloss></sense></entry>
@@ -555,7 +563,16 @@ TEST_CASE("jmdict: word items show spellings, readings and numbered senses", "[p
 
     query(&session, "ラーメン");
     REQUIRE(f.rec.items.size() == 1);
-    CHECK(copied(f.rec.items[0]) == std::vector<std::string>{"ラーメン\nramen", "ラーメン", "ramen"});
+    CHECK(copied(f.rec.items[0]) == std::vector<std::string>{"ラーメン\n(food) ramen", "ラーメン", "(food) ramen"});
+}
+
+TEST_CASE("jmdict: each sense shows its own codes, from a build and from the cache", "[plugins][jmdict]") {
+    jmdict_fixture f;
+    for (u32 run = 0; run < 2; ++run) {
+        test_plugin_session session{&f.rec};
+        query(&session, "細胞");
+        CHECK(subtitle_of(f.rec, "/word/1013") == "(1,biol,uk) cell (2) unit (3,comp) node");
+    }
 }
 
 TEST_CASE("jmdict: kanji items show readings, meanings and details", "[plugins][jmdict]") {

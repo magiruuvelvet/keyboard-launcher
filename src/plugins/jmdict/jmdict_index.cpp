@@ -249,7 +249,8 @@ bool words_ok(const jmdict_words &w, std::string *reason) {
         }
     }
     for (const jmdict_sense &sense : w.senses) {
-        if (!range_ok(sense.gloss_first, sense.gloss_count, w.glosses.size())) {
+        if (!range_ok(sense.gloss_first, sense.gloss_count, w.glosses.size()) ||
+            !range_ok(sense.code_first, sense.code_count, w.sense_codes.size())) {
             *reason = "sense range out of bounds";
             return false;
         }
@@ -260,10 +261,12 @@ bool words_ok(const jmdict_words &w, std::string *reason) {
             return false;
         }
     }
-    for (const u32 code : w.entry_codes) {
-        if (code >= w.codes.size()) {
-            *reason = "code id out of bounds";
-            return false;
+    for (const std::vector<u32> *ids : {&w.entry_codes, &w.sense_codes}) {
+        for (const u32 code : *ids) {
+            if (code >= w.codes.size()) {
+                *reason = "code id out of bounds";
+                return false;
+            }
         }
     }
     for (const jmdict_code &code : w.codes) {
@@ -350,6 +353,7 @@ std::vector<u8> jmdict_words_serialize(const jmdict_index_meta &meta, const jmdi
     payload.section(words.senses);
     payload.section(words.glosses);
     payload.section(words.entry_codes);
+    payload.section(words.sense_codes);
     payload.section(words.codes);
     payload.section(words.key_order);
     payload.section(words.pool);
@@ -379,6 +383,7 @@ bool jmdict_words_load(
     r.section(&words->senses);
     r.section(&words->glosses);
     r.section(&words->entry_codes);
+    r.section(&words->sense_codes);
     r.section(&words->codes);
     r.section(&words->key_order);
     r.section(&words->pool);
