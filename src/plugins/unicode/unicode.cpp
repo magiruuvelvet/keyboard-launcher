@@ -336,7 +336,8 @@ void query_by_name(const unicode_state &s, u64 generation, kbl_str filter) {
     UErrorCode status = U_ZERO_ERROR;
     u_enumCharNames(0, static_cast<UChar32>(MAX_CODE_POINT + 1), on_char_name, &scan, U_UNICODE_CHAR_NAME, &status);
     if (U_FAILURE(status)) {
-        s.host->log(s.instance, str_from(u_errorName(status)));
+        const std::string message = std::string{"u_enumCharNames error: "} + u_errorName(status);
+        s.host->log(s.instance, str_from(message));
         return;
     }
     offer_aliases_below(&scan, static_cast<UChar32>(MAX_CODE_POINT + 1));
@@ -395,7 +396,7 @@ bool read_mode(const kbl_host *host, kbl_instance *instance, unicode_mode *mode)
 bool unicode_create(const kbl_host *host, kbl_instance *instance, void **state) {
     unicode_mode mode = unicode_mode::notation;
     if (!read_mode(host, instance, &mode)) {
-        host->log(instance, str_from("mode is none of \"notation\", \"name\" and \"character\""));
+        host->log(instance, str_from("mode must be \"notation\", \"name\" or \"character\""));
         return false;
     }
     *state = new (std::nothrow) unicode_state{host, instance, mode};
@@ -435,14 +436,15 @@ void unicode_query(void *state, u64 generation, const kbl_match *match) {
             break;
         case parse_status::not_hex:
             str_diagnostic(
-                s.host, s.instance, generation, "U+{digits} holds a character that is not a hexadecimal digit", args);
+                s.host, s.instance, generation, "U+{digits} contains a character that is not a hexadecimal digit",
+                args);
             break;
         case parse_status::too_long:
             str_diagnostic(s.host, s.instance, generation, "U+{digits} has more than six hexadecimal digits", args);
             break;
         case parse_status::too_large:
             str_diagnostic(
-                s.host, s.instance, generation, "U+{digits} lies beyond U+10FFFF, the last code point", args);
+                s.host, s.instance, generation, "U+{digits} is greater than U+10FFFF (the last code point)", args);
             break;
         case parse_status::empty:
         default:
