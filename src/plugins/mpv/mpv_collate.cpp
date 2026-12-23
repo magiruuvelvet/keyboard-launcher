@@ -40,7 +40,7 @@ bool append_component_key(
         buffers->utf16.data(), static_cast<int32_t>(buffers->utf16.size()), &length, component.data(),
         static_cast<int32_t>(component.size()), REPLACEMENT_CHARACTER, nullptr, &status);
     if (U_FAILURE(status)) {
-        *cause = std::string{"cannot convert a file name to UTF-16: "} + u_errorName(status);
+        *cause = std::string{"convert file name to UTF-16: "} + u_errorName(status);
         return false;
     }
 
@@ -48,7 +48,7 @@ bool append_component_key(
         const int32_t needed = ucol_getSortKey(
             collator, buffers->utf16.data(), length, buffers->key.data(), static_cast<int32_t>(buffers->key.size()));
         if (needed <= 0) {
-            *cause = "cannot compute a collation key";
+            *cause = "collation key: computation failed";
             return false;
         }
         if (static_cast<std::size_t>(needed) <= buffers->key.size()) {
@@ -89,14 +89,14 @@ mpv_collator *mpv_collator_open(std::string_view tag, std::string *data_locale, 
     if (U_FAILURE(status) ||
         status == U_STRING_NOT_TERMINATED_WARNING ||
         static_cast<std::size_t>(parsed) != tag.size()) {
-        *cause = "collation \"" + tag_z + "\" is not a well-formed language tag";
+        *cause = "collation: malformed language tag: " + tag_z;
         return nullptr;
     }
 
     status = U_ZERO_ERROR;
     UCollator *collator = ucol_open(locale, &status);
     if (U_FAILURE(status)) {
-        *cause = "cannot open the collation for \"" + tag_z + "\": " + u_errorName(status);
+        *cause = "open collation \"" + tag_z + "\": " + u_errorName(status);
         return nullptr;
     }
 
@@ -107,7 +107,7 @@ mpv_collator *mpv_collator_open(std::string_view tag, std::string *data_locale, 
     status = U_ZERO_ERROR;
     ucol_setAttribute(collator, UCOL_NUMERIC_COLLATION, UCOL_ON, &status);
     if (U_FAILURE(status)) {
-        *cause = std::string{"cannot enable numeric collation: "} + u_errorName(status);
+        *cause = std::string{"enable numeric collation: "} + u_errorName(status);
         ucol_close(collator);
         return nullptr;
     }

@@ -174,22 +174,22 @@ void report_failure(const dns_state &s, u64 generation, ares_status_t status, st
     const std::string_view cause = ares_strerror(status);
     switch (status) {
         case ARES_ENOSERVER:
-            str_report(s.host, s.instance, generation, "No DNS resolver is configured", {}, cause);
+            str_report(s.host, s.instance, generation, "DNS resolver: not configured", {}, cause);
             break;
         case ARES_ETIMEOUT:
-            str_report(s.host, s.instance, generation, "The lookup of {name} timed out", args, cause);
+            str_report(s.host, s.instance, generation, "lookup {name}: timeout", args, cause);
             break;
         case ARES_ECONNREFUSED:
-            str_report(s.host, s.instance, generation, "The DNS resolvers are unreachable", {}, cause);
+            str_report(s.host, s.instance, generation, "DNS resolvers: unreachable", {}, cause);
             break;
         case ARES_EBADRESP:
-            str_report(s.host, s.instance, generation, "The DNS response for {name} is malformed", args, cause);
+            str_report(s.host, s.instance, generation, "lookup {name}: malformed response", args, cause);
             break;
         case ARES_EBADNAME:
-            str_report(s.host, s.instance, generation, "{name} is not a valid domain name", args, cause);
+            str_report(s.host, s.instance, generation, "{name}: invalid domain name", args, cause);
             break;
         default:
-            str_report(s.host, s.instance, generation, "The lookup of {name} failed", args, cause);
+            str_report(s.host, s.instance, generation, "lookup {name}: failed", args, cause);
             break;
     }
 }
@@ -256,7 +256,7 @@ ares_dns_record_t *look_up(const dns_state &s, u64 generation, const std::string
         if (!dns_wait_sockets(channel, sockets, wait_ms, &events, &cause)) {
             ares_cancel(channel);
             const kbl_arg args[] = {{str_from("name"), str_from(name)}};
-            str_report(s.host, s.instance, generation, "The lookup of {name} failed", args, cause);
+            str_report(s.host, s.instance, generation, "lookup {name}: failed", args, cause);
             return nullptr;
         }
         // also handles the timeouts and retries that are due
@@ -378,7 +378,7 @@ void convert(const dns_state &s, u64 generation, const kbl_match &match) {
     std::string converted;
     if (!dns_idn_convert(name, &converted)) {
         const kbl_arg args[] = {{str_from("name"), str_from(name)}};
-        str_report(s.host, s.instance, generation, "{name} is not a valid internationalized domain name", args);
+        str_report(s.host, s.instance, generation, "{name}: invalid internationalized domain name", args);
         return;
     }
 
@@ -425,14 +425,14 @@ void lookup(const dns_state &s, u64 generation, const kbl_match &match) {
     const dns_type *type = dns_type_find(type_text);
     if (type == nullptr) {
         const kbl_arg args[] = {{str_from("type"), str_from(type_text)}};
-        str_report(s.host, s.instance, generation, "Unknown record type {type}", args);
+        str_report(s.host, s.instance, generation, "unknown record type: {type}", args);
         return;
     }
 
     std::string name;
     if (!dns_query_name(domain, type->value, &name)) {
         const kbl_arg args[] = {{str_from("name"), str_from(domain)}};
-        str_report(s.host, s.instance, generation, "{name} is not a valid domain name", args);
+        str_report(s.host, s.instance, generation, "{name}: invalid domain name", args);
         return;
     }
 

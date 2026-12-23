@@ -48,7 +48,7 @@ bool known_client(std::string_view program) {
 // fills everything derived from argv. empty on success, otherwise why argv is refused
 std::string derive(connection *c) {
     if (!known_client(c->argv[0])) {
-        return "argv[0] \"" + c->argv[0] + "\" is no FreeRDP client";
+        return "argv[0]: not a FreeRDP client: " + c->argv[0];
     }
 
     std::string_view host;
@@ -70,13 +70,13 @@ std::string derive(connection *c) {
     }
 
     if (hosts != 1) {
-        return "argv needs exactly one /v: argument";
+        return hosts == 0 ? "argv: missing /v: argument" : "argv: duplicate /v: argument";
     }
     if (host.empty()) {
-        return "the /v: argument is empty";
+        return "argv: empty /v: argument";
     }
     if (users > 1) {
-        return "argv has more than one /u: argument";
+        return "argv: duplicate /u: argument";
     }
 
     if (!user.empty()) {
@@ -112,14 +112,14 @@ bool fail(file_reader *r, u32 line, std::string_view message) {
 
 bool read_node(file_reader *r, u32 id, kbl_yaml_node *out) {
     if (!r->host->yaml_node(r->doc, id, out)) {
-        return fail(r, 0, "node " + std::to_string(id) + " is outside the document");
+        return fail(r, 0, "node " + std::to_string(id) + ": out of range");
     }
     return true;
 }
 
 bool read_argv(file_reader *r, const kbl_yaml_node &node, connection *c) {
     if (node.kind != KBL_YAML_SEQUENCE || node.count == 0) {
-        return fail(r, node.line, "argv is not a non-empty list");
+        return fail(r, node.line, "argv: empty or not a list");
     }
 
     for (u32 i = 0; i < node.count; ++i) {
@@ -128,7 +128,7 @@ bool read_argv(file_reader *r, const kbl_yaml_node &node, connection *c) {
             return false;
         }
         if (arg.kind != KBL_YAML_SCALAR) {
-            return fail(r, arg.line, "argv holds a value that is not a string");
+            return fail(r, arg.line, "argv[" + std::to_string(i) + "]: not a string");
         }
         c->argv.emplace_back(str_view(arg.scalar));
     }
@@ -139,7 +139,7 @@ bool read_argv(file_reader *r, const kbl_yaml_node &node, connection *c) {
 
 bool read_connection(file_reader *r, const kbl_yaml_node &node, connection *c) {
     if (node.kind != KBL_YAML_MAPPING) {
-        return fail(r, node.line, "a connection is not a mapping");
+        return fail(r, node.line, "connection: not a mapping");
     }
 
     bool has_name = false;
@@ -154,7 +154,7 @@ bool read_connection(file_reader *r, const kbl_yaml_node &node, connection *c) {
         const std::string_view key = str_view(entry.key);
         if (key == "name") {
             if (entry.kind != KBL_YAML_SCALAR || entry.scalar.len == 0) {
-                return fail(r, entry.line, "name is not a non-empty string");
+                return fail(r, entry.line, "name: empty or not a string");
             }
             c->name = str_view(entry.scalar);
             has_name = true;
@@ -164,15 +164,15 @@ bool read_connection(file_reader *r, const kbl_yaml_node &node, connection *c) {
             }
             has_argv = true;
         } else {
-            return fail(r, entry.line, "unknown key \"" + std::string{key} + "\"");
+            return fail(r, entry.line, "unknown key: " + std::string{key});
         }
     }
 
     if (!has_name) {
-        return fail(r, node.line, "a connection lacks name");
+        return fail(r, node.line, "connection: missing name");
     }
 
-    return has_argv || fail(r, node.line, "a connection lacks argv");
+    return has_argv || fail(r, node.line, "connection: missing argv");
 }
 
 bool read_connections(file_reader *r, std::vector<connection> *out) {
@@ -181,7 +181,7 @@ bool read_connections(file_reader *r, std::vector<connection> *out) {
         return false;
     }
     if (root.kind != KBL_YAML_MAPPING) {
-        return fail(r, root.line, "the file is not a mapping with connections");
+        return fail(r, root.line, "root: not a mapping");
     }
 
     bool has_connections = false;
@@ -191,10 +191,10 @@ bool read_connections(file_reader *r, std::vector<connection> *out) {
             return false;
         }
         if (str_view(entry.key) != "connections") {
-            return fail(r, entry.line, "unknown key \"" + std::string{str_view(entry.key)} + "\"");
+            return fail(r, entry.line, "unknown key: " + std::string{str_view(entry.key)});
         }
         if (entry.kind != KBL_YAML_SEQUENCE) {
-            return fail(r, entry.line, "connections is not a list");
+            return fail(r, entry.line, "connections: not a list");
         }
         has_connections = true;
 
@@ -211,13 +211,13 @@ bool read_connections(file_reader *r, std::vector<connection> *out) {
             };
 
             if (std::any_of(out->begin(), out->end(), same_name)) {
-                return fail(r, node.line, "duplicate name \"" + c.name + "\"");
+                return fail(r, node.line, "duplicate name: " + c.name);
             }
 
             out->push_back(std::move(c));
         }
     }
-    return has_connections || fail(r, 0, "connections is required");
+    return has_connections || fail(r, 0, "connections: missing");
 }
 
 // false with the reason in error
@@ -228,7 +228,7 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, freerdp_state *
 
     file_reader reader{host, nullptr, str_setting_path(host, instance, "file"), {}};
     if (reader.path.empty()) {
-        *error = "file is required";
+        *error = "file: missing or invalid path";
         return false;
     }
 

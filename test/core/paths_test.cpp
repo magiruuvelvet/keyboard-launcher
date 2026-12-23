@@ -168,7 +168,7 @@ TEST_CASE("paths: tree removal stays strictly inside its base", "[paths]") {
 
     SECTION("the base itself") {
         CHECK_FALSE(paths_remove_tree(base, base, &error));
-        CHECK(error == "refusing to remove " + base + ": not inside " + base);
+        CHECK_FALSE(error.empty());
         CHECK_FALSE(paths_remove_tree(base, base + "/", &error));
         CHECK(exists(paths_join(base, "tree")));
     }

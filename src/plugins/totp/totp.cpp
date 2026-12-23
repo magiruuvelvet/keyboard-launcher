@@ -110,7 +110,7 @@ void report_missing(const totp_state &s) {
     str_append_shell_word(&command, s.database);
     command += " init";
     const kbl_arg args[] = {{str_from("path"), str_from(s.database)}, {str_from("command"), str_from(command)}};
-    str_diagnostic(s.host, s.instance, s.generation, "No database exists at {path}. Create it with {command}", args);
+    str_diagnostic(s.host, s.instance, s.generation, "{path}: not found (init command: {command})", args);
 }
 
 // reads the database file and parses its header. false after reporting why not
@@ -332,7 +332,7 @@ bool read_settings(totp_state *s, std::string *error) {
     if (host->setting(instance, str_from("database"), 0, &value)) {
         s->database = str_setting_path(host, instance, "database");
         if (s->database.empty()) {
-            *error = "database is empty or no valid path";
+            *error = "database: empty or invalid path";
             return false;
         }
     } else {
@@ -346,7 +346,7 @@ bool read_settings(totp_state *s, std::string *error) {
     }
 
     if (!str_setting_bool(host, instance, "hide_obsolete", &s->hide_obsolete)) {
-        *error = "hide_obsolete is neither true nor false";
+        *error = "hide_obsolete: invalid value (true, false)";
         return false;
     }
 
@@ -355,7 +355,7 @@ bool read_settings(totp_state *s, std::string *error) {
 
 bool totp_create(const kbl_host *host, kbl_instance *instance, void **state) {
     if (sodium_init() < 0) {
-        host->log(instance, str_from("libsodium failed to initialize"));
+        host->log(instance, str_from("libsodium: initialization failed"));
         return false;
     }
 
@@ -448,7 +448,7 @@ u32 copy_code(totp_state *s, std::string_view key, bool next) {
     const std::lock_guard<std::mutex> lock{s->mutex};
     lock_if_expired(s);
     if (!s->unlocked) {
-        str_diagnostic(s->host, s->instance, s->generation, "The database is locked");
+        str_diagnostic(s->host, s->instance, s->generation, "database: locked");
         return KBL_INVOKE_KEEP_RESULTS;
     }
 
@@ -457,7 +457,7 @@ u32 copy_code(totp_state *s, std::string_view key, bool next) {
     });
 
     if (found == s->db.entries.end()) {
-        str_diagnostic(s->host, s->instance, s->generation, "The entry no longer exists");
+        str_diagnostic(s->host, s->instance, s->generation, "entry: not found");
         return KBL_INVOKE_KEEP_RESULTS;
     }
 

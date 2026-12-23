@@ -51,7 +51,7 @@ bool scan_dir(
 
     DIR *dir = ::opendir(dir_path.c_str());
     if (dir == nullptr) {
-        *cause = "cannot read " + dir_path + ": " + std::strerror(errno);
+        *cause = dir_path + ": " + std::strerror(errno);
         return false;
     }
 

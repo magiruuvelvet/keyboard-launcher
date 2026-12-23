@@ -114,7 +114,7 @@ bool read_order(const kbl_host *host, kbl_instance *instance, mpv_state *s, std:
         return true;
     }
     if (text != "collate") {
-        *error = "order is neither \"bytewise\", \"filesystem\" nor \"collate\"";
+        *error = "order: invalid value (bytewise, filesystem, collate): " + std::string{text};
         return false;
     }
 
@@ -151,19 +151,19 @@ bool read_order(const kbl_host *host, kbl_instance *instance, mpv_state *s, std:
 bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, std::string *error) {
     s->scan.root = str_setting_path(host, instance, "root");
     if (s->scan.root.empty()) {
-        *error = "root is required";
+        *error = "root: missing or invalid path";
         return false;
     }
 
     s->socket = str_setting_path(host, instance, "socket");
     if (s->socket.empty()) {
-        *error = "socket is required";
+        *error = "socket: missing or invalid path";
         return false;
     }
 
     s->scan.extensions = str_setting_list(host, instance, "extensions");
     if (!str_setting_bool(host, instance, "hide_dot_directories", &s->scan.hide_dot_directories)) {
-        *error = "hide_dot_directories is neither \"true\" nor \"false\"";
+        *error = "hide_dot_directories: invalid value (true, false)";
         return false;
     }
 
@@ -177,7 +177,7 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, s
     }
 
     if (s->player[0].empty()) {
-        *error = "player starts with an empty program";
+        *error = "player[0]: empty";
         return false;
     }
 
@@ -197,7 +197,7 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, s
     }
 
     if (!str_setting_bool(host, instance, "append_keeps_shown", &s->append_keeps_shown)) {
-        *error = "append_keeps_shown is neither \"true\" nor \"false\"";
+        *error = "append_keeps_shown: invalid value (true, false)";
         return false;
     }
 
@@ -211,7 +211,7 @@ bool ensure_library(mpv_state *s, u64 generation) {
     }
 
     if (s->scan.extensions.empty()) {
-        str_diagnostic(s->host, s->instance, generation, "No extensions are set, which leaves the library empty");
+        str_diagnostic(s->host, s->instance, generation, "extensions: missing or empty");
         return false;
     }
 
@@ -220,12 +220,12 @@ bool ensure_library(mpv_state *s, u64 generation) {
     if (!mpv_library_scan(s->scan, &s->library, &cause, &skipped)) {
         s->host->log(s->instance, str_from(cause));
         const kbl_arg args[] = {{str_from("root"), str_from(s->scan.root)}};
-        str_diagnostic(s->host, s->instance, generation, "Cannot read the library at {root}", args);
+        str_diagnostic(s->host, s->instance, generation, "{root}: read failed", args);
         return false;
     }
 
     for (const std::string &reason : skipped) {
-        s->host->log(s->instance, str_from("skipped: " + reason));
+        s->host->log(s->instance, str_from(reason));
     }
 
     switch (s->order) {
@@ -236,7 +236,7 @@ bool ensure_library(mpv_state *s, u64 generation) {
             if (mpv_collator_sort(s->collator, &s->library, &sort_cause)) {
                 break;
             }
-            s->host->log(s->instance, str_from(sort_cause + ", ordering bytewise"));
+            s->host->log(s->instance, str_from(sort_cause + " (fallback: bytewise order)"));
             mpv_library_sort_paths(&s->library);
             break;
         }
@@ -463,8 +463,7 @@ void push_status(const mpv_state &s, u64 generation, std::string_view query, u32
         const kbl_arg args[] = {{str_from("socket"), str_from(s.socket)}};
         str_diagnostic(
             s.host, s.instance, generation,
-            result == mpv_ipc_result::unreachable ? "mpv is not reachable at {socket}"
-                                                  : "mpv at {socket} doesn't answer",
+            result == mpv_ipc_result::unreachable ? "mpv {socket}: unreachable" : "mpv {socket}: status request failed",
             args);
         return;
     }
@@ -605,7 +604,7 @@ void query_random(mpv_state *s, u64 generation, std::string_view filter, std::st
 void play(const mpv_state &s, const std::string &source, bool loop) {
     std::string cause;
     if (mpv_ipc_quit(s.socket, s.timeout_ms, &cause) == mpv_ipc_result::failed) {
-        s.host->log(s.instance, str_from(cause + ", starting anyway"));
+        s.host->log(s.instance, str_from(cause));
     }
 
     const std::string ipc_server = "--input-ipc-server=" + s.socket;
@@ -764,7 +763,7 @@ u32 mpv_invoke(void *state, kbl_str action_id, kbl_str item_key) {
         if (parse_playlist_key(key, &index, &filename)) {
             target = std::to_string(index);
         } else if (jump || key != STATUS_KEY) {
-            s.host->log(s.instance, str_from("no playlist entry " + std::string{key}));
+            s.host->log(s.instance, str_from("playlist entry " + std::string{key} + ": not found"));
             return KBL_INVOKE_KEEP_SHOWN;
         }
         const std::string_view command[] = {jump ? "playlist-play-index" : "playlist-remove", target};
@@ -774,7 +773,7 @@ u32 mpv_invoke(void *state, kbl_str action_id, kbl_str item_key) {
 
     const mpv_video *video = find_video(s, str_view(item_key));
     if (video == nullptr) {
-        s.host->log(s.instance, str_from("no video " + std::string{str_view(item_key)} + " in the library"));
+        s.host->log(s.instance, str_from("video " + std::string{str_view(item_key)} + ": not found"));
         return KBL_INVOKE_HIDE;
     }
     const std::string source = source_path(s, *video);
@@ -787,7 +786,7 @@ u32 mpv_invoke(void *state, kbl_str action_id, kbl_str item_key) {
         append(s, source);
         return s.append_keeps_shown ? KBL_INVOKE_KEEP_RESULTS : KBL_INVOKE_HIDE;
     } else {
-        s.host->log(s.instance, str_from("unknown action " + std::string{id}));
+        s.host->log(s.instance, str_from("unknown action: " + std::string{id}));
     }
 
     return KBL_INVOKE_HIDE;

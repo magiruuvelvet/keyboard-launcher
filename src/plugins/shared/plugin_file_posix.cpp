@@ -133,7 +133,7 @@ bool plugin_file_replace(const std::string &path, std::span<const u8> bytes, std
     const int fd = ::mkstemp(temporary.data()); // mode 0600
 
     if (fd < 0) {
-        *cause = "cannot create a temporary file next to " + path + ": " + errno_text();
+        *cause = "create " + path + ".XXXXXX: " + errno_text();
         return false;
     }
 
@@ -148,17 +148,17 @@ bool plugin_file_replace(const std::string &path, std::span<const u8> bytes, std
     const std::string write_cause = written ? std::string{} : errno_text();
 
     if (::close(fd) != 0 && written) {
-        *cause = "cannot write " + temporary + ": " + errno_text();
+        *cause = "write " + temporary + ": " + errno_text();
         return false;
     }
 
     if (!written) {
-        *cause = "cannot write " + temporary + ": " + write_cause;
+        *cause = "write " + temporary + ": " + write_cause;
         return false;
     }
 
     if (::rename(temporary.c_str(), path.c_str()) != 0) {
-        *cause = "cannot rename " + temporary + " to " + path + ": " + errno_text();
+        *cause = "rename " + temporary + " to " + path + ": " + errno_text();
         return false;
     }
 

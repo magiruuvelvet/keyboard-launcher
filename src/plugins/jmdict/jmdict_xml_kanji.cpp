@@ -94,7 +94,7 @@ void on_start(void *data, const XML_Char *name, const XML_Char **attributes) {
 
     if (p->depth == 1) {
         if (tag != "kanjidic2") {
-            p->error = "the root element is " + std::string{tag} + ", not kanjidic2";
+            p->error = "root element: not kanjidic2: " + std::string{tag};
             XML_StopParser(p->parser, XML_FALSE);
         }
         return;

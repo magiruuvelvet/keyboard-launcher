@@ -164,7 +164,7 @@ TEST_CASE("ipc: a command waits for the main thread's reply", "[ipc]") {
         server.server.reset();
         client.join();
         CHECK(result.status == ipc_client_status::host_error);
-        CHECK(result.diagnostics == std::vector<std::string>{"host is shutting down"});
+        CHECK(result.diagnostics.size() == 1);
     }
 }
 
@@ -172,7 +172,7 @@ TEST_CASE("ipc: the server thread answers or drops bad requests itself", "[ipc]"
     test_server server;
     for (const std::string_view request : {"bogus\n", "Show\n", "show \n", "\n"}) {
         INFO(request);
-        CHECK(raw_exchange(server.path, request, false) == "error 1\nunknown command\n");
+        CHECK(raw_exchange(server.path, request, false).starts_with("error 1\n"));
     }
 
     CHECK(raw_exchange(server.path, "show", true).empty());

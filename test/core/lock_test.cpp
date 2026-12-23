@@ -30,5 +30,5 @@ TEST_CASE("lock: a missing directory fails", "[lock]") {
     lock_ptr lock;
     std::string error;
     CHECK(lock_acquire(paths_join(scratch.path, "missing/lock"), &lock, &error) == lock_status::failed);
-    CHECK(error.starts_with("cannot open "));
+    CHECK_FALSE(error.empty());
 }

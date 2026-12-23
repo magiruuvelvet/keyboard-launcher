@@ -248,10 +248,12 @@ inline bool str_setting_int(
     }
     if (!valid || parsed < min || parsed > STR_MAX_SETTING_INT) {
         *error = std::string{key} +
-                 " is not a decimal integer from " +
+                 ": invalid integer (" +
                  std::to_string(min) +
-                 " to " +
-                 std::to_string(STR_MAX_SETTING_INT);
+                 "-" +
+                 std::to_string(STR_MAX_SETTING_INT) +
+                 "): " +
+                 std::string{text};
         return false;
     }
     *out = static_cast<u32>(parsed);
@@ -271,7 +273,7 @@ inline bool str_setting_image(
         return true;
     }
     if (value.len == 0) {
-        *error = std::string{key} + " is empty";
+        *error = std::string{key} + ": empty";
         return false;
     }
     if (str_view(value).find('/') == std::string_view::npos) {
@@ -282,7 +284,7 @@ inline bool str_setting_image(
     *image = str_setting_path(host, instance, key);
     *kind = KBL_IMAGE_FILE;
     if (image->empty()) {
-        *error = std::string{key} + " is no valid path";
+        *error = std::string{key} + ": invalid path";
         return false;
     }
     return true;

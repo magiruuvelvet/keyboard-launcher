@@ -37,7 +37,7 @@ bool dns_wait_sockets(
         if (errno == EINTR) {
             return true;
         }
-        *cause = std::string{"cannot wait for the resolver sockets: "} + std::strerror(errno);
+        *cause = std::string{"poll resolver sockets: "} + std::strerror(errno);
         return false;
     }
 

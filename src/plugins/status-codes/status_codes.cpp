@@ -155,7 +155,7 @@ bool status_matches(const status_codes_state &s, const status_code &status, std:
 bool status_codes_create(const kbl_host *host, kbl_instance *instance, void **state) {
     std::span<const status_code> codes;
     if (!read_protocol(host, instance, &codes)) {
-        host->log(instance, str_from("protocol is neither \"http\" nor \"smtp\""));
+        host->log(instance, str_from("protocol: missing or invalid value (http, smtp)"));
         return false;
     }
     *state = new (std::nothrow) status_codes_state{host, instance, codes};

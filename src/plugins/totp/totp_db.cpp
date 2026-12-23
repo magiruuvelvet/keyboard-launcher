@@ -168,7 +168,7 @@ totp_db_status parse_payload(
     payload_reader r{payload.data(), payload.size()};
     u32 count = 0;
     if (!r.u32_field(&count)) {
-        *detail = "the payload has no entry count";
+        *detail = "payload: missing entry count";
         return totp_db_status::damaged;
     }
 
@@ -176,7 +176,7 @@ totp_db_status parse_payload(
     for (u32 i = 0; i < count; ++i) {
         totp_entry entry;
         if (!read_entry(&r, version, &entry)) {
-            *detail = "the entry count exceeds the payload";
+            *detail = "payload: entry count out of range";
             return totp_db_status::damaged;
         }
         entries->push_back(entry);
@@ -184,13 +184,13 @@ totp_db_status parse_payload(
 
     const std::size_t padded = (r.pos + TOTP_PAYLOAD_BLOCK - 1) / TOTP_PAYLOAD_BLOCK * TOTP_PAYLOAD_BLOCK;
     if (payload.size() != padded) {
-        *detail = "the payload is not padded to the next multiple of 1024 bytes";
+        *detail = "payload: invalid padding size";
         return totp_db_status::damaged;
     }
 
     for (std::size_t i = r.pos; i < payload.size(); ++i) {
         if (payload[i] != 0) {
-            *detail = "the payload's padding is not zero";
+            *detail = "payload: nonzero padding";
             return totp_db_status::damaged;
         }
     }
@@ -208,7 +208,7 @@ totp_db_status parse_payload(
 
     for (std::size_t i = 1; i < entries->size(); ++i) {
         if ((*entries)[i - 1].label == (*entries)[i].label) {
-            *detail = "two entries share a label";
+            *detail = "duplicate label";
             return totp_db_status::invalid_entry;
         }
     }
@@ -288,35 +288,35 @@ SecureBuffer &SecureBuffer::operator=(SecureBuffer &&other) noexcept {
 std::string_view totp_db_status_text(totp_db_status status) {
     switch (status) {
         case totp_db_status::ok:
-            return "The database {path} is valid";
+            return "{path}: valid";
         case totp_db_status::out_of_memory:
-            return "Out of memory while reading the database {path}";
+            return "{path}: out of memory";
         case totp_db_status::crypto_unavailable:
-            return "The cryptography library failed to start";
+            return "libsodium: initialization failed";
         case totp_db_status::read_failed:
-            return "Cannot read the database {path}";
+            return "{path}: read failed";
         case totp_db_status::write_failed:
-            return "Cannot write the database {path}";
+            return "{path}: write failed";
         case totp_db_status::not_a_database:
-            return "{path} is not a TOTP database";
+            return "{path}: not a TOTP database";
         case totp_db_status::damaged:
-            return "The database {path} is damaged";
+            return "{path}: damaged database";
         case totp_db_status::unknown_version:
-            return "The database {path} has an unknown format version";
+            return "{path}: unknown format version";
         case totp_db_status::unknown_kdf:
-            return "The database {path} has an unknown key derivation id";
+            return "{path}: unknown key derivation id";
         case totp_db_status::unknown_aead:
-            return "The database {path} has an unknown encryption id";
+            return "{path}: unknown encryption id";
         case totp_db_status::ops_limit_range:
-            return "The database {path} has an Argon2 operations limit outside 1 to 16";
+            return "{path}: Argon2 operations limit out of range (1-16)";
         case totp_db_status::mem_limit_range:
-            return "The database {path} has an Argon2 memory limit outside 8192 to 1048576 KiB";
+            return "{path}: Argon2 memory limit out of range (8192-1048576 KiB)";
         case totp_db_status::decrypt_failed:
-            return "Wrong passphrase or damaged database";
+            return "{path}: wrong passphrase or damaged database";
         case totp_db_status::invalid_entry:
-            return "The database {path} holds an invalid entry";
+            return "{path}: invalid entry";
         default:
-            return "The database {path} is refused";
+            return "{path}: invalid database";
     }
 }
 
@@ -343,51 +343,51 @@ bool totp_path_normal(std::string_view path) {
 
 bool totp_entry_valid(const totp_entry &entry, std::string *detail) {
     if (entry.label.empty() || entry.label.size() > MAX_U16) {
-        *detail = "the label is empty or longer than 65535 bytes";
+        *detail = "label: length out of range (1-65535 bytes)";
         return false;
     }
 
     if (!utf8_valid(entry.label) || has_control(entry.label)) {
-        *detail = "the label is not valid UTF-8 without control characters";
+        *detail = "label: invalid UTF-8 or control character";
         return false;
     }
 
     if (entry.image_kind > TOTP_IMAGE_TEXT) {
-        *detail = "the image kind is unknown";
+        *detail = "image: unknown kind";
         return false;
     }
     if ((entry.image_kind == TOTP_IMAGE_NONE) != entry.image.empty()) {
-        *detail = "the image is empty for a kind other than none, or set for none";
+        *detail = "image: kind and value mismatch";
         return false;
     }
 
     if (entry.image.size() > MAX_U16 || !utf8_valid(entry.image)) {
-        *detail = "the image is not valid UTF-8 of at most 65535 bytes";
+        *detail = "image: invalid UTF-8 or too long (max 65535 bytes)";
         return false;
     }
 
     if (entry.image_kind == TOTP_IMAGE_TEXT && entry.image.size() > TOTP_MAX_TEXT_IMAGE) {
-        *detail = "the text image is longer than 64 bytes";
+        *detail = "text image: too long (max 64 bytes)";
         return false;
     }
 
     if (entry.image_kind == TOTP_IMAGE_FILE && !totp_path_normal(entry.image)) {
-        *detail = "the file image is not a relative path in normal form";
+        *detail = "file image: not a normalized relative path";
         return false;
     }
 
     if (!totp_params_valid(entry.params)) {
-        *detail = "the format, algorithm, digit count or period is invalid";
+        *detail = "invalid format, algorithm, digit count or period";
         return false;
     }
 
     if (entry.secret.empty() || entry.secret.size() > TOTP_MAX_SECRET) {
-        *detail = "the secret is not 1 to 1024 bytes long";
+        *detail = "secret: length out of range (1-1024 bytes)";
         return false;
     }
 
     if ((entry.flags & ~TOTP_KNOWN_FLAGS) != 0) {
-        *detail = "the flags hold an unknown bit";
+        *detail = "flags: unknown bit";
         return false;
     }
 
@@ -479,7 +479,7 @@ totp_db_status totp_db_derive_key(std::string_view passphrase, const totp_header
 totp_db_status totp_db_decrypt(
     std::span<const u8> file, const totp_header &header, const SecureBuffer &key, totp_db *out, std::string *detail) {
     if (file.size() < TOTP_HEADER_SIZE + TOTP_TAG_SIZE || key.size() != TOTP_KEY_SIZE) {
-        *detail = "the file is too short";
+        *detail = "truncated file or invalid key size";
         return totp_db_status::damaged;
     }
 
@@ -526,7 +526,7 @@ totp_db_status totp_db_encrypt(
 
         for (std::size_t j = 0; j < i; ++j) {
             if (entries[j].label == entries[i].label) {
-                *detail = "two entries share a label";
+                *detail = "duplicate label";
                 return totp_db_status::invalid_entry;
             }
         }
@@ -534,7 +534,7 @@ totp_db_status totp_db_encrypt(
     }
 
     if (entries.size() > UINT32_MAX || key.size() != TOTP_KEY_SIZE) {
-        *detail = "too many entries or no key";
+        *detail = "too many entries or invalid key size";
         return totp_db_status::invalid_entry;
     }
 

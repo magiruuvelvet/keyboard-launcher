@@ -86,7 +86,7 @@ std::string_view object_path(SecretItem *item) {
 bool read_settings(const kbl_host *host, kbl_instance *instance, pass_state *s, std::string *error) {
     kbl_str collection{};
     if (!host->setting(instance, str_from("collection"), 0, &collection) || collection.len == 0) {
-        *error = "collection is required";
+        *error = "collection: missing or empty";
         return false;
     }
     s->collection = str_view(collection);
@@ -96,19 +96,19 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, pass_state *s, 
     if (!host->setting_count(instance, str_from("username_attributes"), &count)) {
         s->username.attributes.assign(std::begin(DEFAULT_USERNAME_ATTRIBUTES), std::end(DEFAULT_USERNAME_ATTRIBUTES));
     } else if (count == 0) {
-        *error = "username_attributes is an empty list";
+        *error = "username_attributes: empty list";
         return false;
     }
     for (u32 i = 0; i < count; ++i) {
         kbl_str name{};
         if (!host->setting(instance, str_from("username_attributes"), i, &name) || name.len == 0) {
-            *error = "username_attributes holds an empty name";
+            *error = "username_attributes[" + std::to_string(i) + "]: empty";
             return false;
         }
         s->username.attributes.emplace_back(str_view(name));
     }
     if (!str_setting_bool(host, instance, "username_skip_label_name", &s->username.skip_label_name)) {
-        *error = "username_skip_label_name is neither true nor false";
+        *error = "username_skip_label_name: invalid value (true, false)";
         return false;
     }
 
@@ -147,7 +147,7 @@ bool open_collection(const pass_state &s, u64 generation, SecretService **servic
     const SecretServiceFlags flags = s.by_path ? SECRET_SERVICE_NONE : SECRET_SERVICE_LOAD_COLLECTIONS;
     *service = secret_service_open_sync(secret_service_get_type(), nullptr, flags, nullptr, &error);
     if (*service == nullptr) {
-        fail(s, generation, "The Secret Service is unreachable", {}, error);
+        fail(s, generation, "Secret Service: unreachable", {}, error);
         return false;
     }
 
@@ -163,9 +163,9 @@ bool open_collection(const pass_state &s, u64 generation, SecretService **servic
                              g_error_matches(error, g_dbus_error_quark(), G_DBUS_ERROR_UNKNOWN_OBJECT) ||
                              g_error_matches(error, secret_error_get_quark(), SECRET_ERROR_NO_SUCH_OBJECT);
         if (missing) {
-            fail(s, generation, "No collection exists at {collection}", args, error);
+            fail(s, generation, "collection {collection}: not found", args, error);
         } else {
-            fail(s, generation, "Cannot open the collection {collection}", args, error);
+            fail(s, generation, "collection {collection}: open failed", args, error);
         }
         return false;
     }
@@ -189,11 +189,11 @@ bool open_collection(const pass_state &s, u64 generation, SecretService **servic
     }
 
     if (matches == 0) {
-        fail(s, generation, "No collection is labeled {collection}", args);
+        fail(s, generation, "collection {collection}: not found", args);
         return false;
     }
     if (matches > 1) {
-        fail(s, generation, "Several collections are labeled {collection}", args);
+        fail(s, generation, "collection {collection}: ambiguous label", args);
         return false;
     }
 
@@ -207,7 +207,7 @@ bool load_items(const pass_state &s, u64 generation, SecretCollection *collectio
 
     if (!secret_collection_load_items_sync(collection, nullptr, &error)) {
         const kbl_arg args[] = {{str_from("collection"), str_from(s.collection)}};
-        fail(s, generation, "Cannot read the items of the collection {collection}", args, error);
+        fail(s, generation, "collection {collection}: read failed", args, error);
         return false;
     }
 
@@ -370,7 +370,7 @@ unlock_outcome unlock(const pass_state &s, SecretService *service, gpointer obje
 
     const gint count = secret_service_unlock_sync(service, objects, nullptr, nullptr, &error);
     if (error != nullptr) {
-        fail(s, s.generation, "Unlocking failed", {}, error);
+        fail(s, s.generation, "unlock: failed", {}, error);
         return unlock_outcome::failed;
     }
 
@@ -409,7 +409,7 @@ bool follow_up_secret(const pass_state &s, SecretItem *item) {
     const auto error_guard = release_at_exit(error, g_error_free);
 
     if (!secret_item_load_secret_sync(item, nullptr, &error)) {
-        fail(s, s.generation, "Cannot retrieve the secret", {}, error);
+        fail(s, s.generation, "secret: read failed", {}, error);
         return false;
     }
 
@@ -417,7 +417,7 @@ bool follow_up_secret(const pass_state &s, SecretItem *item) {
     SecretValue *value = secret_item_get_secret(item);
     const auto value_guard = release_at_exit(value, secret_value_unref);
     if (value == nullptr) {
-        fail(s, s.generation, "Cannot retrieve the secret");
+        fail(s, s.generation, "secret: read failed");
         return false;
     }
 
@@ -425,7 +425,7 @@ bool follow_up_secret(const pass_state &s, SecretItem *item) {
     const gchar *bytes = secret_value_get(value, &length);
     const std::string_view secret = bytes != nullptr ? std::string_view{bytes, length} : std::string_view{};
     if (!utf8_valid(secret)) {
-        fail(s, s.generation, "The secret is not valid UTF-8");
+        fail(s, s.generation, "secret: invalid UTF-8");
         return false;
     }
 
@@ -462,7 +462,7 @@ u32 copy_secret(const pass_state &s, std::string_view key) {
         }
     }
     if (item == nullptr) {
-        fail(s, s.generation, "The item no longer exists");
+        fail(s, s.generation, "item: not found");
         return KBL_INVOKE_KEEP_RESULTS;
     }
 

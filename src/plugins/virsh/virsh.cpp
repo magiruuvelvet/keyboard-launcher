@@ -102,7 +102,7 @@ void error_handler_release() {
 // the calling thread's last libvirt error, reset after reading
 std::string take_last_error(int *code = nullptr) {
     const virError *error = virGetLastError();
-    std::string text = error != nullptr && error->message != nullptr ? error->message : "no libvirt error recorded";
+    std::string text = error != nullptr && error->message != nullptr ? error->message : "unknown error";
     if (code != nullptr) {
         *code = error != nullptr ? error->code : VIR_ERR_OK;
     }
@@ -116,7 +116,7 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, virsh_state *s,
     if (!host->setting(instance, str_from("uri"), 0, &uri)) {
         s->uri = DEFAULT_URI;
     } else if (uri.len == 0) {
-        *error = "uri is empty";
+        *error = "uri: empty";
         return false;
     } else {
         s->uri = str_view(uri);
@@ -129,11 +129,11 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, virsh_state *s,
         s->viewer = str_setting_list(host, instance, "viewer");
     }
     if (s->viewer.empty()) {
-        *error = "viewer is an empty list";
+        *error = "viewer: empty list";
         return false;
     }
     if (s->viewer[0].empty()) {
-        *error = "viewer starts with an empty program";
+        *error = "viewer[0]: empty";
         return false;
     }
 
@@ -150,7 +150,7 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, virsh_state *s,
 
 bool virsh_create(const kbl_host *host, kbl_instance *instance, void **state) {
     if (virInitialize() < 0) {
-        host->log(instance, str_from("libvirt failed to initialize"));
+        host->log(instance, str_from("libvirt: initialization failed"));
         return false;
     }
 
@@ -184,7 +184,7 @@ virConnectPtr open_connection(const virsh_state &s, u64 generation) {
     virConnectPtr conn = virConnectOpenAuth(s.uri.c_str(), nullptr, 0);
     if (conn == nullptr) {
         const kbl_arg args[] = {{str_from("uri"), str_from(s.uri)}};
-        str_report(s.host, s.instance, generation, "Cannot connect to libvirt at {uri}", args, take_last_error());
+        str_report(s.host, s.instance, generation, "connect {uri}: failed", args, take_last_error());
     }
     return conn;
 }
@@ -212,7 +212,7 @@ std::string address_of(const virsh_state &s, virDomainPtr dom) {
     const int count = virDomainInterfaceAddresses(dom, &interfaces, VIR_DOMAIN_INTERFACE_ADDRESSES_SRC_LEASE, 0);
     if (count < 0) {
         const std::string line =
-            "cannot read the addresses of " + std::string{virDomainGetName(dom)} + ": " + take_last_error();
+            "domain " + std::string{virDomainGetName(dom)} + ": read addresses: " + take_last_error();
         s.host->log(s.instance, str_from(line));
         return {};
     }
@@ -248,7 +248,7 @@ std::string title_of(const virsh_state &s, virDomainPtr dom) {
         int code = VIR_ERR_OK;
         const std::string cause = take_last_error(&code);
         if (code != VIR_ERR_NO_DOMAIN_METADATA) {
-            const std::string line = "cannot read the title of " + std::string{virDomainGetName(dom)} + ": " + cause;
+            const std::string line = "domain " + std::string{virDomainGetName(dom)} + ": read title: " + cause;
             s.host->log(s.instance, str_from(line));
         }
         return {};
@@ -270,8 +270,7 @@ bool read_domain(const virsh_state &s, virDomainPtr dom, domain_entry *out) {
                       active >= 0 &&
                       (active == 0 || virDomainGetState(dom, &state, &reason, 0) == 0);
     if (!read) {
-        const std::string line =
-            "skipped domain " + std::string{name != nullptr ? name : "?"} + ": " + take_last_error();
+        const std::string line = "domain " + std::string{name != nullptr ? name : "?"} + ": " + take_last_error();
         s.host->log(s.instance, str_from(line));
         return false;
     }
@@ -287,7 +286,7 @@ bool read_domain(const virsh_state &s, virDomainPtr dom, domain_entry *out) {
 
     int autostart = 0;
     if (virDomainGetAutostart(dom, &autostart) < 0) {
-        s.host->log(s.instance, str_from("cannot read the autostart flag of " + out->name + ": " + take_last_error()));
+        s.host->log(s.instance, str_from("domain " + out->name + ": read autostart flag: " + take_last_error()));
         autostart = 0;
     }
     out->autostart = autostart != 0;
@@ -458,7 +457,7 @@ void virsh_query(void *state, u64 generation, const kbl_match *match) {
 
     if (count < 0) {
         const kbl_arg args[] = {{str_from("uri"), str_from(s.uri)}};
-        str_report(s.host, s.instance, generation, "Cannot list the domains at {uri}", args, take_last_error());
+        str_report(s.host, s.instance, generation, "list domains {uri}: failed", args, take_last_error());
         return;
     }
 
@@ -509,14 +508,14 @@ struct domain_operation final {
 };
 
 constexpr domain_operation OPERATIONS[] = {
-    {BOOT_ID, virDomainCreate, "Cannot boot {domain}"},
-    {SHUTDOWN_ID, virDomainShutdown, "Cannot send a shutdown request to {domain}"},
+    {BOOT_ID, virDomainCreate, "boot {domain}: failed"},
+    {SHUTDOWN_ID, virDomainShutdown, "shutdown request {domain}: failed"},
     {REBOOT_ID,
         +[](virDomainPtr dom) {
             return virDomainReboot(dom, 0);
         },
-        "Cannot send a reboot request to {domain}"},
-    {FORCE_OFF_ID, virDomainDestroy, "Cannot force off {domain}"},
+        "reboot request {domain}: failed"},
+    {FORCE_OFF_ID, virDomainDestroy, "force off {domain}: failed"},
 };
 
 u32 virsh_invoke(void *state, kbl_str action_id, kbl_str item_key) {
@@ -548,15 +547,15 @@ u32 virsh_invoke(void *state, kbl_str action_id, kbl_str item_key) {
         int code = VIR_ERR_OK;
         const std::string cause = take_last_error(&code);
         str_report(
-            s.host, s.instance, s.generation, code == VIR_ERR_NO_DOMAIN ? "The domain {domain} no longer exists" : text,
-            args, cause);
+            s.host, s.instance, s.generation, code == VIR_ERR_NO_DOMAIN ? "domain {domain}: not found" : text, args,
+            cause);
         return KBL_INVOKE_KEEP_RESULTS;
     };
 
     virDomainPtr dom = virDomainLookupByName(conn, name.c_str());
 
     if (dom == nullptr) {
-        return report("Cannot find the domain {domain}");
+        return report("domain {domain}: lookup failed");
     }
 
     const auto dom_guard = scope_guard{[dom] {

@@ -802,7 +802,7 @@ dns_rows dns_response_rows(
         std::string rdata;
         if (!written || !answer_rdata(wire, i, &rdata)) {
             skipped->push_back(
-                "cannot read the data of answer record " + std::to_string(i) + " of type " + dns_type_name(value));
+                "answer record " + std::to_string(i) + ": unreadable data: type " + dns_type_name(value));
             continue;
         }
         rows.records.push_back(record_row(rr, &rdata, static_cast<u32>(i), type, queried_name));

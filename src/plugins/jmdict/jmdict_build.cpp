@@ -26,7 +26,7 @@ std::string joined(const std::vector<std::string> &parts) {
 
 void log_missing(const jmdict_build &b, const std::vector<std::string> &missing) {
     if (!missing.empty()) {
-        log(b, b.path + " has no data in " + joined(missing) + ", which is skipped");
+        log(b, b.path + ": missing languages: " + joined(missing));
     }
 }
 
@@ -45,7 +45,7 @@ bool load_cache(jmdict_build *b, const jmdict_index_meta &meta) {
             return false;
         case plugin_file_status::failed:
         default:
-            log(*b, "rebuilding " + b->cache_path + ": " + cause);
+            log(*b, b->cache_path + ": rebuild: " + cause);
             return false;
     }
 
@@ -65,7 +65,7 @@ bool load_cache(jmdict_build *b, const jmdict_index_meta &meta) {
         }
     }
     if (!loaded) {
-        log(*b, "rebuilding " + b->cache_path + ": " + cause);
+        log(*b, b->cache_path + ": rebuild: " + cause);
         return false;
     }
     log_missing(*b, missing);
@@ -100,7 +100,7 @@ void write_cache(const jmdict_build &b, const jmdict_index_meta &meta) {
                                                                 : jmdict_kanjidic_serialize(meta, *b.kanjidic);
     std::string cause;
     if (!plugin_file_replace(b.cache_path, bytes, &cause)) {
-        log(b, "cannot write the index cache: " + cause);
+        log(b, "index cache: " + cause);
     }
 }
 
@@ -139,7 +139,7 @@ void build_main(jmdict_build *b) {
         b->failure.cause = "out of memory";
     }
     if (b->failure.problem != jmdict_problem::stopped) {
-        log(*b, "cannot index " + b->path + ": " + b->failure.cause);
+        log(*b, b->path + ": " + b->failure.cause);
     }
     b->state.store(JMDICT_BUILD_FAILED, std::memory_order_release);
 }

@@ -108,22 +108,21 @@ bool generate(
     const mpv_thumbs &thumbs, video_thumbnailer *thumbnailer, const std::string &source, const std::string &thumbnail) {
     struct stat source_info{};
     if (::stat(source.c_str(), &source_info) != 0) {
-        thumbs.host->log(thumbs.instance, str_from("no thumbnail for " + source + ": " + std::strerror(errno)));
+        thumbs.host->log(thumbs.instance, str_from("thumbnail " + source + ": " + std::strerror(errno)));
         return false;
     }
 
     const std::string temporary = thumbnail + ".tmp";
     if (video_thumbnailer_generate_thumbnail_to_file(thumbnailer, source.c_str(), temporary.c_str()) != 0) {
         ::unlink(temporary.c_str());
-        thumbs.host->log(thumbs.instance, str_from("no thumbnail for " + source + ": the thumbnailer failed"));
+        thumbs.host->log(thumbs.instance, str_from("thumbnail " + source + ": generation failed"));
         return false;
     }
 
     const timespec times[2] = {{0, UTIME_NOW}, source_info.st_mtim};
     if (::utimensat(AT_FDCWD, temporary.c_str(), times, 0) != 0 ||
         std::rename(temporary.c_str(), thumbnail.c_str()) != 0) {
-        const std::string line =
-            "no thumbnail for " + source + ": cannot store " + thumbnail + ": " + std::strerror(errno);
+        const std::string line = "thumbnail " + source + ": store " + thumbnail + ": " + std::strerror(errno);
         thumbs.host->log(thumbs.instance, str_from(line));
         ::unlink(temporary.c_str());
         return false;

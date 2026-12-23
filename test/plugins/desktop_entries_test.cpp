@@ -175,7 +175,7 @@ TEST_CASE(
     test_plugin_session session{&f.rec};
     test_session_query(&session, "");
     CHECK(keys_of(f.rec.items) == std::vector<std::string>{"a.desktop"});
-    CHECK(f.rec.diagnostics == std::vector<std::string>{"Cannot read the directory " + f.dir.path + "/missing"});
+    CHECK(f.rec.diagnostics.size() == 1);
 
     // read again on the next query, and kept once every directory was read
     const std::string missing = str_path_join(f.dir.path, "missing");

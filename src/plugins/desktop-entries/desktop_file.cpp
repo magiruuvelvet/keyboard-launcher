@@ -182,7 +182,7 @@ bool desktop_file_parse(
     std::string_view text, std::span<const std::string> locales, desktop_file *out, std::string *error) {
     *out = desktop_file{};
     if (!utf8_valid(text)) {
-        *error = "not valid UTF-8";
+        *error = "invalid UTF-8";
         return false;
     }
 
@@ -232,14 +232,14 @@ bool desktop_file_parse(
 
         key_value kv;
         if (!split_key_value(line, &kv)) {
-            *error = "line " + std::to_string(line_number) + " is neither a comment, a group header nor a key";
+            *error = "line " + std::to_string(line_number) + ": syntax error";
             return false;
         }
         if (!in_group) {
             continue;
         }
         if (!seen.emplace(group_name, std::string{kv.full}).second) {
-            *error = "line " + std::to_string(line_number) + " repeats the key " + std::string{kv.full};
+            *error = "line " + std::to_string(line_number) + ": duplicate key: " + std::string{kv.full};
             return false;
         }
         if (group != nullptr) {

@@ -34,25 +34,24 @@ struct copy_action final {
 void report_error(const calc_state &s, u64 generation, calc_error error, std::string_view function) {
     switch (error) {
         case calc_error::division_by_zero:
-            str_diagnostic(s.host, s.instance, generation, "Division by zero");
+            str_diagnostic(s.host, s.instance, generation, "division by zero");
             break;
         case calc_error::zero_negative_power:
-            str_diagnostic(s.host, s.instance, generation, "Zero raised to a negative power");
+            str_diagnostic(s.host, s.instance, generation, "zero base with negative exponent");
             break;
         case calc_error::negative_base:
-            str_diagnostic(
-                s.host, s.instance, generation, "A negative number raised to a non-integer power has no real result");
+            str_diagnostic(s.host, s.instance, generation, "negative base with non-integer exponent");
             break;
         case calc_error::domain:
             if (function.empty()) {
-                str_diagnostic(s.host, s.instance, generation, "The result is not a real number");
+                str_diagnostic(s.host, s.instance, generation, "result: not a real number");
             } else {
                 const kbl_arg args[] = {{str_from("function"), str_from(function)}};
-                str_diagnostic(s.host, s.instance, generation, "{function} has no real result for this argument", args);
+                str_diagnostic(s.host, s.instance, generation, "{function}: argument out of domain", args);
             }
             break;
         case calc_error::overflow:
-            str_diagnostic(s.host, s.instance, generation, "The result is too large");
+            str_diagnostic(s.host, s.instance, generation, "result: out of range");
             break;
         case calc_error::none:
         default:
@@ -174,7 +173,7 @@ void push_base(const calc_state &s, u64 generation, calc_value *v, const calc_ba
     calc_settle(v);
     if (!calc_is_integer(*v)) {
         const kbl_arg args[] = {{str_from("base"), str_from(base.symbol)}};
-        str_diagnostic(s.host, s.instance, generation, "Only an exact integer converts to {base}", args);
+        str_diagnostic(s.host, s.instance, generation, "convert to {base}: not an exact integer", args);
         return;
     }
     const std::string title = calc_base_text(*v, base.radix);
@@ -185,7 +184,7 @@ void push_base(const calc_state &s, u64 generation, calc_value *v, const calc_ba
 
 void report_mismatch(const calc_state &s, u64 generation, std::string_view source, std::string_view target) {
     const kbl_arg args[] = {{str_from("source"), str_from(source)}, {str_from("target"), str_from(target)}};
-    str_diagnostic(s.host, s.instance, generation, "{source} doesn't convert to {target}", args);
+    str_diagnostic(s.host, s.instance, generation, "convert {source} to {target}: incompatible target", args);
 }
 
 void run_units(const calc_state &s, u64 generation, calc_value *v, const calc_parse_result &parsed) {
@@ -228,7 +227,7 @@ void run_units(const calc_state &s, u64 generation, calc_value *v, const calc_pa
             return;
         }
         const kbl_arg args[] = {{str_from("target"), str_from(target)}};
-        str_diagnostic(s.host, s.instance, generation, "Converting to {target} needs a unit after the number", args);
+        str_diagnostic(s.host, s.instance, generation, "convert to {target}: missing source unit", args);
         return;
     }
     if (!target.empty()) {
@@ -302,7 +301,7 @@ bool calc_create(const kbl_host *host, kbl_instance *instance, void **state) {
     if (host->setting(instance, str_from("help_prefix"), 0, &value)) {
         // an empty prefix would turn every query into a help query
         if (value.len == 0) {
-            host->log(instance, str_from("help_prefix is empty"));
+            host->log(instance, str_from("help_prefix: empty"));
             return false;
         }
         help_prefix.emplace(str_view(value));

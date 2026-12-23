@@ -172,16 +172,16 @@ bool read_header(
     reader *r, const char (&magic)[8], const jmdict_index_meta &expected, std::vector<std::string> *missing,
     std::string *reason) {
     if (r->bytes.size() < HEADER_SIZE || std::memcmp(r->bytes.data(), magic, sizeof(magic)) != 0) {
-        *reason = "not an index file of this kind";
+        *reason = "invalid header";
         return false;
     }
     r->pos = sizeof(magic);
     if (r->value<u32>() != BYTE_ORDER_TAG) {
-        *reason = "written with another byte order";
+        *reason = "byte order mismatch";
         return false;
     }
     if (r->value<u32>() != JMDICT_INDEX_VERSION) {
-        *reason = "written by another index format version";
+        *reason = "format version mismatch";
         return false;
     }
     const u64 size = r->value<u64>();
@@ -190,7 +190,7 @@ bool read_header(
     if (size != expected.source.size ||
         mtime_sec != expected.source.mtime_sec ||
         mtime_nsec != expected.source.mtime_nsec) {
-        *reason = "the source changed";
+        *reason = "source changed";
         return false;
     }
     const u32 languages_length = r->value<u32>();
@@ -206,7 +206,7 @@ bool read_header(
         return false;
     }
     if (languages != join(expected.languages)) {
-        *reason = "built for other languages";
+        *reason = "language mismatch";
         return false;
     }
     if (payload_size != r->bytes.size() - r->pos) {

@@ -76,7 +76,7 @@ bool read_template(
 
     const std::string name{key};
     if (count == 0) {
-        *error = name + " is an empty list";
+        *error = name + ": empty list";
         return false;
     }
 
@@ -85,7 +85,7 @@ bool read_template(
         kbl_str value{};
 
         if (!s.host->setting(s.instance, str_from(key), i, &value)) {
-            *error = name + " changed while being read";
+            *error = name + ": changed during read";
             return false;
         }
 
@@ -94,16 +94,16 @@ bool read_template(
 
         if (i == 0) {
             if (slot.empty()) {
-                *error = name + " has an empty program";
+                *error = name + "[0]: empty";
                 return false;
             }
             if (has_placeholder) {
-                *error = name + " has " + std::string{placeholder} + " in its program";
+                *error = name + "[0]: invalid placeholder: " + std::string{placeholder};
                 return false;
             }
             tpl.argv.push_back(str_expand_path(s.host, s.instance, slot));
             if (tpl.argv.back().empty()) {
-                *error = name + " has a program that is no valid path";
+                *error = name + "[0]: invalid path";
                 return false;
             }
             continue;
@@ -111,11 +111,12 @@ bool read_template(
 
         if (has_placeholder) {
             if (!embedded && slot != placeholder) {
-                *error = name + " has " + std::string{placeholder} + " inside other text";
+                *error =
+                    name + "[" + std::to_string(i) + "]: placeholder inside other text: " + std::string{placeholder};
                 return false;
             }
             if (tpl.slot != NO_SLOT) {
-                *error = name + " has " + std::string{placeholder} + " in more than one slot";
+                *error = name + "[" + std::to_string(i) + "]: duplicate placeholder: " + std::string{placeholder};
                 return false;
             }
             tpl.slot = i;
@@ -177,7 +178,7 @@ bool read_settings(desktop_entries_state *s, std::string *error) {
 
         std::string dir = str_setting_path(s->host, s->instance, "directories", i);
         if (dir.empty()) {
-            *error = "directories[" + std::to_string(i) + "] is no valid path";
+            *error = "directories[" + std::to_string(i) + "]: invalid path";
             return false;
         }
 
@@ -185,7 +186,7 @@ bool read_settings(desktop_entries_state *s, std::string *error) {
     }
 
     if (s->directories.empty()) {
-        *error = "directories is required";
+        *error = "directories: missing or empty";
         return false;
     }
 
@@ -249,7 +250,7 @@ bool icon_image(const desktop_entries_state &s, std::string_view raw, app *a, st
         return true;
     }
 
-    *problem = "Icon " + std::string{raw} + " is a relative path";
+    *problem = "Icon: relative path: " + std::string{raw};
     return false;
 }
 
@@ -277,7 +278,7 @@ void add_desktop_actions(
     for (const std::string &id : ids) {
         // the last slot stays free for "Copy command"
         if (a->actions.size() + 1 >= KBL_MAX_ACTIONS) {
-            s.host->log(s.instance, str_from(path + ": action " + id + " exceeds the action limit and is left out"));
+            s.host->log(s.instance, str_from(path + ": action " + id + ": action limit exceeded"));
             continue;
         }
 
@@ -287,13 +288,13 @@ void add_desktop_actions(
 
         const auto found = std::find_if(file.actions.begin(), file.actions.end(), same_id);
         if (found == file.actions.end()) {
-            s.host->log(s.instance, str_from(path + ": action " + id + " has no group and is left out"));
+            s.host->log(s.instance, str_from(path + ": action " + id + ": missing group"));
             continue;
         }
 
         const desktop_group &group = found->second;
         if (group.name.plain.empty() || group.exec.empty()) {
-            s.host->log(s.instance, str_from(path + ": action " + id + " lacks Name or Exec and is left out"));
+            s.host->log(s.instance, str_from(path + ": action " + id + ": missing Name or Exec"));
             continue;
         }
 
@@ -301,7 +302,7 @@ void add_desktop_actions(
         action.label = desktop_unescape(group.name.value());
         action.cwd = cwd;
         if (!exec_argv(s, group.exec, fields, in_terminal, &action.argv)) {
-            s.host->log(s.instance, str_from(path + ": action " + id + " has an invalid Exec and is left out"));
+            s.host->log(s.instance, str_from(path + ": action " + id + ": invalid Exec"));
             continue;
         }
 
@@ -313,14 +314,14 @@ void add_desktop_actions(
 std::optional<app> load_entry(const desktop_entries_state &s, const std::string &path, std::string_view file_name) {
     const std::optional<std::string> text = read_file(path);
     if (!text.has_value()) {
-        s.host->log(s.instance, str_from(path + ": cannot read the file: " + std::strerror(errno)));
+        s.host->log(s.instance, str_from(path + ": " + std::strerror(errno)));
         return std::nullopt;
     }
 
     desktop_file file;
     std::string problem;
     if (!desktop_file_parse(*text, s.locales, &file, &problem)) {
-        s.host->log(s.instance, str_from(path + ": skipped, " + problem));
+        s.host->log(s.instance, str_from(path + ": " + problem));
         return std::nullopt;
     }
 
@@ -335,12 +336,12 @@ std::optional<app> load_entry(const desktop_entries_state &s, const std::string 
     }
 
     if (!file.has_entry || desktop_unescape(entry.type) != "Application") {
-        s.host->log(s.instance, str_from(path + ": skipped, Type is not Application"));
+        s.host->log(s.instance, str_from(path + ": Type: not Application"));
         return std::nullopt;
     }
 
     if (entry.name.plain.empty() || entry.exec.empty()) {
-        s.host->log(s.instance, str_from(path + ": skipped, Name or Exec is missing"));
+        s.host->log(s.instance, str_from(path + ": missing Name or Exec"));
         return std::nullopt;
     }
 
@@ -365,11 +366,10 @@ std::optional<app> load_entry(const desktop_entries_state &s, const std::string 
         cwd = str_expand_path(s.host, s.instance, work_dir);
         if (!cwd.starts_with('/')) {
             if (!s.launcher.has_value()) {
-                s.host->log(s.instance, str_from(path + ": skipped, Path " + work_dir + " is relative"));
+                s.host->log(s.instance, str_from(path + ": Path: relative path: " + work_dir));
                 return std::nullopt;
             }
-            s.host->log(
-                s.instance, str_from(path + ": Path " + work_dir + " is relative, the desktop actions are left out"));
+            s.host->log(s.instance, str_from(path + ": desktop actions: Path: relative path: " + work_dir));
             spawns_exec = false;
             cwd.clear();
         }
@@ -383,7 +383,7 @@ std::optional<app> load_entry(const desktop_entries_state &s, const std::string 
     } else if (exec_argv(s, entry.exec, fields, in_terminal, &launch.argv)) {
         launch.cwd = cwd;
     } else {
-        s.host->log(s.instance, str_from(path + ": skipped, Exec is invalid"));
+        s.host->log(s.instance, str_from(path + ": invalid Exec"));
         return std::nullopt;
     }
 
@@ -416,7 +416,7 @@ void scan(desktop_entries_state *s, std::vector<std::string> *failed) {
     for (const std::string &dir_path : s->directories) {
         DIR *dir = ::opendir(dir_path.c_str());
         if (dir == nullptr) {
-            s->host->log(s->instance, str_from("cannot read " + dir_path + ": " + std::strerror(errno)));
+            s->host->log(s->instance, str_from(dir_path + ": " + std::strerror(errno)));
             failed->push_back(dir_path);
             continue;
         }
@@ -485,7 +485,7 @@ void desktop_entries_query(void *state, u64 generation, const kbl_match *match) 
         s.scanned = failed.empty();
         for (const std::string &dir : failed) {
             const kbl_arg args[] = {{str_from("path"), str_from(dir)}};
-            str_diagnostic(s.host, s.instance, generation, "Cannot read the directory {path}", args);
+            str_diagnostic(s.host, s.instance, generation, "{path}: read failed", args);
         }
     }
 

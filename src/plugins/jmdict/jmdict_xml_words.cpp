@@ -233,7 +233,7 @@ void on_start(void *data, const XML_Char *name, const XML_Char **attributes) {
 
     if (p->depth == 1) {
         if (tag != "JMdict") {
-            stop_with(p, "the root element is " + std::string{tag} + ", not JMdict");
+            stop_with(p, "root element: not JMdict: " + std::string{tag});
         }
         return;
     }

@@ -288,30 +288,30 @@ totp_uri_status totp_uri_parse(
 std::string_view totp_uri_status_text(totp_uri_status status) {
     switch (status) {
         case totp_uri_status::ok:
-            return "The URI is valid.";
+            return "URI: valid";
         case totp_uri_status::unknown_scheme:
-            return "The URI's scheme is not otpauth.";
+            return "URI: unknown scheme (otpauth)";
         case totp_uri_status::unsupported_type:
-            return "Only the otpauth types totp and steam are supported.";
+            return "URI: unsupported type (totp, steam)";
         case totp_uri_status::malformed:
-            return "The URI is malformed.";
+            return "URI: malformed";
         case totp_uri_status::repeated_parameter:
-            return "The URI repeats a parameter.";
+            return "URI: duplicate parameter";
         case totp_uri_status::bad_escape:
-            return "The URI holds a malformed percent escape.";
+            return "URI: malformed percent escape";
         case totp_uri_status::missing_secret:
-            return "The URI has no secret.";
+            return "URI: missing secret";
         case totp_uri_status::invalid_secret:
-            return "The URI's secret is not valid Base32.";
+            return "URI: secret: invalid Base32";
         case totp_uri_status::unknown_encoder:
-            return "The URI's encoder is not steam.";
+            return "URI: unknown encoder (steam)";
         case totp_uri_status::invalid_algorithm:
-            return "The URI's algorithm is not supported for its format.";
+            return "URI: unsupported algorithm for format";
         case totp_uri_status::invalid_digits:
-            return "The URI's digit count is not supported for its format.";
+            return "URI: unsupported digit count for format";
         case totp_uri_status::invalid_period:
-            return "The URI's period is not supported for its format.";
+            return "URI: unsupported period for format";
         default:
-            return "The URI is refused.";
+            return "URI: invalid";
     }
 }

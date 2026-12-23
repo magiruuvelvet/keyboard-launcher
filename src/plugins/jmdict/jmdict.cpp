@@ -111,19 +111,19 @@ void report_failure(const jmdict_state &s, const jmdict_build &build, u64 genera
     std::string_view text;
     switch (build.failure.problem) {
         case jmdict_problem::missing:
-            text = "{path} does not exist";
+            text = "{path}: not found";
             break;
         case jmdict_problem::malformed:
-            text = "{path} is no valid dictionary file";
+            text = "{path}: invalid dictionary file";
             break;
         case jmdict_problem::too_large:
-            text = "{path} decompresses to more than 1 GiB";
+            text = "{path}: decompressed size too large (max 1 GiB)";
             break;
         case jmdict_problem::unreadable:
         case jmdict_problem::stopped:
         case jmdict_problem::none:
         default:
-            text = "Cannot read {path}";
+            text = "{path}: read failed";
             break;
     }
     str_diagnostic(s.host, s.instance, generation, text, args);
@@ -256,7 +256,7 @@ bool resolve_codes(
         }
         if (!known) {
             const kbl_arg args[] = {{str_from("code"), str_from(name)}};
-            str_diagnostic(s.host, s.instance, generation, "Unknown code ({code})", args);
+            str_diagnostic(s.host, s.instance, generation, "unknown code: {code}", args);
             known_all = false;
         }
     }
@@ -387,7 +387,7 @@ bool jmdict_create(const kbl_host *host, kbl_instance *instance, void **state) {
     s->has_words = !s->words.path.empty();
     s->has_kanjidic = !s->kanjidic.path.empty();
     if (!s->has_words && !s->has_kanjidic) {
-        host->log(instance, str_from("neither jmdict nor kanjidic is set"));
+        host->log(instance, str_from("jmdict, kanjidic: missing or invalid path"));
         delete s;
         return false;
     }
@@ -464,7 +464,7 @@ void jmdict_query_run(void *state, u64 generation, const kbl_match *match) {
         return;
     }
     if (src.loading) {
-        str_diagnostic(s.host, s.instance, generation, "Loading the dictionary");
+        str_diagnostic(s.host, s.instance, generation, "dictionary: loading");
         return;
     }
 

@@ -64,14 +64,14 @@ bool open_connection(const std::string &socket, steady_clock::time_point deadlin
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
     if (socket.size() >= sizeof(address.sun_path)) {
-        *cause = socket + " is longer than " + std::to_string(sizeof(address.sun_path) - 1) + " bytes";
+        *cause = socket + ": path too long (max " + std::to_string(sizeof(address.sun_path) - 1) + " bytes)";
         return false;
     }
     std::memcpy(address.sun_path, socket.c_str(), socket.size() + 1);
 
     const int s = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (s < 0) {
-        *cause = "cannot create a socket: " + errno_text();
+        *cause = "create socket: " + errno_text();
         return false;
     }
     // the socket calls take the generic address type that every concrete one starts with
@@ -84,7 +84,7 @@ bool open_connection(const std::string &socket, steady_clock::time_point deadlin
             errno = error;
         }
         if (!connected) {
-            *cause = "cannot connect to " + socket + ": " + errno_text();
+            *cause = "connect " + socket + ": " + errno_text();
             ::close(s);
             return false;
         }
@@ -104,11 +104,11 @@ bool send_all(connection *conn, std::string_view data, std::string *cause) {
             continue;
         }
         if (errno != EAGAIN && errno != EWOULDBLOCK) {
-            *cause = "cannot send to mpv: " + errno_text();
+            *cause = "send to mpv: " + errno_text();
             return false;
         }
         if (!wait_ready(conn->fd, POLLOUT, conn->deadline)) {
-            *cause = "mpv took no command in time";
+            *cause = "send to mpv: timeout";
             return false;
         }
     }
@@ -125,11 +125,11 @@ bool read_line(connection *conn, std::string *line, std::string *cause) {
             return true;
         }
         if (conn->pending.size() > MAX_LINE) {
-            *cause = "mpv sent a line longer than " + std::to_string(MAX_LINE) + " bytes";
+            *cause = "read from mpv: line too long (max " + std::to_string(MAX_LINE) + " bytes)";
             return false;
         }
         if (!wait_ready(conn->fd, POLLIN, conn->deadline)) {
-            *cause = "mpv sent no reply in time";
+            *cause = "read from mpv: timeout";
             return false;
         }
         char buffer[4096];
@@ -138,11 +138,11 @@ bool read_line(connection *conn, std::string *line, std::string *cause) {
             if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
                 continue;
             }
-            *cause = "cannot read from mpv: " + errno_text();
+            *cause = "read from mpv: " + errno_text();
             return false;
         }
         if (n == 0) {
-            *cause = "mpv closed the connection before its reply";
+            *cause = "read from mpv: connection closed";
             return false;
         }
         conn->pending.append(buffer, static_cast<std::size_t>(n));
@@ -584,7 +584,7 @@ bool await_replies(connection *conn, std::span<reply> replies, std::string *caus
             return false;
         }
         if (!parse_reply(line, &parsed)) {
-            *cause = "mpv sent a malformed reply";
+            *cause = "read from mpv: malformed reply";
             return false;
         }
         if (!parsed.has_request_id || parsed.request_id < 1 || static_cast<u64>(parsed.request_id) > replies.size()) {
@@ -619,20 +619,20 @@ bool status_exchange(connection *conn, mpv_status *out, std::string *cause) {
     } else if (title.error == "property unavailable") {
         out->has_title = false;
     } else {
-        *cause = "mpv replied to get_property media-title with " + title.error;
+        *cause = "mpv get_property media-title: unexpected reply: " + title.error;
         return false;
     }
 
     const reply &pause = replies[1];
     if (pause.error != SUCCESS || pause.kind != data_kind::boolean) {
-        *cause = "mpv replied to get_property pause with " + pause.error;
+        *cause = "mpv get_property pause: unexpected reply: " + pause.error;
         return false;
     }
     out->paused = pause.flag;
 
     reply &playlist = replies[2];
     if (playlist.error != SUCCESS || playlist.kind != data_kind::playlist) {
-        *cause = "mpv replied to get_property playlist with " + playlist.error;
+        *cause = "mpv get_property playlist: unexpected reply: " + playlist.error;
         return false;
     }
     out->playlist = std::move(playlist.playlist);
@@ -647,8 +647,7 @@ bool command_exchange(connection *conn, std::span<const std::string_view> args, 
         return false;
     }
     if (replies[0].error != SUCCESS) {
-        *cause =
-            "mpv replied to " + std::string{args.empty() ? std::string_view{} : args[0]} + " with " + replies[0].error;
+        *cause = "mpv " + std::string{args.empty() ? std::string_view{} : args[0]} + ": " + replies[0].error;
         return false;
     }
     return true;
@@ -706,7 +705,7 @@ mpv_ipc_result mpv_ipc_quit(const std::string &socket, u32 timeout_ms, std::stri
         ::close(fd);
         const steady_clock::time_point now = steady_clock::now();
         if (now >= deadline) {
-            *cause = "mpv still accepts connections " + std::to_string(timeout_ms) + " ms after quit";
+            *cause = "mpv quit: timeout (" + std::to_string(timeout_ms) + " ms)";
             return mpv_ipc_result::failed;
         }
         std::this_thread::sleep_for(std::min<steady_clock::duration>(QUIT_POLL_INTERVAL, deadline - now));

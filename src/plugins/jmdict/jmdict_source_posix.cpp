@@ -60,7 +60,7 @@ bool jmdict_source_parse(int fd, const std::atomic<bool> &stop, XML_Parser parse
 
     if (gz == nullptr) {
         failure->problem = jmdict_problem::unreadable;
-        failure->cause = "cannot open the decompressor";
+        failure->cause = "decompressor: initialization failed";
         ::close(copy);
         return false;
     }
@@ -91,7 +91,7 @@ bool jmdict_source_parse(int fd, const std::atomic<bool> &stop, XML_Parser parse
         total += static_cast<u64>(n);
         if (total > JMDICT_MAX_DOCUMENT) {
             failure->problem = jmdict_problem::too_large;
-            failure->cause = "more than 1 GiB decompressed";
+            failure->cause = "decompressed size too large (max 1 GiB)";
             return false;
         }
 
