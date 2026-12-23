@@ -31,11 +31,6 @@ function(kbd_launcher_generate_example_config target header)
         message(FATAL_ERROR "kbd-launcher: the example configuration contains ')${delimiter}\"', which ends its raw string literal")
     endif()
 
-    string(LENGTH "${text}" length)
-    if(length GREATER 16000)
-        message(FATAL_ERROR "kbd-launcher: the example configuration is ${length} bytes long, the limit of one string literal is 16000")
-    endif()
-
     set(source "${CMAKE_BINARY_DIR}/kbd_launcher_generated/example_config.cpp")
     file(CONFIGURE OUTPUT "${source}" CONTENT [[
 #include "core/example_config.h"
