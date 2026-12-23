@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -67,6 +68,7 @@ struct mpv_state final {
     std::vector<std::string> random_prefix; // words
     std::vector<std::string> status_query;  // words
     u32 random_count = DEFAULT_RANDOM_COUNT;
+    u32 random_repeat_delay = 0;
     u32 timeout_ms = DEFAULT_TIMEOUT_MS;
     bool append_keeps_shown = true;
 
@@ -74,6 +76,8 @@ struct mpv_state final {
     std::vector<mpv_video> library; // in the configured order
     std::vector<u32> library_index; // mpv_library_index of library
     std::mt19937_64 random;
+    u64 random_generation = 0;
+    std::unordered_map<std::string_view, u64> random_shown;
     mpv_collator *collator = nullptr; // with the collate order only
 #ifdef KBD_LAUNCHER_MPV_THUMBNAILS
     mpv_thumbs *thumbs = nullptr;
@@ -181,6 +185,10 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, mpv_state *s, s
     s->status_query = read_words(host, instance, "status_query", "mpv");
 
     if (!str_setting_int(host, instance, "random_count", 1, &s->random_count, error)) {
+        return false;
+    }
+
+    if (!str_setting_int(host, instance, "random_repeat_delay", 0, &s->random_repeat_delay, error)) {
         return false;
     }
 
@@ -562,11 +570,19 @@ void query_random(mpv_state *s, u64 generation, std::string_view filter, std::st
         }
     }
 
+    const u64 current = s->random_generation + 1;
+    const auto available_end = std::partition(matched.begin(), matched.end(), [s, current](const mpv_video *video) {
+        const auto shown = s->random_shown.find(mpv_video_filename(*video));
+        return shown == s->random_shown.end() || current - shown->second > s->random_repeat_delay;
+    });
+    const std::size_t available = static_cast<std::size_t>(available_end - matched.begin());
+
     const std::size_t count = std::min<std::size_t>({matched.size(), s->random_count, cap});
     std::vector<const mpv_video *> selected;
     std::unordered_set<std::string_view> filenames;
     for (std::size_t i = 0; i < matched.size() && selected.size() < count; ++i) {
-        std::uniform_int_distribution<std::size_t> pick{i, matched.size() - 1};
+        const std::size_t end = i < available ? available : matched.size();
+        std::uniform_int_distribution<std::size_t> pick{i, end - 1};
         std::swap(matched[i], matched[pick(s->random)]);
         if (filenames.insert(mpv_video_filename(*matched[i])).second) {
             selected.push_back(matched[i]);
@@ -574,6 +590,15 @@ void query_random(mpv_state *s, u64 generation, std::string_view filter, std::st
     }
 
     push_videos(*s, generation, selected, query);
+
+    if (s->random_repeat_delay == 0 || s->host->is_canceled(s->instance, generation)) {
+        return;
+    }
+
+    s->random_generation = current;
+    for (const mpv_video *video : selected) {
+        s->random_shown[mpv_video_filename(*video)] = current;
+    }
 }
 
 // replaces a running mpv with a new one through the follow-up spawn

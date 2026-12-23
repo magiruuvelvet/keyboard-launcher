@@ -45,6 +45,9 @@
       # number of random videos per query
       #random_count: 12
 
+      # number of random queries before a video can appear again
+      #random_repeat_delay: 0
+
       # maximum duration of a request to mpv in milliseconds
       #timeout_ms: 200
 

@@ -57,6 +57,7 @@ The plugin searches a video library, selects random videos from it and plays vid
 | `player` | `mpv` | Player argv prefix. |
 | `random_prefix` | `mpv random` | Leading words that select random mode. |
 | `random_count` | 12 | Maximum number of videos per random query, each with a different filename. |
+| `random_repeat_delay` | 0 | Number of random generations that exclude a shown video from the draw, 0 to disable (section 3.2). |
 | `status_query` | `mpv` | Words that select status mode. |
 | `timeout_ms` | 200 | Deadline for one IPC exchange. |
 | `append_keeps_shown` | `true` | "Add to playlist" returns "keep results" instead of "hide". |
@@ -75,6 +76,9 @@ The instance triggers on `any`. The plugin splits the query on ASCII whitespace 
 
 - Status mode applies when the words equal the words of `status_query`. It shows the status item and the playlist (section 3.4) without search results. When mpv is unreachable, it shows only a plugin diagnostic (section 2.4).
 - Random mode applies when the leading words equal the words of `random_prefix`. The remaining words filter the candidates. Each generation draws matching files uniformly without replacement and skips a file if the selection already contains the same filename in another directory. The comparison is bytewise and includes the extension. The draw ends at `random_count` items or when no matching files remain. The plugin pushes the items in draw order.
+- With a `random_repeat_delay` of N > 0, the plugin counts random generations and marks the filename of each pushed video with the current count. The mark excludes all files with this filename from the draw in the next N random generations. If the plugin pushes the filename again, the new count replaces the old one.
+- If the files without an active mark don't fill the selection, the plugin draws the remaining items uniformly from the excluded matching files. These videos repeat before N generations pass.
+- All filter words share one count. A random query increases the count if its generation is still current after the push, also without matching files. Canceled queries, failed library scans and the other modes don't change the count or the marks. The marks exist only in memory for the instance's lifetime.
 - Search mode applies otherwise. Every word filters the library, and `order` defines the order of the results.
 - `bytewise` orders by relative path bytewise.
 - `filesystem` uses the scan order. A directory's files come in the order of the filesystem listing, then the contents of each subdirectory in listing order. The order can change when the directory contents change.

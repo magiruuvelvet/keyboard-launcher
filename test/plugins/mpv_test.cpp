@@ -449,6 +449,56 @@ TEST_CASE("mpv: random mode", "[plugins][mpv]") {
     }
 }
 
+TEST_CASE("mpv: random repeat delay", "[plugins][mpv]") {
+    mpv_fixture f{"a1.mkv", "a2.mkv", "b1.mkv", "b2.mkv", "b3.mkv", "c1.mkv"};
+    f.rec.settings.emplace_back("random_repeat_delay", "1");
+    const auto query_keys = [&f](test_plugin_session *session, std::string_view query) {
+        f.rec.items.clear();
+        test_session_query(session, query);
+        const std::vector<std::string> keys = keys_of(f.rec);
+        return std::set<std::string>(keys.begin(), keys.end());
+    };
+
+    SECTION("excludes a shown video for the configured number of generations") {
+        f.rec.settings.emplace_back("random_count", "3");
+        test_plugin_session session{&f.rec};
+        const std::set<std::string> first = query_keys(&session, "mpv random");
+        const std::set<std::string> second = query_keys(&session, "mpv random");
+        const std::set<std::string> third = query_keys(&session, "mpv random");
+        CHECK(first.size() == 3);
+        CHECK(second.size() == 3);
+        for (const std::string &key : second) {
+            CHECK_FALSE(first.contains(key));
+        }
+        CHECK(third == first);
+    }
+    SECTION("excluded videos fill the selection after all other videos") {
+        f.rec.settings.emplace_back("random_count", "4");
+        test_plugin_session session{&f.rec};
+        std::set<std::string> shown = query_keys(&session, "mpv random");
+        const std::set<std::string> second = query_keys(&session, "mpv random");
+        CHECK(second.size() == 4);
+        shown.insert(second.begin(), second.end());
+        CHECK(shown.size() == 6);
+    }
+    SECTION("applies to all files with the same filename") {
+        for (const std::string_view file : {"x/clip.mkv", "y/clip.mkv", "clip 2.mkv"}) {
+            f.add(file);
+        }
+        f.rec.settings.emplace_back("random_count", "1");
+        test_plugin_session session{&f.rec};
+        std::string previous;
+        for (u32 i = 0; i < 20; ++i) {
+            const std::set<std::string> keys = query_keys(&session, "mpv random clip");
+            REQUIRE(keys.size() == 1);
+            const std::string &key = *keys.begin();
+            const std::string filename = key.substr(key.rfind('/') + 1);
+            CHECK(filename != previous);
+            previous = filename;
+        }
+    }
+}
+
 TEST_CASE("mpv: library diagnostics", "[plugins][mpv]") {
     SECTION("no extensions") {
         mpv_fixture f{"a.mkv"};
@@ -487,6 +537,7 @@ TEST_CASE("mpv: settings that fail create", "[plugins][mpv]") {
     CHECK_FALSE(create_fails(with("random_count", "2147483647")));
     CHECK(create_fails(with("random_count", "0")));
     CHECK(create_fails(with("random_count", "12x")));
+    CHECK_FALSE(create_fails(with("random_repeat_delay", "0")));
     CHECK(create_fails(with("timeout_ms", "2147483648")));
     CHECK(create_fails(with("timeout_ms", "")));
     CHECK_FALSE(create_fails(with("hide_dot_directories", "true")));
