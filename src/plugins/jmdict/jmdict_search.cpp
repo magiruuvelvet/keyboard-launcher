@@ -43,14 +43,12 @@ u32 latin_tier(fold_tier tier) {
     }
 }
 
-// one deinflected match of a term: the entry and the candidate that reached it
 struct deinflected final {
     u32 entry = 0;
     u32 length = 0;
     const std::vector<u8> *labels = nullptr;
 };
 
-// the entries the candidates reach, sorted by entry, the first candidate per entry kept
 std::vector<deinflected> deinflected_entries(const jmdict_words &w, const std::vector<jmdict_candidate> &candidates) {
     std::vector<deinflected> out;
     for (const jmdict_candidate &candidate : candidates) {
@@ -84,9 +82,11 @@ std::vector<deinflected> deinflected_entries(const jmdict_words &w, const std::v
 }
 
 struct word_rank final {
+    const jmdict_words *words = nullptr;
     u32 entry = 0;
     u32 japanese = 0;
     u32 latin = 0;
+    u32 name = 0;
     u32 uncommon = 0;
     u32 sense = 0;
     u32 gloss = 0;
@@ -102,6 +102,9 @@ bool rank_before(const word_rank &a, const word_rank &b) {
     }
     if (a.latin != b.latin) {
         return a.latin < b.latin;
+    }
+    if (a.name != b.name) {
+        return a.name < b.name;
     }
     if (a.uncommon != b.uncommon) {
         return a.uncommon < b.uncommon;
@@ -121,11 +124,11 @@ bool rank_before(const word_rank &a, const word_rank &b) {
     return a.sequence < b.sequence;
 }
 
-bool has_codes(const jmdict_words &w, const jmdict_entry &entry, const jmdict_search_request &request) {
-    if (request.common_only && (entry.flags & JMDICT_ENTRY_COMMON) == 0) {
+bool has_codes(const jmdict_words &w, const jmdict_entry &entry, const std::vector<u32> &codes, bool common_only) {
+    if (common_only && (entry.flags & JMDICT_ENTRY_COMMON) == 0) {
         return false;
     }
-    for (const u32 code : request.codes) {
+    for (const u32 code : codes) {
         bool found = false;
         for (u32 i = 0; i < entry.code_count && !found; ++i) {
             found = w.entry_codes[entry.code_first + i] == code;
@@ -137,9 +140,6 @@ bool has_codes(const jmdict_words &w, const jmdict_entry &entry, const jmdict_se
     return true;
 }
 
-// calls fn with the record and the corpus offset of every occurrence of term, in corpus order.
-// memmem, POSIX since 2024, keeps short terms fast whose first byte is common, such as the UTF-8
-// lead bytes of kana, where a first-byte search stops at nearly every character
 template<typename F>
 void each_occurrence(const jmdict_corpus &corpus, std::string_view term, F fn) {
     if (term.empty()) {
@@ -177,7 +177,7 @@ std::vector<u8> key_tiers(const jmdict_words &w, std::string_view term) {
     return tiers;
 }
 
-// the best tier of a folded term in each gloss, whole-gloss equality aside
+// the best tier of a folded term in each gloss
 std::vector<u8> gloss_tiers(const jmdict_words &w, std::string_view term) {
     std::vector<u8> tiers(w.glosses.size(), ABSENT);
     const jmdict_corpus &corpus = w.gloss_corpus;
@@ -203,8 +203,8 @@ void japanese_tier(
     }
 }
 
-// the worst tier over the terms, each at its best gloss, and the sense and gloss of the best
-// gloss. a gloss ranks by the worst tier of the terms in it
+// the worst tier over the terms, each at its best gloss, and the sense and gloss of the best gloss
+// a gloss ranks by the worst tier of the terms in it
 u32 latin_rank(
     const jmdict_words &w, const jmdict_entry &entry, const std::vector<std::vector<u8>> &tiers,
     std::string_view joined, std::vector<u32> *best, u32 *sense_index, u32 *gloss_index) {
@@ -236,17 +236,15 @@ u32 latin_rank(
     return *std::max_element(best->begin(), best->end());
 }
 
-bool search_words(
-    const jmdict_words &w, const jmdict_search_request &request, u32 cap, const jmdict_cancel &cancel,
-    std::vector<jmdict_word_hit> *out) {
-    std::vector<std::vector<jmdict_candidate>> candidates(request.japanese_hira.size());
-    std::vector<std::vector<deinflected>> reached(request.japanese_hira.size());
+bool rank_words(
+    const jmdict_words &w, bool names, const jmdict_search_request &request,
+    const std::vector<std::vector<jmdict_candidate>> &candidates, const jmdict_cancel &cancel,
+    std::vector<word_rank> *ranks) {
+    const std::vector<u32> &codes = names ? request.name_codes : request.word_codes;
+    std::vector<std::vector<deinflected>> reached;
     std::vector<std::vector<u8>> japanese_tiers;
     for (std::size_t t = 0; t < request.japanese_hira.size(); ++t) {
-        if (jmdict_ends_in_kana(request.japanese_hira[t])) {
-            candidates[t] = jmdict_deinflect(request.japanese_hira[t]);
-            reached[t] = deinflected_entries(w, candidates[t]);
-        }
+        reached.push_back(deinflected_entries(w, candidates[t]));
         japanese_tiers.push_back(key_tiers(w, request.japanese_hira[t]));
     }
     std::vector<std::vector<u8>> latin_tiers;
@@ -264,17 +262,18 @@ bool search_words(
         joined.append(term);
     }
 
-    std::vector<word_rank> ranks;
     std::vector<u32> best;
     for (u32 e = 0; e < w.entries.size(); ++e) {
         if (e % CANCEL_CHECK_INTERVAL == 0 && cancel.canceled()) {
             return false;
         }
         const jmdict_entry &entry = w.entries[e];
-        if (!has_codes(w, entry, request)) {
+        if (!has_codes(w, entry, codes, request.common_only)) {
             continue;
         }
         word_rank rank;
+        rank.words = &w;
+        rank.name = names ? 1 : 0;
         rank.entry = e;
         bool matched = true;
         for (std::size_t t = 0; t < request.japanese_hira.size() && matched; ++t) {
@@ -310,13 +309,51 @@ bool search_words(
         rank.uncommon = (entry.flags & JMDICT_ENTRY_COMMON) != 0 ? 0 : 1;
         rank.band = entry.band;
         rank.sequence = entry.sequence;
-        ranks.push_back(rank);
+        ranks->push_back(rank);
+    }
+    return true;
+}
+
+void remove_shared_names(std::vector<word_rank> *ranks, std::size_t word_count) {
+    std::vector<u32> sequences;
+    for (std::size_t i = 0; i < word_count; ++i) {
+        sequences.push_back((*ranks)[i].sequence);
+    }
+    std::sort(sequences.begin(), sequences.end());
+    const auto names = ranks->begin() + static_cast<std::ptrdiff_t>(word_count);
+    const auto end = std::remove_if(names, ranks->end(), [&sequences](const word_rank &rank) {
+        return std::binary_search(sequences.begin(), sequences.end(), rank.sequence);
+    });
+    ranks->erase(end, ranks->end());
+}
+
+bool search_words(
+    const jmdict_search_request &request, u32 cap, const jmdict_cancel &cancel, std::vector<jmdict_word_hit> *out) {
+    std::vector<std::vector<jmdict_candidate>> candidates(request.japanese_hira.size());
+    for (std::size_t t = 0; t < request.japanese_hira.size(); ++t) {
+        if (jmdict_ends_in_kana(request.japanese_hira[t])) {
+            candidates[t] = jmdict_deinflect(request.japanese_hira[t]);
+        }
+    }
+
+    std::vector<word_rank> ranks;
+    if (request.words != nullptr && !rank_words(*request.words, false, request, candidates, cancel, &ranks)) {
+        return false;
+    }
+    const std::size_t word_count = ranks.size();
+    if (request.names != nullptr) {
+        if (!rank_words(*request.names, true, request, candidates, cancel, &ranks)) {
+            return false;
+        }
+        remove_shared_names(&ranks, word_count);
     }
 
     const std::size_t count = std::min<std::size_t>(cap, ranks.size());
     std::partial_sort(ranks.begin(), ranks.begin() + static_cast<std::ptrdiff_t>(count), ranks.end(), rank_before);
     for (std::size_t i = 0; i < count; ++i) {
         jmdict_word_hit hit;
+        hit.words = ranks[i].words;
+        hit.is_name = ranks[i].name != 0;
         hit.entry = ranks[i].entry;
         if (ranks[i].japanese == JAPANESE_DEINFLECTED && ranks[i].labels != nullptr) {
             hit.labels = *ranks[i].labels;
@@ -439,20 +476,18 @@ void search_kanji(
 
 } // namespace
 
-bool jmdict_search(
-    const jmdict_words *words, const jmdict_kanjidic *kanjidic, const jmdict_search_request &request,
-    const jmdict_cancel &cancel, jmdict_search_result *result) {
+bool jmdict_search(const jmdict_search_request &request, const jmdict_cancel &cancel, jmdict_search_result *result) {
     std::vector<u32> typed;
     std::vector<kanji_rank> hits;
-    if (kanjidic != nullptr && request.kanji) {
-        search_kanji(*kanjidic, request, &typed, &hits);
+    if (request.kanjidic != nullptr) {
+        search_kanji(*request.kanjidic, request, &typed, &hits);
     }
     if (cancel.canceled()) {
         return false;
     }
 
     const u32 shown_typed = std::min<u32>(static_cast<u32>(typed.size()), request.cap);
-    if (words != nullptr && !search_words(*words, request, request.cap - shown_typed, cancel, &result->words)) {
+    if (!search_words(request, request.cap - shown_typed, cancel, &result->words)) {
         return false;
     }
 

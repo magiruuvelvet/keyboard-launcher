@@ -11,15 +11,18 @@
         pattern: "ja(?:\\s+(.*))?"
         completion: "ja "
     settings:
-      # dictionary files, gzip or uncompressed XML, at least one of the two is mandatory
+      # dictionary files, gzip or uncompressed XML, at least one is mandatory
       # "jmdict" contains words: https://www.edrdg.org/pub/Nihongo/JMdict.gz
+      # "jmnedict" contains names: https://www.edrdg.org/pub/Nihongo/JMnedict.xml.gz
+      # names match only with a name code, for example "ja (surname) 田中"
       # "kanjidic" contains kanji: https://www.edrdg.org/kanjidic/kanjidic2.xml.gz
       jmdict: "~/.local/share/edrdg/JMdict.gz"
+      #jmnedict: "~/.local/share/edrdg/JMnedict.xml.gz"
       kanjidic: "~/.local/share/edrdg/kanjidic2.xml.gz"
 
       # languages of the meanings in order of preference, English is always the last fallback
       # the default is the top-level "language" setting
       #languages: ["de", "en"]
 
-      # icon of word results, kanji results show the kanji
+      # icon of word results, name results show 名, kanji results show the kanji
       #icon: "accessories-dictionary"

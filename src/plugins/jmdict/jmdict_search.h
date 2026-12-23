@@ -9,19 +9,22 @@
 #include <string_view>
 #include <vector>
 
-// the search terms of one query, required codes resolved to code ids
 struct jmdict_search_request final {
+    const jmdict_words *words = nullptr;
+    const jmdict_words *names = nullptr;
+    const jmdict_kanjidic *kanjidic = nullptr;
     std::vector<std::string> japanese;      // as typed
     std::vector<std::string> japanese_hira; // katakana mapped to hiragana
     std::vector<std::string> latin;         // folded
-    std::vector<u32> codes;
+    std::vector<u32> word_codes;
+    std::vector<u32> name_codes;
     bool common_only = false;
-    bool kanji = true; // false with a code filter
     u32 cap = 0;
 };
 
-// labels are the deinflection labels of a deinflected match, innermost first
 struct jmdict_word_hit final {
+    const jmdict_words *words = nullptr;
+    bool is_name = false;
     u32 entry = 0;
     std::vector<u8> labels;
 };
@@ -42,7 +45,4 @@ struct jmdict_cancel final {
     }
 };
 
-// words or kanjidic may be null. false when the generation was canceled
-bool jmdict_search(
-    const jmdict_words *words, const jmdict_kanjidic *kanjidic, const jmdict_search_request &request,
-    const jmdict_cancel &cancel, jmdict_search_result *result);
+bool jmdict_search(const jmdict_search_request &request, const jmdict_cancel &cancel, jmdict_search_result *result);

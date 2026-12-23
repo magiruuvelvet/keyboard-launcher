@@ -14,8 +14,7 @@ struct language_codes final {
     std::string_view terminology;   // ISO 639-2/T, equal to /B for most languages
 };
 
-// the languages of JMdict and KANJIDIC2 glosses and meanings, plus every language whose /B and /T
-// codes differ, which lets a three-letter tag in either form find its JMdict code
+// the languages of JMdict and KANJIDIC2 glosses and meanings
 constexpr language_codes LANGUAGES[] = {
     {"af", "afr", "afr"},
     {"ar", "ara", "ara"},

@@ -10,5 +10,5 @@ struct jmdict_languages final {
 };
 
 // maps BCP 47 tags in order of preference by their primary subtag, duplicates dropped and English
-// appended unless present. a subtag without a known code stays as given, which finds no data
+// appended unless present. a subtag without a registered code stays as-is, which finds no data.
 jmdict_languages jmdict_resolve_languages(std::span<const std::string> tags);

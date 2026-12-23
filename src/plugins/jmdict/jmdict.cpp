@@ -24,6 +24,7 @@ namespace {
 
 constexpr std::string_view DEFAULT_ICON = "accessories-dictionary";
 constexpr std::string_view COMMON_CODE = "P";
+constexpr std::string_view NAME_IMAGE = "名";
 constexpr u32 MAX_ITEM_ACTIONS = 4;
 
 struct jmdict_state final {
@@ -32,12 +33,13 @@ struct jmdict_state final {
     std::string image;
     u32 image_kind = KBL_IMAGE_ICON;
     bool has_words = false;
+    bool has_names = false;
     bool has_kanjidic = false;
     jmdict_build words;
+    jmdict_build names;
     jmdict_build kanjidic;
 };
 
-// the strings an item points into. items are built only after every entry has its final place
 struct item_storage final {
     std::string key;
     std::string title;
@@ -129,32 +131,27 @@ void report_failure(const jmdict_state &s, const jmdict_build &build, u64 genera
     str_diagnostic(s.host, s.instance, generation, text, args);
 }
 
-// the sources' indexes for this query. a failed build is reported and started again
 struct sources final {
     const jmdict_words *words = nullptr;
+    const jmdict_words *names = nullptr;
     const jmdict_kanjidic *kanjidic = nullptr;
     bool words_loading = false;
-    bool loading = false;
+    bool names_loading = false;
+    bool kanjidic_loading = false;
 };
 
-void check_build(jmdict_state *s, jmdict_build *build, u64 generation, sources *out) {
+bool check_build(const jmdict_state &s, jmdict_build *build, u64 generation, bool *loading) {
     switch (build->state.load(std::memory_order_acquire)) {
         case JMDICT_BUILD_READY:
-            if (build->kind == JMDICT_SOURCE_WORDS) {
-                out->words = build->words.get();
-            } else {
-                out->kanjidic = build->kanjidic.get();
-            }
-            break;
+            return true;
         case JMDICT_BUILD_FAILED:
-            report_failure(*s, *build, generation);
+            report_failure(s, *build, generation);
             jmdict_build_restart(build);
-            break;
+            return false;
         case JMDICT_BUILD_RUNNING:
         default:
-            out->loading = true;
-            out->words_loading = out->words_loading || build->kind == JMDICT_SOURCE_WORDS;
-            break;
+            *loading = true;
+            return false;
     }
 }
 
@@ -162,24 +159,39 @@ struct help_code final {
     std::string_view name;
     std::string_view description;
     u32 entries = 0;
+    bool in_names = false;
 };
 
-// the codes with the P pseudo-code among them, by entries then name
-std::vector<help_code> help_codes(const jmdict_words &w, std::string_view common_description) {
-    std::vector<help_code> codes;
-    for (const jmdict_code &code : w.codes) {
-        codes.push_back(help_code{jmdict_text(w.pool, code.name), jmdict_text(w.pool, code.description), code.entries});
+std::vector<help_code> help_codes(const sources &src, std::string_view common_description) {
+    const u32 common_entries = src.words != nullptr ? src.words->common_entries : 0;
+    std::vector<help_code> codes{help_code{COMMON_CODE, common_description, common_entries, false}};
+    for (const jmdict_words *w : {src.words, src.names}) {
+        if (w == nullptr) {
+            continue;
+        }
+        const bool in_names = w == src.names;
+        for (const jmdict_code &code : w->codes) {
+            const std::string_view name = jmdict_text(w->pool, code.name);
+            const auto known = std::find_if(codes.begin(), codes.end(), [name](const help_code &c) {
+                return c.name == name;
+            });
+            if (known != codes.end()) {
+                known->entries += code.entries;
+                known->in_names = known->in_names || in_names;
+            } else {
+                codes.push_back(help_code{name, jmdict_text(w->pool, code.description), code.entries, in_names});
+            }
+        }
     }
-    const help_code common{COMMON_CODE, common_description, w.common_entries};
-    const auto at = std::find_if(codes.begin(), codes.end(), [&common](const help_code &c) {
-        return c.entries < common.entries || (c.entries == common.entries && c.name > common.name);
+    std::sort(codes.begin(), codes.end(), [](const help_code &a, const help_code &b) {
+        if (a.in_names != b.in_names) {
+            return b.in_names;
+        }
+        return a.entries != b.entries ? a.entries > b.entries : a.name < b.name;
     });
-    codes.insert(at, common);
     return codes;
 }
 
-// the query text a code item completes to, before its group, or nullopt when the capture can't
-// be located in the query
 std::optional<std::string> completion_base(const kbl_match &match, const jmdict_query &q) {
     const std::string_view full = str_view(match.captures[0]);
     const bool captured = match.capture_count > 1 && match.capture_set[1];
@@ -196,8 +208,9 @@ std::optional<std::string> completion_base(const kbl_match &match, const jmdict_
 }
 
 void push_help(
-    const jmdict_state &s, u64 generation, const kbl_match &match, const jmdict_query &q, const jmdict_words *w) {
+    const jmdict_state &s, u64 generation, const kbl_match &match, const jmdict_query &q, const sources &src) {
     const u32 cap = s.host->item_cap(s.instance);
+    const bool has_codes = src.words != nullptr || src.names != nullptr;
     std::vector<item_storage> items;
     if (cap == 0) {
         return;
@@ -205,16 +218,16 @@ void push_help(
     item_storage syntax;
     syntax.key = "/help";
     syntax.title = translate(s, "Type a word, reading or meaning to look up");
-    if (w != nullptr) {
+    if (has_codes) {
         syntax.subtitle = translate(s, "Groups such as (n,vs) filter by code, in any order");
     }
     items.push_back(std::move(syntax));
 
-    if (w != nullptr) {
+    if (has_codes) {
         const std::optional<std::string> base = completion_base(match, q);
-        // the codes point into it
         const std::string common_description = translate(s, "common word");
-        for (const help_code &code : help_codes(*w, common_description)) {
+        const std::string name_label = translate(s, "JMnedict name");
+        for (const help_code &code : help_codes(src, common_description)) {
             if (items.size() >= cap) {
                 break;
             }
@@ -231,40 +244,56 @@ void push_help(
             if (base.has_value()) {
                 item.completion = *base + item.title + " ";
             }
+            if (code.in_names) {
+                item.title.append(STR_SUBTITLE_SEPARATOR).append(name_label);
+                item.image = NAME_IMAGE;
+                item.image_kind = KBL_IMAGE_TEXT;
+            }
             items.push_back(std::move(item));
         }
     }
     push_items(s, generation, items);
 }
 
-// false after reporting the first unknown code
+bool add_code_id(const jmdict_words *w, std::string_view name, std::vector<u32> *ids) {
+    if (w == nullptr) {
+        return false;
+    }
+    for (u32 id = 0; id < w->codes.size(); ++id) {
+        if (jmdict_text(w->pool, w->codes[id].name) == name) {
+            ids->push_back(id);
+            return true;
+        }
+    }
+    return false;
+}
+
 bool resolve_codes(
-    const jmdict_state &s, u64 generation, const jmdict_query &q, const jmdict_words *w,
-    jmdict_search_request *request) {
+    const jmdict_state &s, u64 generation, const jmdict_query &q, const sources &src, jmdict_search_request *request) {
     bool known_all = true;
+    bool all_in_words = true;
+    bool all_in_names = true;
     for (const std::string &name : q.codes) {
         if (name == COMMON_CODE) {
             request->common_only = true;
             continue;
         }
-        bool known = false;
-        for (u32 id = 0; w != nullptr && id < w->codes.size() && !known; ++id) {
-            if (jmdict_text(w->pool, w->codes[id].name) == name) {
-                request->codes.push_back(id);
-                known = true;
-            }
-        }
-        if (!known) {
+        const bool in_words = add_code_id(src.words, name, &request->word_codes);
+        const bool in_names = add_code_id(src.names, name, &request->name_codes);
+        all_in_words = all_in_words && in_words;
+        all_in_names = all_in_names && in_names;
+        if (!in_words && !in_names) {
             const kbl_arg args[] = {{str_from("code"), str_from(name)}};
             str_diagnostic(s.host, s.instance, generation, "unknown code: {code}", args);
             known_all = false;
         }
     }
+    request->words = all_in_words ? src.words : nullptr;
+    request->names = all_in_names && !request->name_codes.empty() ? src.names : nullptr;
     return known_all;
 }
 
-void append_word_items(
-    const jmdict_state &s, const sources &src, const jmdict_search_result &result, std::vector<item_storage> *items) {
+void append_word_items(const jmdict_state &s, const jmdict_search_result &result, std::vector<item_storage> *items) {
     if (!result.words.empty()) {
         const std::string copy = translate(s, "Copy");
         const std::string copy_word = translate(s, "Copy word");
@@ -283,13 +312,18 @@ void append_word_items(
                 }
                 labels.append(text);
             }
-            const jmdict_word_texts texts = jmdict_format_word(*src.words, hit.entry, labels);
+            const jmdict_word_texts texts = jmdict_format_word(*hit.words, hit.entry, labels);
             item_storage item;
-            item.key = "/word/" + std::to_string(src.words->entries[hit.entry].sequence);
+            item.key = "/word/" + std::to_string(hit.words->entries[hit.entry].sequence);
             item.title = texts.title;
             item.subtitle = texts.subtitle;
-            item.image = s.image;
-            item.image_kind = s.image_kind;
+            if (hit.is_name) {
+                item.image = NAME_IMAGE;
+                item.image_kind = KBL_IMAGE_TEXT;
+            } else {
+                item.image = s.image;
+                item.image_kind = s.image_kind;
+            }
             const std::string full = texts.subtitle.empty() ? texts.title : texts.title + "\n" + texts.subtitle;
             item.add_copy(copy, full);
             item.add_copy(copy_word, texts.word);
@@ -358,9 +392,9 @@ void push_results(const jmdict_state &s, u64 generation, const sources &src, con
     items.reserve(result.words.size() + result.kanji.size());
     if (result.kanji_first) {
         append_kanji_items(s, src, result, &items);
-        append_word_items(s, src, result, &items);
+        append_word_items(s, result, &items);
     } else {
-        append_word_items(s, src, result, &items);
+        append_word_items(s, result, &items);
         append_kanji_items(s, src, result, &items);
     }
     push_items(s, generation, items);
@@ -383,11 +417,13 @@ bool jmdict_create(const kbl_host *host, kbl_instance *instance, void **state) {
     }
 
     s->words.path = str_setting_path(host, instance, "jmdict");
+    s->names.path = str_setting_path(host, instance, "jmnedict");
     s->kanjidic.path = str_setting_path(host, instance, "kanjidic");
     s->has_words = !s->words.path.empty();
+    s->has_names = !s->names.path.empty();
     s->has_kanjidic = !s->kanjidic.path.empty();
-    if (!s->has_words && !s->has_kanjidic) {
-        host->log(instance, str_from("jmdict, kanjidic: missing or invalid path"));
+    if (!s->has_words && !s->has_names && !s->has_kanjidic) {
+        host->log(instance, str_from("jmdict, jmnedict, kanjidic: missing or invalid path"));
         delete s;
         return false;
     }
@@ -407,18 +443,24 @@ bool jmdict_create(const kbl_host *host, kbl_instance *instance, void **state) {
 
     s->words.kind = JMDICT_SOURCE_WORDS;
     s->words.languages = languages.jmdict;
+    s->names.kind = JMDICT_SOURCE_NAMES;
+    s->names.languages = languages.jmdict;
     s->kanjidic.kind = JMDICT_SOURCE_KANJIDIC;
     s->kanjidic.languages = languages.kanjidic;
-    for (jmdict_build *build : {&s->words, &s->kanjidic}) {
+    if (!private_dir.empty()) {
+        s->words.cache_path = str_path_join(private_dir, "jmdict.index");
+        s->names.cache_path = str_path_join(private_dir, "jmnedict.index");
+        s->kanjidic.cache_path = str_path_join(private_dir, "kanjidic.index");
+    }
+    for (jmdict_build *build : {&s->words, &s->names, &s->kanjidic}) {
         build->host = host;
         build->instance = instance;
-        if (!private_dir.empty()) {
-            build->cache_path =
-                str_path_join(private_dir, build->kind == JMDICT_SOURCE_WORDS ? "jmdict.index" : "kanjidic.index");
-        }
     }
     if (s->has_words) {
         jmdict_build_start(&s->words);
+    }
+    if (s->has_names) {
+        jmdict_build_start(&s->names);
     }
     if (s->has_kanjidic) {
         jmdict_build_start(&s->kanjidic);
@@ -431,6 +473,7 @@ bool jmdict_create(const kbl_host *host, kbl_instance *instance, void **state) {
 void jmdict_destroy(void *state) {
     jmdict_state *s = static_cast<jmdict_state *>(state);
     jmdict_build_stop(&s->words);
+    jmdict_build_stop(&s->names);
     jmdict_build_stop(&s->kanjidic);
     delete s;
 }
@@ -444,35 +487,39 @@ void jmdict_query_run(void *state, u64 generation, const kbl_match *match) {
     const jmdict_query q = jmdict_parse_query(capture);
 
     sources src;
-    if (s.has_words) {
-        check_build(&s, &s.words, generation, &src);
+    if (s.has_words && check_build(s, &s.words, generation, &src.words_loading)) {
+        src.words = s.words.words.get();
     }
-    if (s.has_kanjidic) {
-        check_build(&s, &s.kanjidic, generation, &src);
+    if (s.has_names && check_build(s, &s.names, generation, &src.names_loading)) {
+        src.names = s.names.words.get();
+    }
+    if (s.has_kanjidic && check_build(s, &s.kanjidic, generation, &src.kanjidic_loading)) {
+        src.kanjidic = s.kanjidic.kanjidic.get();
     }
 
     const std::vector<std::string_view> terms = jmdict_split_terms(q.search);
     if (terms.empty()) {
-        if (src.words_loading) {
+        if (src.words_loading || src.names_loading) {
             return;
         }
         jmdict_search_request ignored;
-        if (src.words != nullptr && !resolve_codes(s, generation, q, src.words, &ignored)) {
+        const bool has_codes = src.words != nullptr || src.names != nullptr;
+        if (has_codes && !resolve_codes(s, generation, q, src, &ignored)) {
             return;
         }
-        push_help(s, generation, *match, q, src.words);
+        push_help(s, generation, *match, q, src);
         return;
     }
-    if (src.loading) {
+    if (src.words_loading || src.kanjidic_loading || (src.names_loading && !q.codes.empty())) {
         str_diagnostic(s.host, s.instance, generation, "dictionary: loading");
         return;
     }
 
     jmdict_search_request request;
-    if (!resolve_codes(s, generation, q, src.words, &request)) {
+    if (!resolve_codes(s, generation, q, src, &request)) {
         return;
     }
-    request.kanji = q.codes.empty();
+    request.kanjidic = q.codes.empty() ? src.kanjidic : nullptr;
     request.cap = s.host->item_cap(s.instance);
     std::string folded;
     for (const std::string_view term : terms) {
@@ -487,7 +534,7 @@ void jmdict_query_run(void *state, u64 generation, const kbl_match *match) {
 
     const jmdict_cancel cancel{s.host, s.instance, generation};
     jmdict_search_result result;
-    if (!jmdict_search(src.words, src.kanjidic, request, cancel, &result)) {
+    if (!jmdict_search(request, cancel, &result)) {
         return;
     }
     push_results(s, generation, src, result);
@@ -502,7 +549,7 @@ constexpr kbl_plugin JMDICT_PLUGIN = [] {
     plugin.abi_version = KBL_ABI_VERSION;
     plugin.id = str_from("jmdict");
     plugin.name = str_from("JMdict dictionary");
-    plugin.description = str_from("Look up Japanese words in JMdict and kanji in KANJIDIC2");
+    plugin.description = str_from("Look up Japanese words in JMdict, names in JMnedict and Kanji in KANJIDIC2");
     plugin.create = jmdict_create;
     plugin.destroy = jmdict_destroy;
     plugin.query = jmdict_query_run;

@@ -19,7 +19,6 @@ bool japanese(char32_t c) {
     return kana(c) || uscript_hasScript(static_cast<UChar32>(c), USCRIPT_HAN);
 }
 
-// calls fn for each valid code point until it returns false. false when fn did
 template<typename F>
 bool each_code_point(std::string_view text, F fn) {
     std::size_t pos = 0;

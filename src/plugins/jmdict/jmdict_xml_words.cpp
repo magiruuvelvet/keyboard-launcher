@@ -30,6 +30,7 @@ enum element {
     ELEMENT_FIELD,
     ELEMENT_MISC,
     ELEMENT_DIAL,
+    ELEMENT_NAME_TYPE,
     ELEMENT_GLOSS,
 };
 
@@ -51,7 +52,9 @@ element element_of(std::string_view name) {
         {"field", ELEMENT_FIELD},
         {"misc", ELEMENT_MISC},
         {"dial", ELEMENT_DIAL},
+        {"name_type", ELEMENT_NAME_TYPE},
         {"gloss", ELEMENT_GLOSS},
+        {"trans_det", ELEMENT_GLOSS},
     };
 
     for (const entry &e : ELEMENTS) {
@@ -87,10 +90,11 @@ struct pending_entry final {
 
 struct words_parse final {
     XML_Parser parser = nullptr;
+    std::string_view root;
     std::span<const std::string> languages;
     std::vector<bool> language_seen;
     jmdict_words *out = nullptr;
-    std::string error; // a structural problem the parser can't see, which stopped it
+    std::string error;
 
     std::vector<std::string> entity_names;
     std::vector<std::string> entity_descriptions;
@@ -98,12 +102,12 @@ struct words_parse final {
 
     u32 depth = 0;
     pending_entry entry;
-    element leaf = ELEMENT_OTHER; // the element whose text or entity is being read
+    element leaf = ELEMENT_OTHER;
     u32 leaf_depth = 0;
     std::string text;
     std::string gloss_language;
 
-    std::string folded; // scratch
+    std::string folded;
 };
 
 void stop_with(words_parse *p, std::string error) {
@@ -195,7 +199,7 @@ void on_code(words_parse *p, element kind, std::string_view name) {
     }
 }
 
-// internal entity references in content arrive here unexpanded, as "&name;"
+// internal entity references in content appear here unexpanded, as "&name;"
 void on_default(void *data, const XML_Char *s, int len) {
     words_parse *p = static_cast<words_parse *>(data);
     const element kind = p->leaf;
@@ -205,7 +209,8 @@ void on_default(void *data, const XML_Char *s, int len) {
         kind != ELEMENT_POS &&
         kind != ELEMENT_FIELD &&
         kind != ELEMENT_MISC &&
-        kind != ELEMENT_DIAL) {
+        kind != ELEMENT_DIAL &&
+        kind != ELEMENT_NAME_TYPE) {
         return;
     }
 
@@ -239,8 +244,8 @@ void on_start(void *data, const XML_Char *name, const XML_Char **attributes) {
     const std::string_view tag = name;
 
     if (p->depth == 1) {
-        if (tag != "JMdict") {
-            stop_with(p, "root element: not JMdict: " + std::string{tag});
+        if (tag != p->root) {
+            stop_with(p, "root element: not " + std::string{p->root} + ": " + std::string{tag});
         }
         return;
     }
@@ -256,7 +261,7 @@ void on_start(void *data, const XML_Char *name, const XML_Char **attributes) {
         p->entry.keys.push_back(pending_key{{}, tag == "r_ele", false});
         return;
     }
-    if (tag == "sense") {
+    if (tag == "sense" || tag == "trans") {
         p->entry.senses.emplace_back();
         return;
     }
@@ -328,6 +333,7 @@ void on_end(void *data, const XML_Char *name) {
             case ELEMENT_FIELD:
             case ELEMENT_MISC:
             case ELEMENT_DIAL:
+            case ELEMENT_NAME_TYPE:
             case ELEMENT_OTHER:
             default:
                 break;
@@ -464,8 +470,8 @@ void finish_key_order(jmdict_words *w) {
 } // namespace
 
 bool jmdict_parse_words(
-    int fd, const std::atomic<bool> &stop, std::span<const std::string> languages, jmdict_words *words,
-    std::vector<std::string> *missing, jmdict_failure *failure) {
+    int fd, const std::atomic<bool> &stop, std::string_view root, std::span<const std::string> languages,
+    jmdict_words *words, std::vector<std::string> *missing, jmdict_failure *failure) {
     const XML_Parser parser = XML_ParserCreate("UTF-8");
 
     if (parser == nullptr) {
@@ -480,6 +486,7 @@ bool jmdict_parse_words(
 
     words_parse p;
     p.parser = parser;
+    p.root = root;
     p.languages = languages;
     p.language_seen.assign(languages.size(), false);
     p.out = words;

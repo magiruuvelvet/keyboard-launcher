@@ -6,14 +6,12 @@
 #include <atomic>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
-// both parse the document behind fd for the resolved languages, in order of preference, and fill
-// missing with the languages that have no data in it. false after filling failure
-
 bool jmdict_parse_words(
-    int fd, const std::atomic<bool> &stop, std::span<const std::string> languages, jmdict_words *words,
-    std::vector<std::string> *missing, jmdict_failure *failure);
+    int fd, const std::atomic<bool> &stop, std::string_view root, std::span<const std::string> languages,
+    jmdict_words *words, std::vector<std::string> *missing, jmdict_failure *failure);
 
 bool jmdict_parse_kanjidic(
     int fd, const std::atomic<bool> &stop, std::span<const std::string> languages, jmdict_kanjidic *kanjidic,

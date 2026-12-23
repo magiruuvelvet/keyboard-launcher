@@ -8,9 +8,6 @@
 #include <string_view>
 #include <vector>
 
-// both indexes keep their strings in one pool and refer to them by span. every record holds only
-// u32 fields, which makes a section's bytes on disk its vector's bytes in memory
-
 constexpr u32 JMDICT_INDEX_VERSION = 2;
 constexpr u32 JMDICT_NONE = 0xffffffff;
 
@@ -28,8 +25,6 @@ enum : u32 {
     JMDICT_KEY_SEARCH_ONLY = 2,
 };
 
-// keys, senses and codes are ranges of their sections. band is the lowest nfXX number or JMDICT_NONE,
-// classes the jmdict_class bits of the entry's pos codes
 struct jmdict_entry final {
     u32 sequence = 0;
     u32 flags = 0;
@@ -43,7 +38,6 @@ struct jmdict_entry final {
     u32 code_count = 0;
 };
 
-// match is the text with katakana mapped to hiragana. an entry's spellings come before its readings
 struct jmdict_key final {
     jmdict_span text;
     jmdict_span match;
@@ -58,8 +52,6 @@ struct jmdict_sense final {
     u32 code_count = 0;
 };
 
-// a gloss or a kanji meaning. folded is the text after simple case folding, whole the folded text
-// without parenthesized parts and with collapsed White_Space, for whole-gloss equality
 struct jmdict_gloss final {
     jmdict_span text;
     jmdict_span folded;
@@ -72,15 +64,11 @@ struct jmdict_code final {
     u32 entries = 0;
 };
 
-// records joined by '\n', which lets one substring search cover all of them. '\n' is a word
-// boundary like the record edges, and no search term contains it
 struct jmdict_corpus final {
     std::string text;
     std::vector<u32> starts; // the offset of each record
 };
 
-// senses hold only the shown language of each entry. codes are ordered by entries, most first, then
-// by name. key_order holds every key id, ordered bytewise by match form
 struct jmdict_words final {
     std::vector<jmdict_entry> entries;
     std::vector<jmdict_key> keys;
@@ -93,14 +81,13 @@ struct jmdict_words final {
     std::vector<char> pool;
     u32 common_entries = 0;
 
-    // derived by jmdict_words_prepare, never stored: the keys' match forms and the glosses'
-    // folded texts in section order
     jmdict_corpus key_corpus;
     jmdict_corpus gloss_corpus;
 };
 
-// strokes, grade, jlpt, frequency and radical are 0 when absent. on, kun and nanori are ranges of
-// readings, meanings a range of the shown language's meanings
+// strokes, grade, jlpt, frequency and radical are 0 when absent
+// on, kun and nanori are ranges of readings
+// meanings a range of the shown language's meanings
 struct jmdict_kanji final {
     u32 code_point = 0;
     jmdict_span literal;
@@ -133,7 +120,6 @@ struct jmdict_kanjidic final {
     std::vector<char> pool;
 };
 
-// what a cache file has to agree with, and what it carries besides the index
 struct jmdict_index_meta final {
     plugin_file_id source;
     std::vector<std::string> languages; // resolved, in order
@@ -153,8 +139,7 @@ void jmdict_words_prepare(jmdict_words *words);
 std::vector<u8> jmdict_words_serialize(const jmdict_index_meta &meta, const jmdict_words &words);
 std::vector<u8> jmdict_kanjidic_serialize(const jmdict_index_meta &meta, const jmdict_kanjidic &kanjidic);
 
-// false with the reason when bytes don't hold an intact index for expected's source and languages.
-// fills missing from the file
+// false with the reason when bytes don't contain an intact index for expected's source and languages
 bool jmdict_words_load(
     std::span<const u8> bytes, const jmdict_index_meta &expected, jmdict_words *words,
     std::vector<std::string> *missing, std::string *reason);

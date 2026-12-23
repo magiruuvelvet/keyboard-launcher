@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-// the JMdict word classes deinflection knows, as bits of jmdict_entry.classes
+// the JMdict word classes deinflection supports, as bits of jmdict_entry.classes
 enum : u32 {
     JMDICT_CLASS_V1 = 1u << 0,
     JMDICT_CLASS_V5ARU = 1u << 1,
@@ -55,21 +55,20 @@ enum : u8 {
     JMDICT_LABEL_COUNT,
 };
 
-// the class bit of a JMdict pos entity name, 0 for a class deinflection doesn't know. v1-s counts
-// as v1, whose rules cover all of its forms but the imperative
+// the class bit of a JMdict pos entity name
+// 0 for a class deinflection doesn't support
+// v1-s counts as v1, whose rules cover all of its forms but the imperative
 u32 jmdict_class_of(std::string_view pos);
 
 // the untranslated source text of a label
 std::string_view jmdict_label_text(u8 label);
 
-// form is a dictionary form of class, a single class bit. labels hold the undone rules, innermost
-// first
 struct jmdict_candidate final {
     std::string form;
     u32 word_class = 0;
     std::vector<u8> labels;
 };
 
-// the candidates of a hiragana term in breadth-first order, which puts shorter chains first. the
-// term itself is no candidate
+// the candidates of a hiragana term in breadth-first order, which puts shorter chains first
+// the term itself isn't a candidate
 std::vector<jmdict_candidate> jmdict_deinflect(std::string_view term);

@@ -34,6 +34,7 @@ constexpr std::string_view WORDS_HEAD = R"xml(<?xml version="1.0" encoding="UTF-
 <!ENTITY food "food, cooking">
 <!ENTITY biol "biology">
 <!ENTITY comp "computing">
+<!ENTITY surname "family or surname">
 ]>
 <JMdict>
 )xml";
@@ -462,6 +463,73 @@ TEST_CASE("jmdict: code groups filter entries", "[plugins][jmdict]") {
     CHECK(keys_of(f.rec) == std::vector<std::string>{"/word/1000"});
 }
 
+TEST_CASE("jmdict: JMnedict names match only with a name code", "[plugins][jmdict]") {
+    jmdict_fixture f;
+    const std::string names = paths_join(f.scratch.path, "JMnedict.xml");
+    test_write_file(f.words, words_document(R"xml(<entry><ent_seq>5001</ent_seq>
+<k_ele><keb>三田</keb></k_ele><r_ele><reb>みた</reb></r_ele>
+<sense><misc>&surname;</misc><gloss>Mita (JMdict)</gloss></sense>
+</entry>
+<entry><ent_seq>6000</ent_seq>
+<k_ele><keb>三田海岸</keb></k_ele><r_ele><reb>みたかいがん</reb></r_ele>
+<sense><pos>&n;</pos><misc>&surname;</misc><gloss>Mitakaigan</gloss></sense>
+</entry>
+)xml"));
+    test_write_file(names, R"xml(<?xml version="1.0"?>
+<!DOCTYPE JMnedict [
+<!ELEMENT JMnedict (entry*)>
+<!ENTITY masc "male given name or forename">
+<!ENTITY surname "family or surname">
+]>
+<JMnedict>
+<entry><ent_seq>5001</ent_seq>
+<k_ele><keb>三田</keb></k_ele><r_ele><reb>みた</reb></r_ele>
+<trans><name_type>&surname;</name_type><trans_det>Mita</trans_det></trans>
+</entry>
+<entry><ent_seq>5002</ent_seq>
+<k_ele><keb>見田</keb></k_ele><r_ele><reb>みた</reb><re_pri>spec1</re_pri></r_ele>
+<trans><name_type>&surname;</name_type><trans_det>Mita</trans_det></trans>
+</entry>
+<entry><ent_seq>5003</ent_seq>
+<k_ele><keb>三田村</keb></k_ele><r_ele><reb>みたむら</reb></r_ele>
+<trans><name_type>&surname;</name_type><trans_det>Mitamura</trans_det></trans>
+</entry>
+<entry><ent_seq>5004</ent_seq>
+<k_ele><keb>美太</keb></k_ele><r_ele><reb>みた</reb></r_ele>
+<trans><name_type>&masc;</name_type><trans_det>Mita</trans_det></trans>
+</entry>
+</JMnedict>
+)xml");
+    f.rec.settings.emplace_back("jmnedict", names);
+    test_plugin_session session{&f.rec};
+
+    query(&session, "(surname) みた");
+    CHECK(keys_of(f.rec) == std::vector<std::string>{"/word/5001", "/word/5002", "/word/6000", "/word/5003"});
+    CHECK(subtitle_of(f.rec, "/word/5001") == "(surname) Mita (JMdict)");
+    REQUIRE(f.rec.items.size() == 4);
+    CHECK(f.rec.items[0].image.ref == "accessories-dictionary");
+    CHECK(f.rec.items[1].image.kind == image_kind::text);
+    CHECK(f.rec.items[1].image.ref == "名");
+    query(&session, "みた");
+    CHECK(keys_of(f.rec) == std::vector<std::string>{"/word/5001", "/word/6000"});
+    query(&session, "(P) みた");
+    CHECK(f.rec.items.empty());
+    query(&session, "(P,surname) みた");
+    CHECK(keys_of(f.rec) == std::vector<std::string>{"/word/5002"});
+    query(&session, "(n,surname) みた");
+    CHECK(keys_of(f.rec) == std::vector<std::string>{"/word/6000"});
+    query(&session, "(masc) mita");
+    CHECK(keys_of(f.rec) == std::vector<std::string>{"/word/5004"});
+
+    query(&session, std::nullopt);
+    REQUIRE(keys_of(f.rec) == std::vector<std::string>{"/help", "/code/n", "/code/P", "/code/surname", "/code/masc"});
+    CHECK(f.rec.items[1].title == "(n)");
+    CHECK(f.rec.items[3].title == "(surname) \xC2\xB7 JMnedict name");
+    CHECK(f.rec.items[3].image.kind == image_kind::text);
+    CHECK(f.rec.items[3].image.ref == "名");
+    CHECK(f.rec.items[3].completion == "ja (surname) ");
+}
+
 TEST_CASE("jmdict: an unknown code reports a diagnostic and yields no items", "[plugins][jmdict]") {
     jmdict_fixture f;
     test_plugin_session session{&f.rec};
@@ -599,8 +667,6 @@ TEST_CASE("jmdict: kanji items show readings, meanings and details", "[plugins][
     CHECK(copied(f.rec.items[0]) == std::vector<std::string>{"乂 乂\n2 strokes" + dot + "radical 4", "乂"});
 }
 
-// the EDRDG releases are large and not part of the repository. place JMdict.gz and kanjidic2.xml.gz
-// in test/data/edrdg to run these
 TEST_CASE("jmdict: the EDRDG releases index and answer lookups", "[.][plugins][jmdict][edrdg]") {
     const test_scratch_dir scratch;
     test_recorder rec;
@@ -608,6 +674,7 @@ TEST_CASE("jmdict: the EDRDG releases index and answer lookups", "[.][plugins][j
     rec.private_dir = scratch.path;
     rec.settings = {
         {"jmdict", std::string{KBD_LAUNCHER_TEST_EDRDG_DIR} + "/JMdict.gz"},
+        {"jmnedict", std::string{KBD_LAUNCHER_TEST_EDRDG_DIR} + "/JMnedict.xml.gz"},
         {"kanjidic", std::string{KBD_LAUNCHER_TEST_EDRDG_DIR} + "/kanjidic2.xml.gz"},
     };
 
@@ -622,4 +689,8 @@ TEST_CASE("jmdict: the EDRDG releases index and answer lookups", "[.][plugins][j
     query(&session, "食");
     const std::vector<std::string> keys = keys_of(rec);
     CHECK(std::find(keys.begin(), keys.end(), "/kanji/食") != keys.end());
+    query(&session, "(surname) 田中");
+    REQUIRE(!rec.items.empty());
+    CHECK(rec.items[0].title == "田中 【たなか】");
+    CHECK(rec.diagnostics.empty());
 }

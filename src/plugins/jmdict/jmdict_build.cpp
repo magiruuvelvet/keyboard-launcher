@@ -30,7 +30,6 @@ void log_missing(const jmdict_build &b, const std::vector<std::string> &missing)
     }
 }
 
-// true when a valid cache took the build's place
 bool load_cache(jmdict_build *b, const jmdict_index_meta &meta) {
     if (b->cache_path.empty()) {
         return false;
@@ -51,7 +50,7 @@ bool load_cache(jmdict_build *b, const jmdict_index_meta &meta) {
 
     std::vector<std::string> missing;
     bool loaded = false;
-    if (b->kind == JMDICT_SOURCE_WORDS) {
+    if (b->kind != JMDICT_SOURCE_KANJIDIC) {
         std::unique_ptr<jmdict_words> words{new (std::nothrow) jmdict_words{}};
         loaded = words != nullptr && jmdict_words_load(bytes, meta, words.get(), &missing, &cause);
         if (loaded) {
@@ -73,10 +72,11 @@ bool load_cache(jmdict_build *b, const jmdict_index_meta &meta) {
 }
 
 bool parse(jmdict_build *b, int fd, jmdict_index_meta *meta) {
-    if (b->kind == JMDICT_SOURCE_WORDS) {
+    if (b->kind != JMDICT_SOURCE_KANJIDIC) {
+        const std::string_view root = b->kind == JMDICT_SOURCE_NAMES ? "JMnedict" : "JMdict";
         std::unique_ptr<jmdict_words> words{new (std::nothrow) jmdict_words{}};
         if (words == nullptr ||
-            !jmdict_parse_words(fd, b->stop, b->languages, words.get(), &meta->missing, &b->failure)) {
+            !jmdict_parse_words(fd, b->stop, root, b->languages, words.get(), &meta->missing, &b->failure)) {
             return false;
         }
         b->words = std::move(words);
@@ -96,8 +96,8 @@ void write_cache(const jmdict_build &b, const jmdict_index_meta &meta) {
     if (b.cache_path.empty()) {
         return;
     }
-    const std::vector<u8> bytes = b.kind == JMDICT_SOURCE_WORDS ? jmdict_words_serialize(meta, *b.words)
-                                                                : jmdict_kanjidic_serialize(meta, *b.kanjidic);
+    const std::vector<u8> bytes = b.kind != JMDICT_SOURCE_KANJIDIC ? jmdict_words_serialize(meta, *b.words)
+                                                                   : jmdict_kanjidic_serialize(meta, *b.kanjidic);
     std::string cause;
     if (!plugin_file_replace(b.cache_path, bytes, &cause)) {
         log(b, "index cache: " + cause);

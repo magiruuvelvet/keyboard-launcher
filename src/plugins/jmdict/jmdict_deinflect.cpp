@@ -186,7 +186,7 @@ void add_verb(std::vector<rule> *rules, const verb &v) {
     const std::string &d = v.dict;
     add(rules, v.continuative + "ます", d, TYPE_MASU, c, JMDICT_LABEL_POLITE);
     if (v.has_negative) {
-        // ない conjugates as an adjective, which carries its past and conditional
+        // ない conjugates as an adjective, which includes its past and conditional
         add(rules, v.negative + "ない", d, JMDICT_CLASS_ADJ_I, c, JMDICT_LABEL_NEGATIVE);
         add(rules, v.negative + "ないで", d, TYPE_ANY, c, JMDICT_LABEL_NEGATIVE_TE);
     }

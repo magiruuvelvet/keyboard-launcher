@@ -120,26 +120,29 @@ Shows the icon with the exact name from the query. This plugin doesn't have sett
 
 ### jmdict
 
-Looks up Japanese words in [JMdict](https://www.edrdg.org/dokuwiki/doku.php?id=wiki_index.php_jmdict-edict_dictionary_project) and Kanji in [KANJIDIC2](https://www.edrdg.org/dokuwiki/doku.php?id=wiki_index.php_kanjidic_project).
+Looks up Japanese words in [JMdict](https://www.edrdg.org/dokuwiki/doku.php?id=wiki_index.php_jmdict-edict_dictionary_project), names in JMnedict and Kanji in [KANJIDIC2](https://www.edrdg.org/dokuwiki/doku.php?id=wiki_index.php_kanjidic_project).
 
 - The search text is a spelling, a reading or a meaning.
 - Inflected verbs and adjectives also match their dictionary form.
-- A group of JMdict codes such as `(v1,P)` filters the words. An empty search text lists all available codes. These codes are provided by the JMdict XML file itself.
+- A group of JMdict codes such as `(v1,P)` filters the words. An empty search text lists all available codes. The JMdict and JMnedict XML files provide these codes.
+- JMnedict contains places, surnames, given names, people and organizations. Its entries match only with a name code, for example `(surname) 田中` or `(place) 銚子`.
 
-JMdict and KANJIDIC2 files aren't distributed with the application. Download them from:
+The dictionary files aren't distributed with the application. Download them from:
 - <https://www.edrdg.org/pub/Nihongo/JMdict.gz>
+- <https://www.edrdg.org/pub/Nihongo/JMnedict.xml.gz>
 - <https://www.edrdg.org/kanjidic/kanjidic2.xml.gz>
 
-This plugin requires at least 1 of these files. Downloading both files is recommended.
+This plugin requires at least 1 of these files. JMdict and KANJIDIC2 are recommended.
 
-The [Electronic Dictionary Research and Development Group](https://www.edrdg.org/) publishes both files under the [CC BY-SA 4.0 license](https://www.edrdg.org/edrdg/licence.html).
+The [Electronic Dictionary Research and Development Group](https://www.edrdg.org/) publishes these files under the [CC BY-SA 4.0 license](https://www.edrdg.org/edrdg/licence.html).
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `jmdict` | none | Path to the JMdict file, as gzip or uncompressed XML. |
+| `jmnedict` | none | Path to the JMnedict file, as gzip or uncompressed XML. |
 | `kanjidic` | none | Path to the KANJIDIC2 file, as gzip or uncompressed XML. |
 | `languages` | top-level `language` setting | Languages of the meanings in order of preference, as BCP 47 tags. English is always the last fallback. |
-| `icon` | `accessories-dictionary` | Icon of word results. Kanji results show the Kanji. |
+| `icon` | `accessories-dictionary` | Icon of word results. JMnedict results show `名`. Kanji results show the Kanji. |
 
 ### mpv
 

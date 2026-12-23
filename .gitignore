@@ -4,4 +4,5 @@ deps/
 # jmdict plugin test data
 # https://www.edrdg.org/kanjidic/kanjidic2.xml.gz
 # https://www.edrdg.org/pub/Nihongo/JMdict.gz
+# https://www.edrdg.org/pub/Nihongo/JMnedict.xml.gz
 /test/data/edrdg/

@@ -17,8 +17,8 @@ constexpr char KANJI_MAGIC[8] = {'K', 'B', 'L', 'J', 'M', 'K', 'N', 'J'};
 constexpr u32 BYTE_ORDER_TAG = 0x01020304;
 constexpr std::size_t ALIGNMENT = 8;
 
-// magic, byte order tag, version, source size, mtime seconds and nanoseconds, languages length,
-// missing length, payload size, payload CRC-32, reserved
+// magic, byte order tag, version, source size, mtime seconds and nanoseconds,
+// languages length, missing length, payload size, payload CRC-32, reserved
 constexpr std::size_t HEADER_SIZE = 8 + 4 + 4 + 8 + 8 + 8 + 4 + 4 + 8 + 4 + 4;
 
 std::string join(const std::vector<std::string> &parts) {
@@ -78,7 +78,6 @@ struct writer final {
         }
     }
 
-    // T holds only u32 fields or is a plain integer, which keeps sections free of padding bytes
     template<typename T>
     void section(const std::vector<T> &items) {
         static_assert(std::is_trivially_copyable_v<T> && alignof(T) <= ALIGNMENT);
@@ -114,7 +113,8 @@ struct reader final {
             this->ok = false;
             return {};
         }
-        // the file bytes hold UTF-8 text here, and char may alias any object representation
+
+        // the file bytes contain UTF-8 text
         const std::string_view out{reinterpret_cast<const char *>(this->bytes.data() + this->pos), length};
         this->pos += length;
         return out;

@@ -13,6 +13,7 @@
 
 enum jmdict_source_kind {
     JMDICT_SOURCE_WORDS,
+    JMDICT_SOURCE_NAMES,
     JMDICT_SOURCE_KANJIDIC,
 };
 
@@ -22,9 +23,6 @@ enum : u32 {
     JMDICT_BUILD_FAILED,
 };
 
-// one source's index, built on a plugin-owned thread. the thread writes words or kanjidic, or
-// failure, before it stores the state with release. the worker reads them only after loading a
-// ready or failed state with acquire, and joins a failed build before it starts the next
 struct jmdict_build final {
     jmdict_source_kind kind = JMDICT_SOURCE_WORDS;
     const kbl_host *host = nullptr;
@@ -41,11 +39,6 @@ struct jmdict_build final {
     jmdict_failure failure;
 };
 
-// starts a build whose source fields are set
 void jmdict_build_start(jmdict_build *build);
-
-// joins a failed build and starts it again
 void jmdict_build_restart(jmdict_build *build);
-
-// stops and joins the thread
 void jmdict_build_stop(jmdict_build *build);

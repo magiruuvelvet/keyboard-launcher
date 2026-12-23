@@ -4,8 +4,7 @@
 #include <string_view>
 #include <vector>
 
-// true when text holds a code point of the Han, Hiragana or Katakana script, Script_Extensions
-// included, which counts U+30FC and U+3005
+// true when text contains a code point of the Han, Hiragana or Katakana script
 bool jmdict_has_japanese(std::string_view text);
 
 // true when every code point of a non-empty text belongs to Hiragana or Katakana
