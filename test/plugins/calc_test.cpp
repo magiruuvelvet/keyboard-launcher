@@ -165,11 +165,13 @@ TEST_CASE("calc: exact values beyond the limits continue approximately", "[plugi
 TEST_CASE("calc: a unit lists every other unit of its kind", "[plugins][calc]") {
     const test_recorder rec = run("5 km");
     CHECK(rec.diagnostics.empty());
-    CHECK(keys_of(rec) == std::vector<std::string>{"m", "mm", "cm", "in", "ft", "yd", "mi", "nmi"});
+    CHECK(
+        keys_of(rec) ==
+        std::vector<std::string>{"nm", "um", "mm", "cm", "m", "in", "ft", "yd", "mi", "nmi", "au", "ly", "pc"});
     REQUIRE_FALSE(rec.items.empty());
-    CHECK(rec.items[0].title == "5000 m");
-    CHECK(rec.items[0].subtitle == "meter");
-    CHECK(rec.items[0].completion == "5000 m");
+    CHECK(rec.items[0].title == "5000000000000 nm");
+    CHECK(rec.items[0].subtitle == "nanometer");
+    CHECK(rec.items[0].completion == "5000000000000 nm");
 }
 
 TEST_CASE("calc: a target converts to one unit", "[plugins][calc]") {
@@ -198,10 +200,14 @@ TEST_CASE("calc: temperatures are absolute", "[plugins][calc]") {
     CHECK(item_for("0 K to C").completion == "(-273.15) C");
 }
 
-TEST_CASE("calc: radians go through pi", "[plugins][calc]") {
-    const result_item item = item_for("180 deg to rad");
-    CHECK(item.title.starts_with("3.14159265358979323846"));
-    CHECK(item.subtitle == "\xE2\x89\x88 radian");
+TEST_CASE("calc: radians and parsecs use pi", "[plugins][calc]") {
+    const result_item angle = item_for("180 deg to rad");
+    CHECK(angle.title.starts_with("3.14159265358979323846"));
+    CHECK(angle.subtitle == "\xE2\x89\x88 radian");
+
+    const result_item distance = item_for("1 pc to au");
+    CHECK(distance.title.starts_with("206264.806247096355"));
+    CHECK(distance.subtitle == "\xE2\x89\x88 astronomical unit");
 }
 
 TEST_CASE("calc: unknown or partial units yield nothing", "[plugins][calc]") {

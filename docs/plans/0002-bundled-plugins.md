@@ -473,7 +473,7 @@ The unit part has one of three forms. Whitespace sequences inside it count as on
 - Units match the symbols and aliases of section 8.6 exactly, including case.
 - A source or target that is not a unit of the set doesn't return items, since the user can still be typing it.
 - A source and target of different kinds, a base target after a source unit, and a unit target without a source report a plugin diagnostic and don't return items.
-- The expression's value is in the source unit. The plugin converts it through the kind's base unit. Conversion of an exact value returns an exact value, except for `rad`, since its conversion uses `pi`.
+- The expression's value is in the source unit. The plugin converts it through the kind's base unit. Conversion of an exact value returns an exact value, except for `rad` and `pc`, since their conversions use `pi`.
 - Temperatures are absolute values. `10 C to F` is `50`.
 
 A conversion item's title is the converted value, a space and the symbol, such as `0.3048 m` for `1 ft`.
@@ -486,22 +486,30 @@ A conversion item's title is the converted value, a space and the symbol, such a
 
 ### 8.6 Units
 
-The first unit of each kind is its base. Values are exact definitions in that base. Names are translated texts (section 2.3).
+The base of each kind is the unit with the value 1. The base for temperature is `K`. Values are exact definitions in that base. Names are translated texts (section 2.3).
+
+Related units, such as metric lengths, form a group. Units in a group are in ascending order of size. The groups of a kind are in ascending order of their smallest unit. Temperature units are in the order `K`, `C`, `F`.
 
 | Kind | Symbol (aliases) | Name | Value |
 |---|---|---|---|
-| Length | `m` | meter | 1 |
+| Length | `nm` | nanometer | 10^-9 |
+| | `um` | micrometer | 0.000001 |
 | | `mm` | millimeter | 0.001 |
 | | `cm` | centimeter | 0.01 |
+| | `m` | meter | 1 |
 | | `km` | kilometer | 1000 |
 | | `in` | inch | 0.0254 |
 | | `ft` | foot | 0.3048 |
 | | `yd` | yard | 0.9144 |
 | | `mi` | mile | 1609.344 |
 | | `nmi` | nautical mile | 1852 |
-| Mass | `kg` | kilogram | 1 |
+| | `au` | astronomical unit | 149597870700 |
+| | `ly` | light-year | 9460730472580800 |
+| | `pc` | parsec | 149597870700 × 648000/pi |
+| Mass | `ug` | microgram | 10^-9 |
 | | `mg` | milligram | 0.000001 |
 | | `g` | gram | 0.001 |
+| | `kg` | kilogram | 1 |
 | | `t` | tonne (metric) | 1000 |
 | | `oz` | ounce | 0.028349523125 |
 | | `lb` | pound | 0.45359237 |
@@ -509,65 +517,93 @@ The first unit of each kind is its base. Values are exact definitions in that ba
 | Temperature | `K` | kelvin | x |
 | | `C` (`degC`, `°C`) | degree Celsius | x + 273.15 |
 | | `F` (`degF`, `°F`) | degree Fahrenheit | (x + 459.67) × 5/9 |
-| Volume | `l` (`L`) | liter | 1 |
+| Volume | `ul` | microliter | 0.000001 |
 | | `ml` (`mL`) | milliliter | 0.001 |
+| | `cm^3` | cubic centimeter | 0.001 |
+| | `cl` | centiliter | 0.01 |
+| | `dl` | deciliter | 0.1 |
+| | `l` (`L`) | liter | 1 |
 | | `m^3` | cubic meter | 1000 |
-| | `gal` | US gallon | 3.785411784 |
-| | `imp gal` | imperial gallon | 4.54609 |
+| | `tsp` | teaspoon | 0.00492892159375 |
+| | `tbsp` | tablespoon | 0.01478676478125 |
 | | `fl oz` | US fluid ounce | 0.0295735295625 |
 | | `cup` | US cup | 0.2365882365 |
-| | `tbsp` | tablespoon | 0.01478676478125 |
-| | `tsp` | teaspoon | 0.00492892159375 |
-| Area | `m^2` | square meter | 1 |
-| | `km^2` | square kilometer | 1000000 |
+| | `gal` | US gallon | 3.785411784 |
+| | `imp gal` | imperial gallon | 4.54609 |
+| Area | `mm^2` | square millimeter | 0.000001 |
+| | `cm^2` | square centimeter | 0.0001 |
+| | `m^2` | square meter | 1 |
 | | `ha` | hectare | 10000 |
-| | `acre` | acre | 4046.8564224 |
+| | `km^2` | square kilometer | 1000000 |
 | | `ft^2` | square foot | 0.09290304 |
+| | `acre` | acre | 4046.8564224 |
 | | `mi^2` | square mile | 2589988.110336 |
-| Speed | `m/s` | meter per second | 1 |
-| | `km/h` | kilometer per hour | 5/18 |
+| Speed | `km/h` | kilometer per hour | 5/18 |
+| | `m/s` | meter per second | 1 |
 | | `mph` | mile per hour | 0.44704 |
 | | `kn` | knot | 463/900 |
-| Data size | `B` | byte | 1 |
-| | `bit` | bit | 1/8 |
+| Data size | `bit` | bit | 1/8 |
+| | `kbit` | kilobit | 125 |
+| | `Mbit` | megabit | 125 × 10^3 |
+| | `Gbit` | gigabit | 125 × 10^6 |
+| | `Tbit` | terabit | 125 × 10^9 |
+| | `B` | byte | 1 |
 | | `kB` | kilobyte | 1000 |
 | | `MB` | megabyte | 10^6 |
 | | `GB` | gigabyte | 10^9 |
 | | `TB` | terabyte | 10^12 |
+| | `PB` | petabyte | 10^15 |
+| | `EB` | exabyte | 10^18 |
 | | `KiB` | kibibyte | 2^10 |
 | | `MiB` | mebibyte | 2^20 |
 | | `GiB` | gibibyte | 2^30 |
 | | `TiB` | tebibyte | 2^40 |
-| Duration | `s` | second | 1 |
+| | `PiB` | pebibyte | 2^50 |
+| | `EiB` | exbibyte | 2^60 |
+| Duration | `ns` | nanosecond | 10^-9 |
+| | `us` | microsecond | 0.000001 |
 | | `ms` | millisecond | 0.001 |
+| | `s` | second | 1 |
 | | `min` | minute | 60 |
 | | `h` | hour | 3600 |
 | | `d` | day | 86400 |
 | | `wk` | week | 604800 |
-| Energy | `J` | joule | 1 |
+| | `yr` | Julian year | 31557600 |
+| Energy | `eV` | electronvolt | 1.602176634e-19 |
+| | `J` | joule | 1 |
 | | `kJ` | kilojoule | 1000 |
+| | `MJ` | megajoule | 10^6 |
+| | `GJ` | gigajoule | 10^9 |
 | | `cal` | calorie | 4.184 |
 | | `kcal` | kilocalorie | 4184 |
+| | `BTU` | British thermal unit | 1055.05585262 |
 | | `Wh` | watt-hour | 3600 |
 | | `kWh` | kilowatt-hour | 3600000 |
-| | `eV` | electronvolt | 1.602176634e-19 |
-| | `BTU` | British thermal unit | 1055.05585262 |
-| Power | `W` | watt | 1 |
+| | `MWh` | megawatt-hour | 36 × 10^8 |
+| | `GWh` | gigawatt-hour | 36 × 10^11 |
+| Power | `mW` | milliwatt | 0.001 |
+| | `W` | watt | 1 |
 | | `kW` | kilowatt | 1000 |
+| | `MW` | megawatt | 10^6 |
+| | `GW` | gigawatt | 10^9 |
 | | `hp` | horsepower | 745.69987158227022 |
 | Pressure | `Pa` | pascal | 1 |
+| | `hPa` | hectopascal | 100 |
 | | `kPa` | kilopascal | 1000 |
+| | `MPa` | megapascal | 10^6 |
+| | `mbar` | millibar | 100 |
 | | `bar` | bar | 100000 |
-| | `atm` | standard atmosphere | 101325 |
-| | `psi` | pound per square inch | 0.45359237 × 9.80665 / 0.0254^2 |
 | | `mmHg` | millimeter of mercury | 133.322387415 |
-| Angle | `deg` | degree | 1 |
+| | `psi` | pound per square inch | 0.45359237 × 9.80665 / 0.0254^2 |
+| | `atm` | standard atmosphere | 101325 |
+| Angle | `grad` | gradian | 0.9 |
+| | `deg` | degree | 1 |
 | | `rad` | radian | 180/pi |
-| | `grad` | gradian | 0.9 |
 | | `turn` | turn | 360 |
 
 - In the temperature rows, x is the value in that unit, and the result of the expression is in kelvin.
 - `cal` is the thermochemical calorie, `BTU` is the International Table BTU and `hp` is mechanical horsepower. `cup` is 8 US fluid ounces, `tbsp` is a half and `tsp` a sixth of a US fluid ounce.
+- `yr` is 365.25 days. `ly` is the distance that light travels in vacuum in one `yr`.
 
 ### 8.7 Bases
 
@@ -589,7 +625,7 @@ Enter and Tab apply to the selected item, and the initial selection is in the fi
 - The completion of a function is its name and `(`. The completion of a constant is its name. Help items don't have actions.
 - The instance requires a separate trigger for the prefix, since the expression trigger requires a digit.
 
-The regex `(?=.*\d)[\d\s.+\-*/^()a-zA-Z]+` and the prefix `?calc` are example triggers, with `help_prefix` set to `?calc`.
+The regex `(?=.*\d)[\d\s.+\-*/^()a-zA-Z°]+` and the prefix `?calc` are example triggers, with `help_prefix` set to `?calc`.
 
 ## 9. unicode
 

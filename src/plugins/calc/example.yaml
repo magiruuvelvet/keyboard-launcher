@@ -7,7 +7,7 @@
     triggers:
       # queries that contain a digit and otherwise only characters of expressions and units
       - match: "regex"
-        pattern: "(?=.*\\d)[\\d\\s.+\\-*/^()a-zA-Z]+"
+        pattern: "(?=.*\\d)[\\d\\s.+\\-*/^()a-zA-Z°]+"
       # query for "help_prefix"
       - match: "prefix"
         pattern: "?calc"
