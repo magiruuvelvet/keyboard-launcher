@@ -27,3 +27,11 @@ set(MZ_SANITIZER OFF)
 add_subdirectory("${KBD_LAUNCHER_LIBS_DIR}/minizip-ng" "${CMAKE_BINARY_DIR}/libs/minizip-ng" EXCLUDE_FROM_ALL SYSTEM)
 
 set_target_properties(minizip-ng PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# force the dynamic zlib-ng library (issue in minizip-ng CMake files)
+foreach(property IN ITEMS LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+    get_target_property(libraries minizip-ng ${property})
+    string(REPLACE "zlib-ng::zlibstatic" "zlib-ng::zlib" libraries "${libraries}")
+    set_property(TARGET minizip-ng PROPERTY ${property} "${libraries}")
+endforeach()
+unset(libraries)

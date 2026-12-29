@@ -1,10 +1,18 @@
-function(kbd_launcher_feature_pkg out_var option feature prefix)
+function(kbd_launcher_feature_mode out_var option)
     string(TOUPPER "${${option}}" mode)
+
     if(NOT mode MATCHES "^(AUTO|ON|OFF)$")
         message(FATAL_ERROR "kbd-launcher: ${option} is '${${option}}', expected AUTO, ON or OFF")
     endif()
 
+    set(${out_var} "${mode}" PARENT_SCOPE)
+endfunction()
+
+function(kbd_launcher_feature_pkg out_var option feature prefix)
+    kbd_launcher_feature_mode(mode ${option})
+
     set(${out_var} FALSE PARENT_SCOPE)
+
     if(mode STREQUAL "OFF")
         message(STATUS "kbd-launcher: ${feature} off (${option}=OFF)")
         return()
@@ -21,6 +29,7 @@ function(kbd_launcher_feature_pkg out_var option feature prefix)
     endif()
 
     list(JOIN ARGN ", " modules)
+
     if(${prefix}_FOUND)
         # <prefix>_VERSION for a single module
         # <prefix>_<module>_VERSION for several modules

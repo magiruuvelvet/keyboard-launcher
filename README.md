@@ -237,6 +237,7 @@ The build always includes all plugins that are not in the table.
 | `KBD_LAUNCHER_PLUGIN_CALC` | `calc` | `gmp`, `mpfr` |
 | `KBD_LAUNCHER_PLUGIN_DNS` | `dns` | `libcares` 1.28 or later |
 | `KBD_LAUNCHER_PLUGIN_JMDICT` | `jmdict` | `expat` 2.4 or later, and `zlib-ng` or `zlib` |
+| `KBD_LAUNCHER_PLUGIN_CEDICT` | `cedict` | `zlib-ng` or `zlib` |
 | `KBD_LAUNCHER_PLUGIN_PASS` | `pass` | `libsecret-1` |
 | `KBD_LAUNCHER_PLUGIN_TOTP` | `totp` | `libsodium` |
 | `KBD_LAUNCHER_PLUGIN_VIRSH` | `virsh` | `libvirt` |

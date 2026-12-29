@@ -23,6 +23,7 @@ This report tracks the implementation progress of the plans. Update it after eac
 - [`docs/plans/0006-privileged-plugins.md`](docs/plans/0006-privileged-plugins.md) specifies privileged plugins, compiled-in sources outside the plugin ABI, referred to as 0006 below.
 - [`docs/plans/0007-builtin.md`](docs/plans/0007-builtin.md) specifies the single `builtin` source, replacing 0001 section 9, referred to as 0007 below.
 - [`docs/plans/jmdict-plugin.md`](docs/plans/jmdict-plugin.md) specifies the `jmdict` plugin, referred to as jmdict below.
+- [`docs/plans/cedict-plugin.md`](docs/plans/cedict-plugin.md) specifies the `cedict` plugin, referred to as cedict below.
 
 ## TODO
 
@@ -31,3 +32,8 @@ The order is the intended implementation order and may be resorted.
 - [ ] i18n: host diagnostics as message templates, rendered when shown
 - [ ] ABI: `kbl_image`, `buffer` and `svg` image kinds, image payload quota
 - [ ] 0004: resize flash while typing (low priority)
+- [ ] filter service: match each word only once
+- [ ] cedict: plugin entry point, settings, `example.yaml` registration in CMake
+- [ ] cedict: CC-CEDICT and Unihan parsers, index build, cache
+- [ ] cedict: query, ranking, label filters
+- [ ] cedict: word, character and help items, README section

@@ -1,0 +1,57 @@
+
+  # Chinese dictionary for words and Han characters
+  - name: "cedict"
+    title: "Chinese dictionary"
+    plugin: "cedict"
+    # with "temporary", the plugin builds the search index again after each reload and restart
+    private_dir: "persistent"
+    triggers:
+      # capture 1 is a Chinese word, pinyin or English text, without it the plugin shows help
+      # labels in parentheses filter the words, for example "zh (Tw) 垃圾"
+      - match: "regex"
+        pattern: "zh(?:\\s+(.*))?"
+        completion: "zh "
+    settings:
+      # dictionary files, at least one is mandatory
+      # "cedict" contains words, gzip or uncompressed text:
+      # https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz
+      # "unihan" contains Han characters, the plugin reads the ZIP archive directly:
+      # https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip
+      cedict: "~/.local/share/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz"
+      unihan: "~/.local/share/unicode/Unihan.zip"
+
+      # preferred script, "traditional" or "simplified"
+      # the default is the script of the first preferred language that specifies one, for example "zh-TW"
+      # this setting is mandatory if the preferred languages don't specify a script
+      #script: ""
+
+      # labels that move a word up or down among results with the same match quality
+      # "prefer_labels" applies if at least one sense has a listed label
+      # "avoid_labels" applies if every sense has a listed label
+      # labels are case-sensitive, "zh" without a search text lists the labels of the file
+      # regions: Tw, HK, PRC, Cantonese, dialect
+      # style: archaic, coll., derog., euphemism, formal, historical, honorific, idiom, Internet slang,
+      #   jocular, literary, neologism, old, polite, slang, vulgar
+      # usage: attributive, bound form, esp., fig., lit., lit. and fig., loanword, name, onom., surname,
+      #   used in place names
+      # subjects: agriculture, anatomy, astronomy, aviation, biology, bird species of China, botany,
+      #   Buddhism, chemistry, computing, economics, electronics, finance, gaming, geology, geometry, law,
+      #   linguistics, math., medicine, meteorology, military, music, pharmacology, physics, sports, TCM,
+      #   textiles, zoology
+      #prefer_labels: ["Tw", "HK"]
+      #avoid_labels: ["archaic", "old"]
+
+      # rank of a word that is preferred and avoided simultaneously, "avoid", "prefer" or "neutral"
+      #label_conflict: "neutral"
+
+      # kinds of additional readings, shown before or after the other readings
+      # the kind is the text before "pr." in the file, for example "Taiwan" in "Taiwan pr. [le4 se4]"
+      # the pinyin search finds all readings with every value
+      #prefer_readings: ["Taiwan"]
+      #avoid_readings: ["ancient", "Beijing"]
+
+      # romanization of the Cantonese readings of Han characters, "jyutping" (faat3) or "yale" (faat)
+      #cantonese: "jyutping"
+
+      # icon of word results, Han character results show the Han character
+      #icon: "accessories-dictionary"

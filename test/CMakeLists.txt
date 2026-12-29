@@ -86,7 +86,7 @@ endif()
 
 # data for the optional [edrdg] tests
 if(TARGET kbd_launcher_plugin_jmdict)
-    target_link_libraries(kbd_launcher_tests PRIVATE kbd_launcher_jmdict_zlib)
+    target_link_libraries(kbd_launcher_tests PRIVATE kbd_launcher_zlib)
     target_compile_definitions(kbd_launcher_tests PRIVATE
         KBD_LAUNCHER_TEST_EDRDG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/edrdg"
     )

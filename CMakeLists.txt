@@ -48,6 +48,8 @@ set(KBD_LAUNCHER_PLUGIN_TOTP "AUTO" CACHE STRING "Build the totp plugin")
 set_property(CACHE KBD_LAUNCHER_PLUGIN_TOTP PROPERTY STRINGS AUTO ON OFF)
 set(KBD_LAUNCHER_PLUGIN_JMDICT "AUTO" CACHE STRING "Build the jmdict plugin")
 set_property(CACHE KBD_LAUNCHER_PLUGIN_JMDICT PROPERTY STRINGS AUTO ON OFF)
+set(KBD_LAUNCHER_PLUGIN_CEDICT "AUTO" CACHE STRING "Build the cedict plugin")
+set_property(CACHE KBD_LAUNCHER_PLUGIN_CEDICT PROPERTY STRINGS AUTO ON OFF)
 set(KBD_LAUNCHER_MPV_THUMBNAILS "AUTO" CACHE STRING "Build the mpv plugin with thumbnails through libffmpegthumbnailer")
 set_property(CACHE KBD_LAUNCHER_MPV_THUMBNAILS PROPERTY STRINGS AUTO ON OFF)
 
@@ -64,6 +66,7 @@ add_subdirectory(libs)
 # system packages
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_qt.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_pcre2.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_zlib.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_icu.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_calc.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_mpv.cmake")
@@ -72,6 +75,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_pass.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_virsh.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_totp.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_jmdict.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep_cedict.cmake")
 
 # set after all dependencies
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
@@ -111,6 +115,10 @@ endif()
 
 if(KBD_LAUNCHER_BUILD_PLUGIN_JMDICT)
     add_subdirectory(src/plugins/jmdict)
+endif()
+
+if(KBD_LAUNCHER_BUILD_PLUGIN_CEDICT)
+    add_subdirectory(src/plugins/cedict)
 endif()
 
 kbd_launcher_generate_example_config(kbd_launcher_core "${CMAKE_CURRENT_SOURCE_DIR}/src/core/example_config.yaml")

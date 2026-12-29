@@ -32,7 +32,7 @@ target_compile_definitions(kbd_launcher_plugin_jmdict PRIVATE U_SHOW_CPLUSPLUS_A
 target_link_libraries(kbd_launcher_plugin_jmdict PRIVATE
     kbd_launcher_first_party
     kbd_launcher_plugin_file
-    kbd_launcher_jmdict_zlib
+    kbd_launcher_zlib
     PkgConfig::EXPAT
     PkgConfig::ICU
     Threads::Threads
