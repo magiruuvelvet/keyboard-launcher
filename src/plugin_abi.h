@@ -211,9 +211,7 @@ typedef struct {
     uint32_t capture_count; /* number of elements in captures and in capture_set */
 } kbl_match;
 
-/* Match quality from filter_rank. Each filter term counts at most once, by its best occurrence in all
- * fields. The order from best to worst is whole word, word prefix, other substring. Terms that occur
- * only as other substrings are not part of either count. */
+/* Match quality from filter_rank. */
 typedef struct {
     uint32_t whole_words;
     uint32_t word_prefixes;
@@ -378,8 +376,8 @@ typedef struct {
      * Errors are invalid UTF-8 and a path or result longer than KBL_MAX_STR_LEN. */
     size_t (*expand_path)(kbl_instance *instance, kbl_str path, char *out, size_t capacity);
 
-    /* Filter. Whitespace separates the terms of a filter. The filter matches if every term is a
-     * substring of at least one field. A filter without terms matches everything, also without fields.
+    /* Filter. Whitespace separates the terms of a filter.
+     * A filter without terms matches everything, also without fields.
      *
      * Whitespace is every character with the Unicode property White_Space. The comparison ignores case
      * through Unicode simple case folding. It does not depend on the locale and does not normalize the

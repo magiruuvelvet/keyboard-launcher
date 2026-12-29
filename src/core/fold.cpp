@@ -19,7 +19,6 @@ constexpr bool ascii_punctuation(char c) {
     return (c >= '!' && c <= '/') || (c >= ':' && c <= '@') || (c >= '[' && c <= '`') || (c >= '{' && c <= '~');
 }
 
-// the ASCII punctuation set adds the symbols Unicode files under S, such as '$' and '|'
 bool word_boundary(UChar32 c) {
     if (c < 0x80) {
         return str_ascii_space(static_cast<char>(c)) || ascii_punctuation(static_cast<char>(c));
@@ -38,7 +37,6 @@ bool boundary_before(std::string_view text, std::size_t pos) {
         return true;
     }
 
-    // a lead byte is never a continuation byte, which leaves at most one valid sequence ending here
     for (std::size_t length = 1; length <= 4 && length <= pos; ++length) {
         if (utf8_sequence_length(text, pos - length) == length) {
             return word_boundary(decode(text, pos - length, length));
@@ -57,8 +55,6 @@ bool boundary_at(std::string_view text, std::size_t pos) {
     return length != 0 && word_boundary(decode(text, pos, length));
 }
 
-// the term's first character is already known to match. text is either pure ASCII or folded, and
-// term is either pure ASCII or folded, which leaves only ASCII letters to fold here
 bool rest_equal_folded_at(std::string_view text, std::size_t start, std::string_view term) {
     for (std::size_t i = 1; i < term.size(); ++i) {
         if (str_ascii_lower(text[start + i]) != str_ascii_lower(term[i])) {
@@ -69,8 +65,6 @@ bool rest_equal_folded_at(std::string_view text, std::size_t start, std::string_
     return true;
 }
 
-// the first position in [from, last] holding lower or upper, npos for none. memchr skips the
-// positions that can't start a match far faster than a per-character comparison
 std::size_t next_candidate(std::string_view text, std::size_t from, std::size_t last, char lower, char upper) {
     if (from > last) {
         return std::string_view::npos;
@@ -81,9 +75,9 @@ std::size_t next_candidate(std::string_view text, std::size_t from, std::size_t 
     const char *found = static_cast<const char *>(std::memchr(base, lower, len));
 
     if (upper != lower) {
-        // only the span before the first lower can hold an earlier upper
         const std::size_t span = found != nullptr ? static_cast<std::size_t>(found - base) : len;
         const char *other = static_cast<const char *>(std::memchr(base, upper, span));
+
         if (other != nullptr) {
             found = other;
         }
@@ -110,17 +104,19 @@ void fold_text(std::string_view text, std::string *out) {
 
     while (pos < text.size()) {
         const std::size_t length = utf8_sequence_length(text, pos);
+
         if (length <= 1) {
             out->push_back(str_ascii_lower(text[pos]));
             ++pos;
             continue;
         }
 
-        // folding never yields a surrogate
         const UChar32 folded = u_foldCase(decode(text, pos, length), U_FOLD_CASE_DEFAULT);
         char buffer[U8_MAX_LENGTH];
         s32 len = 0;
+
         U8_APPEND_UNSAFE(buffer, len, folded);
+
         out->append(buffer, static_cast<std::size_t>(len));
         pos += length;
     }
@@ -134,24 +130,30 @@ fold_tier fold_occurrence_tier(std::string_view text, std::size_t start, std::si
     return boundary_at(text, start + length) ? FOLD_TIER_WHOLE_WORD : FOLD_TIER_WORD_PREFIX;
 }
 
-fold_tier fold_term_tier(std::string_view text, std::string_view term) {
-    fold_tier best = FOLD_TIER_ABSENT;
-
+std::size_t fold_find_term(std::string_view text, std::string_view term, std::size_t from) {
     if (term.empty() || term.size() > text.size()) {
-        return best;
+        return std::string_view::npos;
     }
 
     const char lower = str_ascii_lower(term[0]);
     const char upper = str_ascii_upper(term[0]);
     const std::size_t last = text.size() - term.size();
+    std::size_t start = next_candidate(text, from, last, lower, upper);
 
-    for (std::size_t start = next_candidate(text, 0, last, lower, upper); start != std::string_view::npos;
-        start = next_candidate(text, start + 1, last, lower, upper)) {
-        if (!rest_equal_folded_at(text, start, term)) {
-            continue;
-        }
+    while (start != std::string_view::npos && !rest_equal_folded_at(text, start, term)) {
+        start = next_candidate(text, start + 1, last, lower, upper);
+    }
 
+    return start;
+}
+
+fold_tier fold_term_tier(std::string_view text, std::string_view term) {
+    fold_tier best = FOLD_TIER_ABSENT;
+
+    for (std::size_t start = fold_find_term(text, term, 0); start != std::string_view::npos;
+        start = fold_find_term(text, term, start + 1)) {
         const fold_tier tier = fold_occurrence_tier(text, start, term.size());
+
         if (tier > best) {
             best = tier;
         }

@@ -33,6 +33,27 @@ TEST_CASE("filter: every term occurs in one of the fields", "[filter]") {
     CHECK_FALSE(matches("certsLive", "Concerts", "Live Encore"));
 }
 
+TEST_CASE("filter: terms match non-overlapping occurrences", "[filter]") {
+    SECTION("a repeated term requires as many occurrences") {
+        CHECK(matches("cat", "cat cat", ""));
+        CHECK(matches("cat CAT", "cat cat", ""));
+        CHECK_FALSE(matches("cat CAT cat", "cat cat", ""));
+        CHECK_FALSE(matches("aa aa", "aaa", ""));
+    }
+    SECTION("different terms don't share text") {
+        CHECK(matches("trail bl", "TrailBlazer", ""));
+        CHECK_FALSE(matches("trail bl tra", "TrailBlazer", ""));
+    }
+    SECTION("occurrences in all fields count") {
+        CHECK(matches("cat cat", "cat", "cat"));
+        CHECK_FALSE(matches("cat cat cat", "cat", "cat"));
+    }
+    SECTION("the term order doesn't change the result") {
+        CHECK(matches("an na", "banana", ""));
+        CHECK(matches("na an", "banana", ""));
+    }
+}
+
 TEST_CASE("filter: terms and fields compare after Unicode simple case folding", "[filter]") {
     // цвет and Цвет
     CHECK(matches("\xd1\x86\xd0\xb2\xd0\xb5\xd1\x82", "\xd0\xa6\xd0\xb2\xd0\xb5\xd1\x82", ""));
@@ -94,6 +115,10 @@ TEST_CASE("filter: rank counts each term by its best occurrence", "[filter]") {
     SECTION("the best occurrence across all fields counts") {
         CHECK(ranked("cat", "concatenate", "cat food") == "1/0");
         CHECK(ranked("cat", "catalog", "concatenate") == "0/1");
+    }
+    SECTION("terms don't share an occurrence") {
+        CHECK(ranked("cat cat", "cat catalog") == "1/1");
+        CHECK(ranked("a-b a b", "a-b a xb") == "2/0");
     }
     SECTION("field edges, White_Space, Unicode punctuation and ASCII punctuation bound words") {
         CHECK(ranked("minus", "HYPHEN-MINUS") == "1/0");

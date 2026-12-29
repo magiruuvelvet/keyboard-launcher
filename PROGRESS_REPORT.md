@@ -1,6 +1,6 @@
 # Progress report
 
-Last updated 2026-12-22.
+Last updated 2026-12-29.
 
 This report tracks the implementation progress of the plans. Update it after each completed TODO item. Follow these rules:
 - Rewrite the status paragraph on every update. Write fewer than 80 words. State the last completed item and a maximum of one open caveat. Do not include the history of plan revisions or completed items.
@@ -10,7 +10,7 @@ This report tracks the implementation progress of the plans. Update it after eac
 
 ## Status
 
-(currently empty)
+The filter services match each word at its own, non-overlapping position. `filter_rank` counts the best placement. For filters with many overlapping words, the search can reach its limit and miss a match.
 
 ## References
 
@@ -32,7 +32,7 @@ The order is the intended implementation order and may be resorted.
 - [ ] i18n: host diagnostics as message templates, rendered when shown
 - [ ] ABI: `kbl_image`, `buffer` and `svg` image kinds, image payload quota
 - [ ] 0004: resize flash while typing (low priority)
-- [ ] filter service: match each word only once
+- [x] filter service: match each word only once
 - [ ] cedict: plugin entry point, settings, `example.yaml` registration in CMake
 - [ ] cedict: CC-CEDICT and Unihan parsers, index build, cache
 - [ ] cedict: query, ranking, label filters

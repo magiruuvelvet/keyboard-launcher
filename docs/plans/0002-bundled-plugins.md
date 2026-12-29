@@ -23,7 +23,7 @@ This specification defines the plugins that ship with keyboard-launcher. Each on
 
 ### 2.1 Filter
 
-- An item matches when the host's `filter match` service (0001 section 10.3) returns a match for the filter and the item's filter fields. Every term must occur in one of the fields, compared after Unicode simple case folding.
+- An item matches when the host's `filter match` service (0001 section 10.3) returns a match for the filter and the item's filter fields. Every term, including each repetition, must have its own non-overlapping occurrence in the fields, compared after Unicode simple case folding.
 - An empty filter matches every item, unless a plugin section specifies otherwise.
 - Matching doesn't change the item order. Each plugin defines its own order.
 
