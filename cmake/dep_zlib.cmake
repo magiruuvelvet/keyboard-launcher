@@ -1,0 +1,37 @@
+# TODO: port to CMake find_package() for consistency with how minizip-ng finds zlib/-ng
+
+find_package(PkgConfig QUIET)
+
+if(PKG_CONFIG_FOUND)
+    pkg_check_modules(ZLIB_NG QUIET IMPORTED_TARGET zlib-ng)
+    if(NOT ZLIB_NG_FOUND)
+        pkg_check_modules(ZLIB_CLASSIC QUIET IMPORTED_TARGET zlib)
+    endif()
+endif()
+
+if(ZLIB_NG_FOUND)
+    add_library(kbd_launcher_zlib INTERFACE)
+    target_link_libraries(kbd_launcher_zlib INTERFACE PkgConfig::ZLIB_NG)
+    target_compile_definitions(kbd_launcher_zlib INTERFACE KBD_LAUNCHER_ZLIB_NG)
+    set(KBD_LAUNCHER_ZLIB_DESCRIPTION "zlib-ng ${ZLIB_NG_VERSION}")
+elseif(ZLIB_CLASSIC_FOUND)
+    add_library(kbd_launcher_zlib INTERFACE)
+    target_link_libraries(kbd_launcher_zlib INTERFACE PkgConfig::ZLIB_CLASSIC)
+    set(KBD_LAUNCHER_ZLIB_DESCRIPTION "zlib ${ZLIB_CLASSIC_VERSION}")
+endif()
+
+function(kbd_launcher_feature_zlib out_var option feature)
+    kbd_launcher_feature_mode(mode ${option})
+
+    set(${out_var} FALSE PARENT_SCOPE)
+    if(mode STREQUAL "OFF")
+        message(STATUS "kbd-launcher: ${feature} off (${option}=OFF)")
+    elseif(TARGET kbd_launcher_zlib)
+        message(STATUS "kbd-launcher: ${feature} builds with ${KBD_LAUNCHER_ZLIB_DESCRIPTION}")
+        set(${out_var} TRUE PARENT_SCOPE)
+    elseif(mode STREQUAL "ON")
+        message(FATAL_ERROR "kbd-launcher: ${option} is ON, but neither zlib-ng nor zlib was found through pkg-config")
+    else()
+        message(STATUS "kbd-launcher: ${feature} off (neither zlib-ng nor zlib found through pkg-config)")
+    endif()
+endfunction()

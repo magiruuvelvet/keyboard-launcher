@@ -1,0 +1,1 @@
+kbd_launcher_feature_zlib(KBD_LAUNCHER_BUILD_PLUGIN_CEDICT KBD_LAUNCHER_PLUGIN_CEDICT "cedict plugin")
