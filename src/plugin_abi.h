@@ -77,6 +77,9 @@
 extern "C" {
 #endif
 
+/* HELPER MACROS */
+#define KBL_STR_LITERAL(s) {(s), sizeof(s) - 1}
+
 enum {
     KBL_ABI_VERSION = 1,
 };
@@ -185,7 +188,7 @@ typedef struct kbl_yaml_doc kbl_yaml_doc;
  * In a string from the plugin, a terminator is not necessary. ptr can be null if len is 0.
  *
  * An empty string in an optional field means that the field is absent. */
-typedef struct kbl_str {
+typedef struct {
     const char *ptr;
     size_t len;
 } kbl_str;
@@ -197,7 +200,7 @@ typedef struct kbl_str {
  *   prefix  captures[0] is the full query, captures[1] is the text after the prefix.
  *   regex   captures[0] is the full query, captures[1] and up are the groups of the pattern. The
  *           pattern uses PCRE2 syntax and always matches the full query. */
-typedef struct kbl_match {
+typedef struct {
     kbl_str query;
     uint32_t trigger_index; /* 0-based position in the trigger list of the instance */
     const kbl_str *captures;
@@ -211,13 +214,13 @@ typedef struct kbl_match {
 /* Match quality from filter_rank. Each filter term counts at most once, by its best occurrence in all
  * fields. The order from best to worst is whole word, word prefix, other substring. Terms that occur
  * only as other substrings are not part of either count. */
-typedef struct kbl_filter_rank {
+typedef struct {
     uint32_t whole_words;
     uint32_t word_prefixes;
 } kbl_filter_rank;
 
 /* One operation of an item. */
-typedef struct kbl_action {
+typedef struct {
     kbl_str label;       /* required, display text */
     uint32_t kind;       /* KBL_ACTION_SPAWN to KBL_ACTION_PROMPT */
     uint32_t flags;      /* KBL_ACTION_SENSITIVE or 0 */
@@ -227,7 +230,7 @@ typedef struct kbl_action {
 } kbl_action;
 
 /* One selectable result. */
-typedef struct kbl_item {
+typedef struct {
     kbl_str key;               /* required, unique within the instance and generation */
     kbl_str title;             /* required */
     kbl_str subtitle;          /* optional */
@@ -240,7 +243,7 @@ typedef struct kbl_item {
 } kbl_item;
 
 /* Value for a placeholder in a kbl_message. */
-typedef struct kbl_arg {
+typedef struct {
     kbl_str name; /* ASCII lowercase letters, digits and '_', starts with a letter */
     kbl_str value;
 } kbl_arg;
@@ -255,7 +258,7 @@ typedef struct kbl_arg {
  * host replaces {count} with count in decimal and ignores an argument with the name "count". {{ and }}
  * produce literal braces. The host does not search values for placeholders. An unused argument is
  * valid. A placeholder without an argument stays in the text, and the host logs it. */
-typedef struct kbl_message {
+typedef struct {
     kbl_str context;  /* optional, separates equal source texts with different meanings */
     kbl_str singular; /* required */
     kbl_str plural;   /* optional */
@@ -265,14 +268,14 @@ typedef struct kbl_message {
 } kbl_message;
 
 /* Error from yaml_parse or yaml_load. */
-typedef struct kbl_yaml_error {
+typedef struct {
     uint32_t line;                     /* 1-based, 0 if a line does not apply */
     char message[KBL_YAML_ERROR_SIZE]; /* NUL-terminated UTF-8, the host truncates long messages */
 } kbl_yaml_error;
 
 /* One node of a YAML document. Node 0 is the root. The children of a node have consecutive ids from
  * first_child to first_child + count - 1, in document order. */
-typedef struct kbl_yaml_node {
+typedef struct {
     uint32_t kind; /* KBL_YAML_* */
 
     /* 1-based source line, 0 if a line does not apply. The line of a mapping entry is the line of its
@@ -285,7 +288,7 @@ typedef struct kbl_yaml_node {
 } kbl_yaml_node;
 
 /* Host services. The table is valid until destroy returns. */
-typedef struct kbl_host {
+typedef struct {
     /* Instance configuration. These values do not change during the lifetime of the instance. The
      * strings are valid until destroy returns. */
 
@@ -419,7 +422,7 @@ typedef struct kbl_host {
 
 /* Plugin descriptor. It must stay valid and constant while the library is loaded.
  * create, destroy, query and invoke are required. visible and submit can be null. */
-typedef struct kbl_plugin {
+typedef struct {
     /* Must be KBL_ABI_VERSION. This is the first field in every ABI version. The host reads it before
      * all other fields. */
     uint32_t abi_version;
