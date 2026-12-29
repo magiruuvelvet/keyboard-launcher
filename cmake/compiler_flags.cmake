@@ -1,3 +1,5 @@
+# include(CheckCompilerFlag)
+
 add_library(kbd_launcher_no_exceptions INTERFACE)
 
 if(MSVC)
@@ -38,3 +40,12 @@ else()
         -Werror=undef
     )
 endif()
+
+# EXPERIMENTS
+# check_compiler_flag(CXX -nostdlib++ HAVE_CXX_NOSTDLIBXX)
+# check_compiler_flag(CXX -nostdinc++ HAVE_CXX_NOSTDLIBXX)
+# add_library(kbd_launcher_nostdlibxx INTERFACE)
+# if(HAVE_CXX_NOSTDLIBXX)
+#     target_compile_options(kbd_launcher_nostdlibxx INTERFACE -nostdlib++)
+#     target_link_options(kbd_launcher_nostdlibxx INTERFACE -nostdlib++)
+# endif()
