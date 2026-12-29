@@ -14,3 +14,7 @@
 	path = libs/wcwidth
 	url = https://github.com/termux/wcwidth
 	shallow = true
+[submodule "libs/minizip-ng"]
+	path = libs/minizip-ng
+	url = https://github.com/zlib-ng/minizip-ng
+	shallow = true

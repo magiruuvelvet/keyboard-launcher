@@ -25,6 +25,7 @@ endfunction()
 
 include("${CMAKE_CURRENT_LIST_DIR}/dep_fmt.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/dep_rapidyaml.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/dep_minizip_ng.cmake")
 
 if(KBD_LAUNCHER_BUILD_TESTS)
     include("${CMAKE_CURRENT_LIST_DIR}/dep_catch2.cmake")
