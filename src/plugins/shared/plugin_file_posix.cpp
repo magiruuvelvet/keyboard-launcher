@@ -11,10 +11,6 @@
 
 namespace {
 
-std::string errno_text() {
-    return std::strerror(errno);
-}
-
 plugin_file_id id_of(const struct stat &st) {
     plugin_file_id id;
     id.device = static_cast<u64>(st.st_dev);
@@ -52,7 +48,7 @@ plugin_file_status plugin_file_stat(const std::string &path, plugin_file_id *id,
             return plugin_file_status::missing;
         }
 
-        *cause = errno_text();
+        *cause = std::strerror(errno);
         return plugin_file_status::failed;
     }
 
@@ -64,7 +60,7 @@ bool plugin_file_fstat(int fd, plugin_file_id *id, std::string *cause) {
     struct stat st{};
 
     if (::fstat(fd, &st) != 0) {
-        *cause = errno_text();
+        *cause = std::strerror(errno);
         return false;
     }
 
@@ -86,7 +82,7 @@ plugin_file_status plugin_file_read(
             return plugin_file_status::missing;
         }
 
-        *cause = errno_text();
+        *cause = std::strerror(errno);
         return plugin_file_status::failed;
     }
 
@@ -112,7 +108,7 @@ plugin_file_status plugin_file_read(
         }
 
         if (n < 0) {
-            *cause = errno_text();
+            *cause = std::strerror(errno);
             return plugin_file_status::failed;
         }
 
@@ -133,7 +129,7 @@ bool plugin_file_replace(const std::string &path, std::span<const u8> bytes, std
     const int fd = ::mkstemp(temporary.data()); // mode 0600
 
     if (fd < 0) {
-        *cause = "create " + path + ".XXXXXX: " + errno_text();
+        *cause = "create " + path + ".XXXXXX: " + std::strerror(errno);
         return false;
     }
 
@@ -145,10 +141,10 @@ bool plugin_file_replace(const std::string &path, std::span<const u8> bytes, std
     }};
 
     const bool written = write_all(fd, bytes) && ::fsync(fd) == 0;
-    const std::string write_cause = written ? std::string{} : errno_text();
+    const std::string write_cause = written ? std::string{} : std::strerror(errno);
 
     if (::close(fd) != 0 && written) {
-        *cause = "write " + temporary + ": " + errno_text();
+        *cause = "write " + temporary + ": " + std::strerror(errno);
         return false;
     }
 
@@ -158,7 +154,7 @@ bool plugin_file_replace(const std::string &path, std::span<const u8> bytes, std
     }
 
     if (::rename(temporary.c_str(), path.c_str()) != 0) {
-        *cause = "rename " + temporary + " to " + path + ": " + errno_text();
+        *cause = "rename " + temporary + " to " + path + ": " + std::strerror(errno);
         return false;
     }
 
