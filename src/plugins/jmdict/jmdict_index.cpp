@@ -1,7 +1,7 @@
 #include "plugins/jmdict/jmdict_index.h"
 
 #include "core/types.h"
-#include "plugins/jmdict/jmdict_gz.h"
+#include "plugins/shared/plugin_gz.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -59,7 +59,7 @@ u32 crc_of(std::span<const u8> bytes) {
 
     while (done < bytes.size()) {
         const std::size_t chunk = std::min<std::size_t>(bytes.size() - done, 1u << 30);
-        crc = jmdict_crc32(crc, bytes.data() + done, static_cast<u32>(chunk));
+        crc = plugin_crc32(crc, bytes.data() + done, static_cast<u32>(chunk));
         done += chunk;
     }
 

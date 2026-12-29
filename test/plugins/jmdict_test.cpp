@@ -1,4 +1,4 @@
-#include "plugins/jmdict/jmdict_gz.h"
+#include "plugins/shared/plugin_gz.h"
 #include "test_plugin.h"
 #include "test_scratch.h"
 
@@ -159,15 +159,15 @@ std::string words_document(std::string_view body = WORDS_BODY) {
 }
 
 void write_gzip(const std::string &path, std::string_view content) {
-    const jmdict_gz gz = jmdict_gz_open(path.c_str(), "wb1");
+    const plugin_gz gz = plugin_gz_open(path.c_str(), "wb1");
     REQUIRE(gz != nullptr);
     std::size_t done = 0;
     while (done < content.size()) {
         const std::size_t chunk = std::min<std::size_t>(content.size() - done, 1u << 20);
-        REQUIRE(jmdict_gz_write(gz, content.data() + done, static_cast<u32>(chunk)) == static_cast<s32>(chunk));
+        REQUIRE(plugin_gz_write(gz, content.data() + done, static_cast<u32>(chunk)) == static_cast<s32>(chunk));
         done += chunk;
     }
-    REQUIRE(jmdict_gz_close(gz) == 0);
+    REQUIRE(plugin_gz_close(gz) == 0);
 }
 
 // a scratch directory with both sources as plain XML, and a recorder pointing at them
@@ -294,15 +294,15 @@ TEST_CASE("jmdict: a failed source reports its problem while the other one works
 
     SECTION("a document decompressing to more than 1 GiB") {
         // whitespace inside the root element keeps the document well-formed up to the limit
-        const jmdict_gz gz = jmdict_gz_open(f.kanjidic.c_str(), "wb1");
+        const plugin_gz gz = plugin_gz_open(f.kanjidic.c_str(), "wb1");
         REQUIRE(gz != nullptr);
-        REQUIRE(jmdict_gz_write(gz, "<kanjidic2>", 11) == 11);
+        REQUIRE(plugin_gz_write(gz, "<kanjidic2>", 11) == 11);
         const std::string spaces(std::size_t{1} << 20, ' ');
         for (u32 i = 0; i < 1024; ++i) {
             REQUIRE(
-                jmdict_gz_write(gz, spaces.data(), static_cast<u32>(spaces.size())) == static_cast<s32>(spaces.size()));
+                plugin_gz_write(gz, spaces.data(), static_cast<u32>(spaces.size())) == static_cast<s32>(spaces.size()));
         }
-        REQUIRE(jmdict_gz_close(gz) == 0);
+        REQUIRE(plugin_gz_close(gz) == 0);
         test_plugin_session session{&f.rec};
         query(&session, "高い");
         CHECK(f.rec.diagnostics.size() == 1);

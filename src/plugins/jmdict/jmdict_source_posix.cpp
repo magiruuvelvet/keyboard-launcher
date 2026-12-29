@@ -1,7 +1,7 @@
 #include "plugins/jmdict/jmdict_source.h"
 
 #include "core/types.h"
-#include "plugins/jmdict/jmdict_gz.h"
+#include "plugins/shared/plugin_gz.h"
 
 #include <cerrno>
 #include <cstring>
@@ -58,7 +58,7 @@ bool jmdict_source_parse(int fd, const std::atomic<bool> &stop, XML_Parser parse
         return false;
     }
 
-    const jmdict_gz gz = jmdict_gz_dopen(copy, "rb");
+    const plugin_gz gz = plugin_gz_dopen(copy, "rb");
 
     if (gz == nullptr) {
         failure->problem = jmdict_problem::unreadable;
@@ -68,10 +68,10 @@ bool jmdict_source_parse(int fd, const std::atomic<bool> &stop, XML_Parser parse
     }
 
     const auto gz_guard = scope_guard{[gz] {
-        jmdict_gz_close(gz);
+        plugin_gz_close(gz);
     }};
 
-    jmdict_gz_buffer(gz, GZ_BUFFER);
+    plugin_gz_buffer(gz, GZ_BUFFER);
 
     std::vector<char> chunk(CHUNK);
     u64 total = 0;
@@ -82,11 +82,11 @@ bool jmdict_source_parse(int fd, const std::atomic<bool> &stop, XML_Parser parse
             return false;
         }
 
-        const s32 n = jmdict_gz_read(gz, chunk.data(), CHUNK);
+        const s32 n = plugin_gz_read(gz, chunk.data(), CHUNK);
 
         if (n < 0) {
             failure->problem = jmdict_problem::unreadable;
-            failure->cause = jmdict_gz_error(gz);
+            failure->cause = plugin_gz_error(gz);
             return false;
         }
 
