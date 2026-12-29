@@ -6,3 +6,9 @@ deps/
 # https://www.edrdg.org/pub/Nihongo/JMdict.gz
 # https://www.edrdg.org/pub/Nihongo/JMnedict.xml.gz
 /test/data/edrdg/
+
+# cedict plugin test data
+# https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz
+# https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip
+/test/data/mdbg/
+/test/data/unicode/
