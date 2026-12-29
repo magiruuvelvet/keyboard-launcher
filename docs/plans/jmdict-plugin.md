@@ -4,7 +4,7 @@ Revision 5, 2026-12-23. Base specifications: [`0001-initial.md`](0001-initial.md
 
 ## 1. Scope
 
-One plugin, `jmdict`, looks up Japanese words in JMdict, names in JMnedict and single kanji in KANJIDIC2, all published by the EDRDG under CC BY-SA 4.0. The user downloads the files. The plugin ships no dictionary data. It replaces the former `kiten` plugin and its libkiten dependency.
+One plugin, `jmdict`, looks up Japanese words in JMdict, names in JMnedict and single kanji in KANJIDIC2, all published by the EDRDG under CC BY-SA 4.0. The user downloads the files. The plugin doesn't contain dictionary data.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -23,10 +23,10 @@ Example trigger: regex `ja(?:\s+(.*))?`. Capture 1 is the query text. The layout
 
 ### 2.1 Build
 
-- Right after `create`, a plugin-owned thread builds an index from each configured source. `destroy` stops it.
+- After `create`, a plugin-owned thread builds an index from each configured source. `destroy` stops the thread.
 - A query with text requires the JMdict and KANJIDIC2 indexes. A query with text and a code filter also requires the JMnedict index. While a required index is being built, the query reports a plugin diagnostic that the dictionary is loading and yields no items. Help items (section 7) require only the JMdict and JMnedict indexes.
 - A missing or unreadable source, a malformed document, a document without entries or characters, or a decompressed size above 1 GiB fails that source's build. Every later query reports a diagnostic that states the file and the problem, and the cause is logged. The next query after a failure starts a new build. The other sources remain usable.
-- An index lives for the instance's lifetime. Changes to a source during that time go unnoticed until the instance is created again.
+- An index exists for the lifetime of the instance. The plugin doesn't detect changes to a source during that time.
 
 ### 2.2 Cache
 
@@ -174,5 +174,4 @@ Every action returns "hide".
 
 ## 9. Rejected alternatives
 
-- libkiten was rejected for its lack of cancellation, its process-wide static state, its Qt and KDE Frameworks dependencies and its prefix-only matching.
 - Shipping XJDIC's `vconj` file for deinflection was rejected as not sustainable: its rules don't contain a word class.
