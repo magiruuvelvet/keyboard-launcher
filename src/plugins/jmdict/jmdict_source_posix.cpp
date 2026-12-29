@@ -29,16 +29,19 @@ u64 line_of(XML_Parser parser) {
 
 int jmdict_source_open(const std::string &path, plugin_file_id *id, jmdict_failure *failure) {
     const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+
     if (fd < 0) {
         failure->problem = errno == ENOENT ? jmdict_problem::missing : jmdict_problem::unreadable;
         failure->cause = std::strerror(errno);
         return -1;
     }
+
     if (!plugin_file_fstat(fd, id, &failure->cause)) {
         failure->problem = jmdict_problem::unreadable;
         ::close(fd);
         return -1;
     }
+
     return fd;
 }
 
@@ -47,7 +50,6 @@ void jmdict_source_close(int fd) {
 }
 
 bool jmdict_source_parse(int fd, const std::atomic<bool> &stop, XML_Parser parser, jmdict_failure *failure) {
-    // gzclose closes the descriptor it was given, which has to leave fd open
     const int copy = ::fcntl(fd, F_DUPFD_CLOEXEC, 0);
 
     if (copy < 0) {
@@ -80,8 +82,8 @@ bool jmdict_source_parse(int fd, const std::atomic<bool> &stop, XML_Parser parse
             return false;
         }
 
-        // input without the gzip signature passes through unchanged, gzread's transparent mode
         const s32 n = jmdict_gz_read(gz, chunk.data(), CHUNK);
+
         if (n < 0) {
             failure->problem = jmdict_problem::unreadable;
             failure->cause = jmdict_gz_error(gz);
@@ -89,6 +91,7 @@ bool jmdict_source_parse(int fd, const std::atomic<bool> &stop, XML_Parser parse
         }
 
         total += static_cast<u64>(n);
+
         if (total > JMDICT_MAX_DOCUMENT) {
             failure->problem = jmdict_problem::too_large;
             failure->cause = "decompressed size too large (max 1 GiB)";
@@ -96,6 +99,7 @@ bool jmdict_source_parse(int fd, const std::atomic<bool> &stop, XML_Parser parse
         }
 
         const bool last = n == 0;
+
         if (XML_Parse(parser, chunk.data(), n, last ? XML_TRUE : XML_FALSE) != XML_STATUS_OK) {
             failure->problem = jmdict_problem::malformed;
             failure->cause =

@@ -25,13 +25,12 @@ constexpr bool locale_char(char c) {
 }
 
 struct key_value final {
-    std::string_view key;    // without the locale
-    std::string_view locale; // empty for an unlocalized key
-    std::string_view full;   // key and locale as written, which identifies a repeat
+    std::string_view key;
+    std::string_view locale;
+    std::string_view full;
     std::string_view value;
 };
 
-// false for a line that is no key-value pair
 bool split_key_value(std::string_view line, key_value *out) {
     std::size_t i = 0;
     while (i < line.size() && key_char(line[i])) {
@@ -62,10 +61,13 @@ bool split_key_value(std::string_view line, key_value *out) {
     while (i < line.size() && blank(line[i])) {
         ++i;
     }
+
     if (i >= line.size() || line[i] != '=') {
         return false;
     }
+
     ++i;
+
     while (i < line.size() && blank(line[i])) {
         ++i;
     }
@@ -74,7 +76,6 @@ bool split_key_value(std::string_view line, key_value *out) {
     return true;
 }
 
-// the group name of a header line, false for a line that is no header
 bool group_header(std::string_view line, std::string_view *name) {
     if (line.size() < 3 || line.front() != '[' || line.back() != ']') {
         return false;
@@ -99,7 +100,6 @@ void assign_localized(desktop_localized *field, const key_value &kv, std::span<c
         return;
     }
 
-    // keys with an @modifier or an encoding never equal a listed locale
     const auto found = std::find(locales.begin(), locales.end(), kv.locale);
     if (found == locales.end()) {
         return;
@@ -117,15 +117,18 @@ void assign(desktop_group *group, const key_value &kv, std::span<const std::stri
         assign_localized(&group->name, kv, locales);
         return;
     }
+
     if (kv.key == "GenericName") {
         assign_localized(&group->generic_name, kv, locales);
         return;
     }
+
     if (!kv.locale.empty()) {
         return;
     }
 
     std::string *field = nullptr;
+
     if (kv.key == "Type") {
         field = &group->type;
     } else if (kv.key == "Exec") {
@@ -164,7 +167,6 @@ std::vector<std::string> desktop_locales(std::span<const std::string> languages)
             continue;
         }
 
-        // the last subtag is the region when it has 2 letters or 3 digits, a script has 4 letters
         const std::size_t last = tag.rfind('-');
         if (first != std::string::npos) {
             const std::string_view region = std::string_view{tag}.substr(last + 1);
@@ -186,9 +188,9 @@ bool desktop_file_parse(
         return false;
     }
 
-    std::set<std::pair<std::string, std::string>> seen; // group and key as written
+    std::set<std::pair<std::string, std::string>> seen;
     std::string group_name;
-    desktop_group *group = nullptr; // null outside the groups this plugin reads
+    desktop_group *group = nullptr;
     bool in_group = false;
     u32 line_number = 0;
 
@@ -208,10 +210,12 @@ bool desktop_file_parse(
         }
 
         std::string_view header;
+
         if (group_header(line, &header)) {
             group_name = header;
             in_group = true;
             group = nullptr;
+
             if (header == ENTRY_GROUP) {
                 out->has_entry = true;
                 group = &out->entry;
@@ -220,28 +224,35 @@ bool desktop_file_parse(
                 const auto same_id = [id](const std::pair<std::string, desktop_group> &action) {
                     return action.first == id;
                 };
+
                 auto found = std::find_if(out->actions.begin(), out->actions.end(), same_id);
+
                 if (found == out->actions.end()) {
                     out->actions.emplace_back(std::string{id}, desktop_group{});
                     found = out->actions.end() - 1;
                 }
                 group = &found->second;
             }
+
             continue;
         }
 
         key_value kv;
+
         if (!split_key_value(line, &kv)) {
             *error = "line " + std::to_string(line_number) + ": syntax error";
             return false;
         }
+
         if (!in_group) {
             continue;
         }
+
         if (!seen.emplace(group_name, std::string{kv.full}).second) {
             *error = "line " + std::to_string(line_number) + ": duplicate key: " + std::string{kv.full};
             return false;
         }
+
         if (group != nullptr) {
             assign(group, kv, locales);
         }
@@ -256,12 +267,15 @@ std::vector<std::string> desktop_action_ids(std::string_view actions) {
 
     while (pos <= actions.size()) {
         std::size_t end = actions.find(';', pos);
+
         if (end == std::string_view::npos) {
             end = actions.size();
         }
+
         if (end > pos) {
             ids.emplace_back(actions.substr(pos, end - pos));
         }
+
         pos = end + 1;
     }
 

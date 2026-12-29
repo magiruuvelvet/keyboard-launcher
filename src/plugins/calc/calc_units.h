@@ -20,8 +20,6 @@ enum class calc_kind {
     angle,
 };
 
-// a value x in this unit is (x + offset) * factor_num / factor_den in its kind's base unit, the
-// factor further divided by pi where per_pi is set. all three are exact decimal literals
 struct calc_unit final {
     std::string_view symbol;
     calc_kind kind;
@@ -38,9 +36,7 @@ struct calc_base final {
     std::string_view name;
 };
 
-// every unit in table order, without aliases
 std::span<const calc_unit> calc_units();
-// a symbol or alias, matched exactly. null for anything else
 const calc_unit *calc_find_unit(std::string_view symbol);
 const calc_base *calc_find_base(std::string_view symbol);
 

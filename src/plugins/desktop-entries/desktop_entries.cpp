@@ -28,14 +28,13 @@ constexpr std::string_view LAUNCHER_PLACEHOLDER = "{desktop}";
 constexpr std::string_view TERMINAL_PLACEHOLDER = "{argv}";
 constexpr std::size_t NO_SLOT = static_cast<std::size_t>(-1);
 
-// a configured argv with at most one placeholder slot
 struct argv_template final {
     std::vector<std::string> argv;
     std::size_t slot = NO_SLOT;
 };
 
 struct app_action final {
-    std::string label; // empty for "Launch", which is translated per query
+    std::string label;
     std::vector<std::string> argv;
     std::string cwd;
 };
@@ -43,13 +42,13 @@ struct app_action final {
 struct app final {
     std::string key; // the file name
     std::string title;
-    std::string name;           // the unlocalized Name, which the filter reads
-    std::string name_localized; // the Name[...] the lookup chose, empty for none
+    std::string name;
+    std::string name_localized;
     std::string subtitle;
     std::string image;
     u32 image_kind = KBL_IMAGE_ICON;
-    std::vector<app_action> actions; // spawns, Launch first
-    std::string command;             // Launch as a shell command, copied by the last action
+    std::vector<app_action> actions;
+    std::string command;
 };
 
 struct desktop_entries_state final {
@@ -63,8 +62,6 @@ struct desktop_entries_state final {
     std::vector<app> apps;
 };
 
-// reads a list setting into a template. placeholder may stand alone in a slot other than the
-// first, or also inside other text when embedded. false with the reason
 bool read_template(
     const desktop_entries_state &s, std::string_view key, std::string_view placeholder, bool embedded,
     std::optional<argv_template> *out, std::string *error) {
@@ -81,6 +78,7 @@ bool read_template(
     }
 
     argv_template tpl;
+
     for (u32 i = 0; i < count; ++i) {
         kbl_str value{};
 
@@ -97,15 +95,19 @@ bool read_template(
                 *error = name + "[0]: empty";
                 return false;
             }
+
             if (has_placeholder) {
                 *error = name + "[0]: invalid placeholder: " + std::string{placeholder};
                 return false;
             }
+
             tpl.argv.push_back(str_expand_path(s.host, s.instance, slot));
+
             if (tpl.argv.back().empty()) {
                 *error = name + "[0]: invalid path";
                 return false;
             }
+
             continue;
         }
 
@@ -115,10 +117,12 @@ bool read_template(
                     name + "[" + std::to_string(i) + "]: placeholder inside other text: " + std::string{placeholder};
                 return false;
             }
+
             if (tpl.slot != NO_SLOT) {
                 *error = name + "[" + std::to_string(i) + "]: duplicate placeholder: " + std::string{placeholder};
                 return false;
             }
+
             tpl.slot = i;
         }
 
@@ -129,9 +133,9 @@ bool read_template(
     return true;
 }
 
-// the launcher argv for an entry's path, replacing every placeholder in the slot once
 std::vector<std::string> launcher_argv(const argv_template &tpl, std::string_view path) {
     std::vector<std::string> argv = tpl.argv;
+
     if (tpl.slot == NO_SLOT) {
         argv.emplace_back(path);
         return argv;
@@ -143,6 +147,7 @@ std::vector<std::string> launcher_argv(const argv_template &tpl, std::string_vie
 
     while (true) {
         const std::size_t found = slot.find(LAUNCHER_PLACEHOLDER, pos);
+
         if (found == std::string_view::npos) {
             replaced.append(slot.substr(pos));
             break;
@@ -153,10 +158,10 @@ std::vector<std::string> launcher_argv(const argv_template &tpl, std::string_vie
     }
 
     argv[tpl.slot] = std::move(replaced);
+
     return argv;
 }
 
-// the terminal argv running command, which takes the placeholder slot or is appended
 std::vector<std::string> terminal_argv(const argv_template &tpl, const std::vector<std::string> &command) {
     const std::size_t split = tpl.slot == NO_SLOT ? tpl.argv.size() : tpl.slot;
     std::vector<std::string> argv(tpl.argv.begin(), tpl.argv.begin() + static_cast<std::ptrdiff_t>(split));
@@ -230,7 +235,6 @@ std::optional<std::string> read_file(const std::string &path) {
     return out;
 }
 
-// an entry's Icon as an image. false with the reason for a relative path, which takes the default
 bool icon_image(const desktop_entries_state &s, std::string_view raw, app *a, std::string *problem) {
     a->image = DEFAULT_ICON;
     a->image_kind = KBL_IMAGE_ICON;
@@ -254,7 +258,6 @@ bool icon_image(const desktop_entries_state &s, std::string_view raw, app *a, st
     return false;
 }
 
-// the spawn argv of an Exec value, wrapped in the terminal for a terminal entry
 bool exec_argv(
     const desktop_entries_state &s, std::string_view exec, const desktop_exec_fields &fields, bool in_terminal,
     std::vector<std::string> *out) {
@@ -269,14 +272,12 @@ bool exec_argv(
     return true;
 }
 
-// the desktop actions of an entry, logging each one left out
 void add_desktop_actions(
     const desktop_entries_state &s, const desktop_file &file, const std::string &path,
     const desktop_exec_fields &fields, bool in_terminal, const std::string &cwd, app *a) {
     const std::vector<std::string> ids = desktop_action_ids(desktop_unescape(file.entry.actions));
 
     for (const std::string &id : ids) {
-        // the last slot stays free for "Copy command"
         if (a->actions.size() + 1 >= KBL_MAX_ACTIONS) {
             s.host->log(s.instance, str_from(path + ": action " + id + ": action limit exceeded"));
             continue;
@@ -310,7 +311,6 @@ void add_desktop_actions(
     }
 }
 
-// the item of one entry file, nullopt for a skipped entry
 std::optional<app> load_entry(const desktop_entries_state &s, const std::string &path, std::string_view file_name) {
     const std::optional<std::string> text = read_file(path);
     if (!text.has_value()) {
@@ -357,7 +357,6 @@ std::optional<app> load_entry(const desktop_entries_state &s, const std::string 
         s.host->log(s.instance, str_from(path + ": " + problem));
     }
 
-    // a relative Path leaves out every action that spawns an Exec
     std::string cwd;
     bool spawns_exec = true;
     const std::string work_dir = desktop_unescape(entry.path);
@@ -387,12 +386,12 @@ std::optional<app> load_entry(const desktop_entries_state &s, const std::string 
         return std::nullopt;
     }
 
-    // a pasted command runs where the spawn would
     if (!launch.cwd.empty()) {
         a.command = "cd -- ";
         str_append_shell_word(&a.command, launch.cwd);
         a.command.append(" && ");
     }
+
     a.command.append(str_shell_command(launch.argv));
     a.actions.push_back(std::move(launch));
 
@@ -408,10 +407,9 @@ bool regular_file(const std::string &path) {
     return ::stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode);
 }
 
-// reads every directory into the state's apps. the directories that can't be read go to failed
 void scan(desktop_entries_state *s, std::vector<std::string> *failed) {
     s->apps.clear();
-    std::unordered_set<std::string> taken; // file names a former directory holds
+    std::unordered_set<std::string> taken;
 
     for (const std::string &dir_path : s->directories) {
         DIR *dir = ::opendir(dir_path.c_str());
@@ -501,10 +499,12 @@ void desktop_entries_query(void *state, u64 generation, const kbl_match *match) 
         if (matched.size() >= cap) {
             break;
         }
+
         if (app_matches(s, a, filter)) {
             matched.push_back(&a);
-            action_count += a.actions.size() + 1; // the spawns and "Copy command"
+            action_count += a.actions.size() + 1;
             arg_count += 1;
+
             for (const app_action &action : a.actions) {
                 arg_count += action.argv.size();
             }
@@ -518,7 +518,6 @@ void desktop_entries_query(void *state, u64 generation, const kbl_match *match) 
     const std::string launch_label = str_translate(s.host, s.instance, "Launch");
     const std::string copy_label = str_translate(s.host, s.instance, "Copy command");
 
-    // sized up front, items point into actions and actions into args
     std::vector<kbl_str> args;
     args.reserve(arg_count);
     std::vector<kbl_action> actions;

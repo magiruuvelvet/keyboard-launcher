@@ -1,5 +1,3 @@
-// shows the icon theme image specified by capture 1, titled with that name
-
 #include "plugin_abi.h"
 
 #include <stdbool.h>
@@ -33,7 +31,7 @@ static void icon_lookup_destroy(void *state) {
 
 static void icon_lookup_query(void *state, uint64_t generation, const kbl_match *match) {
     const icon_lookup_state *s = (const icon_lookup_state *)state;
-    // an empty title would make the host drop the item
+
     if (match->capture_count < 2 || !match->capture_set[1] || match->captures[1].len == 0) {
         return;
     }
@@ -44,6 +42,7 @@ static void icon_lookup_query(void *state, uint64_t generation, const kbl_match 
     item.title = name;
     item.image = name;
     item.image_kind = KBL_IMAGE_ICON;
+
     s->host->push_items(s->instance, generation, &item, 1);
 }
 

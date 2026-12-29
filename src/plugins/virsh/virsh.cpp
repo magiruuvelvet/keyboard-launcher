@@ -28,7 +28,6 @@ constexpr kbl_str FORCE_OFF_ID = str_from("force-off");
 constexpr u32 MAX_DOMAIN_ACTIONS = 8;
 constexpr u32 VIEWER_EXTRA_ARGS = 4; // --connect <uri> --attach <name>
 
-// indexes IMAGE_SETTINGS and virsh_state::images
 enum class domain_state {
     running,
     paused,
@@ -42,7 +41,7 @@ constexpr u32 DOMAIN_STATE_COUNT = 5;
 struct image_setting final {
     std::string_view key;
     std::string_view default_name;
-    std::string_view label; // the subtitle's state
+    std::string_view label;
 };
 
 constexpr image_setting IMAGE_SETTINGS[DOMAIN_STATE_COUNT] = {
@@ -64,22 +63,19 @@ struct virsh_state final {
     std::string uri;
     std::vector<std::string> viewer;
     domain_image images[DOMAIN_STATE_COUNT];
-    u64 generation = 0; // of the latest query, which diagnostics during invoke belong to
+    u64 generation = 0;
 };
 
-// what a query shows of one domain
 struct domain_entry final {
     std::string name;
     std::string title;
     std::string uuid;
-    std::string address; // empty without one
+    std::string address;
     domain_state state = domain_state::stopped;
     bool autostart = false;
 };
 
-// libvirt prints every error to stderr unless a handler is set. the handler lives in this module
-// while libvirt stays loaded for good (it links with nodelete), and the last instance resets it
-// before the plugin can be unloaded
+// libvirt prints every error to stderr unless a handler is set
 std::mutex error_handler_mutex;
 u32 error_handler_users = 0;
 
@@ -87,6 +83,7 @@ void quiet_error_handler(void *, virErrorPtr) {}
 
 void error_handler_acquire() {
     const std::lock_guard<std::mutex> lock{error_handler_mutex};
+
     if (error_handler_users++ == 0) {
         virSetErrorFunc(nullptr, quiet_error_handler);
     }
@@ -94,25 +91,27 @@ void error_handler_acquire() {
 
 void error_handler_release() {
     const std::lock_guard<std::mutex> lock{error_handler_mutex};
+
     if (--error_handler_users == 0) {
         virSetErrorFunc(nullptr, nullptr);
     }
 }
 
-// the calling thread's last libvirt error, reset after reading
 std::string take_last_error(int *code = nullptr) {
     const virError *error = virGetLastError();
     std::string text = error != nullptr && error->message != nullptr ? error->message : "unknown error";
+
     if (code != nullptr) {
         *code = error != nullptr ? error->code : VIR_ERR_OK;
     }
+
     virResetLastError();
     return text;
 }
 
-// false with the reason
 bool read_settings(const kbl_host *host, kbl_instance *instance, virsh_state *s, std::string *error) {
     kbl_str uri{};
+
     if (!host->setting(instance, str_from("uri"), 0, &uri)) {
         s->uri = DEFAULT_URI;
     } else if (uri.len == 0) {
@@ -123,15 +122,18 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, virsh_state *s,
     }
 
     u32 count = 0;
+
     if (!host->setting_count(instance, str_from("viewer"), &count)) {
         s->viewer.emplace_back(DEFAULT_VIEWER);
     } else {
         s->viewer = str_setting_list(host, instance, "viewer");
     }
+
     if (s->viewer.empty()) {
         *error = "viewer: empty list";
         return false;
     }
+
     if (s->viewer[0].empty()) {
         *error = "viewer[0]: empty";
         return false;
@@ -140,6 +142,7 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, virsh_state *s,
     for (u32 i = 0; i < DOMAIN_STATE_COUNT; ++i) {
         const image_setting &setting = IMAGE_SETTINGS[i];
         domain_image &image = s->images[i];
+
         if (!str_setting_image(host, instance, setting.key, setting.default_name, &image.ref, &image.kind, error)) {
             return false;
         }
@@ -155,14 +158,17 @@ bool virsh_create(const kbl_host *host, kbl_instance *instance, void **state) {
     }
 
     virsh_state *s = new (std::nothrow) virsh_state{};
+
     if (s == nullptr) {
         host->log(instance, str_from("out of memory"));
         return false;
     }
+
     s->host = host;
     s->instance = instance;
 
     std::string error;
+
     if (!read_settings(host, instance, s, &error)) {
         host->log(instance, str_from(error));
         delete s;
@@ -171,6 +177,7 @@ bool virsh_create(const kbl_host *host, kbl_instance *instance, void **state) {
 
     error_handler_acquire();
     *state = s;
+
     return true;
 }
 
@@ -179,13 +186,14 @@ void virsh_destroy(void *state) {
     error_handler_release();
 }
 
-// a connection without interaction, null after reporting the failure for generation
 virConnectPtr open_connection(const virsh_state &s, u64 generation) {
     virConnectPtr conn = virConnectOpenAuth(s.uri.c_str(), nullptr, 0);
+
     if (conn == nullptr) {
         const kbl_arg args[] = {{str_from("uri"), str_from(s.uri)}};
         str_report(s.host, s.instance, generation, "connect {uri}: failed", args, take_last_error());
     }
+
     return conn;
 }
 
@@ -193,6 +201,7 @@ domain_state state_of(bool active, int state) {
     if (!active) {
         return domain_state::stopped;
     }
+
     switch (state) {
         case VIR_DOMAIN_PAUSED:
             return domain_state::paused;
@@ -205,17 +214,17 @@ domain_state state_of(bool active, int state) {
     }
 }
 
-// the first IPv4 address over the interfaces in definition order, otherwise the first IPv6
-// address, from the DHCP leases of libvirt's own networks
 std::string address_of(const virsh_state &s, virDomainPtr dom) {
     virDomainInterfacePtr *interfaces = nullptr;
     const int count = virDomainInterfaceAddresses(dom, &interfaces, VIR_DOMAIN_INTERFACE_ADDRESSES_SRC_LEASE, 0);
+
     if (count < 0) {
         const std::string line =
             "domain " + std::string{virDomainGetName(dom)} + ": read addresses: " + take_last_error();
         s.host->log(s.instance, str_from(line));
         return {};
     }
+
     const auto guard = scope_guard{[interfaces, count] {
         for (int i = 0; i < count; ++i) {
             virDomainInterfaceFree(interfaces[i]);
@@ -224,51 +233,63 @@ std::string address_of(const virsh_state &s, virDomainPtr dom) {
     }};
 
     std::string ipv6;
+
     for (int i = 0; i < count; ++i) {
         const virDomainInterface &iface = *interfaces[i];
+
         for (unsigned int j = 0; j < iface.naddrs; ++j) {
             const virDomainIPAddress &address = iface.addrs[j];
+
             if (address.addr == nullptr || address.addr[0] == '\0') {
                 continue;
             }
+
             if (address.type == VIR_IP_ADDR_TYPE_IPV4) {
                 return address.addr;
             }
+
             if (address.type == VIR_IP_ADDR_TYPE_IPV6 && ipv6.empty()) {
                 ipv6 = address.addr;
             }
         }
     }
+
     return ipv6;
 }
 
 std::string title_of(const virsh_state &s, virDomainPtr dom) {
     char *title = virDomainGetMetadata(dom, VIR_DOMAIN_METADATA_TITLE, nullptr, 0);
+
     if (title == nullptr) {
         int code = VIR_ERR_OK;
         const std::string cause = take_last_error(&code);
+
         if (code != VIR_ERR_NO_DOMAIN_METADATA) {
             const std::string line = "domain " + std::string{virDomainGetName(dom)} + ": read title: " + cause;
             s.host->log(s.instance, str_from(line));
         }
+
         return {};
     }
+
     std::string out = title;
     std::free(title);
+
     return out;
 }
 
-// false after logging why the domain can't be shown, typically since it went away meanwhile
 bool read_domain(const virsh_state &s, virDomainPtr dom, domain_entry *out) {
     const char *name = virDomainGetName(dom);
     char uuid[VIR_UUID_STRING_BUFLEN] = {};
     const int active = virDomainIsActive(dom);
     int state = VIR_DOMAIN_NOSTATE;
     int reason = 0;
+
     const bool read = name != nullptr &&
                       virDomainGetUUIDString(dom, uuid) == 0 &&
                       active >= 0 &&
                       (active == 0 || virDomainGetState(dom, &state, &reason, 0) == 0);
+
     if (!read) {
         const std::string line = "domain " + std::string{name != nullptr ? name : "?"} + ": " + take_last_error();
         s.host->log(s.instance, str_from(line));
@@ -278,38 +299,41 @@ bool read_domain(const virsh_state &s, virDomainPtr dom, domain_entry *out) {
     out->name = name;
     out->uuid = uuid;
     out->state = state_of(active != 0, state);
-
     out->title = title_of(s, dom);
+
     if (out->title.empty()) {
         out->title = out->name;
     }
 
     int autostart = 0;
+
     if (virDomainGetAutostart(dom, &autostart) < 0) {
         s.host->log(s.instance, str_from("domain " + out->name + ": read autostart flag: " + take_last_error()));
         autostart = 0;
     }
+
     out->autostart = autostart != 0;
 
     if (active != 0) {
         out->address = address_of(s, dom);
     }
+
     return true;
 }
 
-// active first, each group bytewise by title, then by name
 void sort_entries(std::vector<domain_entry> *entries) {
     std::sort(entries->begin(), entries->end(), [](const domain_entry &a, const domain_entry &b) {
         const bool a_active = a.state != domain_state::stopped;
         const bool b_active = b.state != domain_state::stopped;
+
         if (a_active != b_active) {
             return a_active;
         }
+
         return a.title != b.title ? a.title < b.title : a.name < b.name;
     });
 }
 
-// the translated texts every item shares
 struct item_texts final {
     std::string states[DOMAIN_STATE_COUNT];
     std::string autostart;
@@ -325,6 +349,7 @@ struct item_texts final {
 
 item_texts translate_texts(const virsh_state &s) {
     item_texts texts;
+
     for (u32 i = 0; i < DOMAIN_STATE_COUNT; ++i) {
         texts.states[i] = str_translate(s.host, s.instance, IMAGE_SETTINGS[i].label);
     }
@@ -360,7 +385,6 @@ void push_entries(const virsh_state &s, u64 generation, const std::vector<const 
     const item_texts texts = translate_texts(s);
     const std::size_t viewer_len = s.viewer.size() + VIEWER_EXTRA_ARGS;
 
-    // sized up front, items point into every one of these
     std::vector<std::string> subtitles(entries.size());
     std::vector<kbl_str> copy_args(entries.size() * 3);
     std::vector<kbl_str> viewer_args(entries.size() * viewer_len);
@@ -375,9 +399,11 @@ void push_entries(const virsh_state &s, u64 generation, const std::vector<const 
         subtitles[i] = subtitle_of(entry, texts);
 
         kbl_str *argv = &viewer_args[i * viewer_len];
+
         for (std::size_t j = 0; j < s.viewer.size(); ++j) {
             argv[j] = str_from(s.viewer[j]);
         }
+
         argv[s.viewer.size() + 0] = str_from("--connect");
         argv[s.viewer.size() + 1] = str_from(s.uri);
         argv[s.viewer.size() + 2] = str_from("--attach");
@@ -390,6 +416,7 @@ void push_entries(const virsh_state &s, u64 generation, const std::vector<const 
 
         kbl_action *item_actions = &actions[i * MAX_DOMAIN_ACTIONS];
         u32 count = 0;
+
         const auto add = [item_actions, &count](
                              const std::string &label, u32 kind, const kbl_str *args, u32 arg_count) {
             kbl_action &action = item_actions[count++];
@@ -405,7 +432,6 @@ void push_entries(const virsh_state &s, u64 generation, const std::vector<const 
             add(texts.boot, KBL_ACTION_INVOKE, &BOOT_ID, 1);
         }
 
-        // a paused, suspended or crashed guest can't act on a request
         if (running) {
             add(texts.shutdown, KBL_ACTION_INVOKE, &SHUTDOWN_ID, 1);
             add(texts.reboot, KBL_ACTION_INVOKE, &REBOOT_ID, 1);
@@ -444,6 +470,7 @@ void virsh_query(void *state, u64 generation, const kbl_match *match) {
     const std::string_view filter = captured ? str_view(match->captures[1]) : std::string_view{};
 
     virConnectPtr conn = open_connection(s, generation);
+
     if (conn == nullptr) {
         return;
     }
@@ -472,15 +499,17 @@ void virsh_query(void *state, u64 generation, const kbl_match *match) {
     entries.reserve(static_cast<std::size_t>(count));
 
     for (int i = 0; i < count; ++i) {
-        // every domain costs several calls to the daemon
         if (s.host->is_canceled(s.instance, generation)) {
             return;
         }
+
         domain_entry entry;
+
         if (read_domain(s, domains[i], &entry)) {
             entries.push_back(std::move(entry));
         }
     }
+
     sort_entries(&entries);
 
     const u32 cap = s.host->item_cap(s.instance);
@@ -490,7 +519,9 @@ void virsh_query(void *state, u64 generation, const kbl_match *match) {
         if (matched.size() >= cap) {
             break;
         }
+
         const kbl_str fields[] = {str_from(entry.title), str_from(entry.name)};
+
         if (s.host->filter_match(str_from(filter), fields, 2)) {
             matched.push_back(&entry);
         }
@@ -504,7 +535,7 @@ void virsh_query(void *state, u64 generation, const kbl_match *match) {
 struct domain_operation final {
     kbl_str id;
     int (*run)(virDomainPtr dom);
-    std::string_view failure; // the diagnostic, with the domain name as {domain}
+    std::string_view failure;
 };
 
 constexpr domain_operation OPERATIONS[] = {
@@ -520,8 +551,8 @@ constexpr domain_operation OPERATIONS[] = {
 
 u32 virsh_invoke(void *state, kbl_str action_id, kbl_str item_key) {
     const virsh_state &s = *static_cast<const virsh_state *>(state);
-
     const domain_operation *operation = nullptr;
+
     for (const domain_operation &candidate : OPERATIONS) {
         if (str_view(candidate.id) == str_view(action_id)) {
             operation = &candidate;
@@ -533,6 +564,7 @@ u32 virsh_invoke(void *state, kbl_str action_id, kbl_str item_key) {
     }
 
     virConnectPtr conn = open_connection(s, s.generation);
+
     if (conn == nullptr) {
         return KBL_INVOKE_KEEP_RESULTS;
     }
@@ -543,12 +575,15 @@ u32 virsh_invoke(void *state, kbl_str action_id, kbl_str item_key) {
 
     const std::string name{str_view(item_key)};
     const kbl_arg args[] = {{str_from("domain"), str_from(name)}};
+
     const auto report = [&s, &args](std::string_view text) -> u32 {
         int code = VIR_ERR_OK;
         const std::string cause = take_last_error(&code);
+
         str_report(
             s.host, s.instance, s.generation, code == VIR_ERR_NO_DOMAIN ? "domain {domain}: not found" : text, args,
             cause);
+
         return KBL_INVOKE_KEEP_RESULTS;
     };
 

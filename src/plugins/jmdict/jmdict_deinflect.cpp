@@ -6,15 +6,12 @@
 
 namespace {
 
-// an intermediate type: a ます form that only chains further
 constexpr u32 TYPE_MASU = 1u << 24;
 constexpr u32 TYPE_ANY = 0xffffffff;
 constexpr u32 DICTIONARY_CLASSES = TYPE_MASU - 1;
 
-// the visited forms of one term. long terms of repeating suffixes stay far below it
 constexpr std::size_t MAX_VISITED = 1024;
 
-// replaces the suffix from by to on a form whose type intersects in, yielding a form of type out
 struct rule final {
     std::string from;
     std::string to;
@@ -23,8 +20,6 @@ struct rule final {
     u8 label = 0;
 };
 
-// the suffixes of one verb class, each replacing dict. an empty string skips the form, except for
-// negative, which has_negative decides
 struct verb final {
     u32 word_class = 0;
     std::string dict;
@@ -49,6 +44,7 @@ verb godan(
     u32 word_class, std::string_view dict, std::string_view a, std::string_view i, std::string_view e,
     std::string_view volitional, std::string_view te, std::string_view ta) {
     verb v;
+
     v.word_class = word_class;
     v.dict = dict;
     v.negative = a;
@@ -63,15 +59,17 @@ verb godan(
     v.causative = std::string{a} + "せる";
     v.causative_short = std::string{a} + "す";
     v.causative_passive = std::string{a} + "せられる";
+
     // 話させられる has no short form
     if (word_class != JMDICT_CLASS_V5S) {
         v.causative_passive_short = std::string{a} + "される";
     }
+
     v.classical_negative = std::string{a} + "ず";
+
     return v;
 }
 
-// the irregular verbs, given with every suffix
 verb irregular(
     u32 word_class, std::string_view dict, std::string_view negative, std::string_view continuative,
     std::string_view hypothetical, std::string_view volitional, std::string_view te, std::string_view ta) {
@@ -171,6 +169,7 @@ std::vector<verb> verbs() {
     zuru.causative_passive = "じさせられる";
     zuru.classical_negative = "ぜず";
     out.push_back(std::move(zuru));
+
     return out;
 }
 
@@ -178,6 +177,7 @@ void add(std::vector<rule> *rules, std::string from, std::string_view to, u32 in
     if (from.empty()) {
         return;
     }
+
     rules->push_back(rule{std::move(from), std::string{to}, in, out, label});
 }
 
@@ -185,11 +185,13 @@ void add_verb(std::vector<rule> *rules, const verb &v) {
     const u32 c = v.word_class;
     const std::string &d = v.dict;
     add(rules, v.continuative + "ます", d, TYPE_MASU, c, JMDICT_LABEL_POLITE);
+
     if (v.has_negative) {
         // ない conjugates as an adjective, which includes its past and conditional
         add(rules, v.negative + "ない", d, JMDICT_CLASS_ADJ_I, c, JMDICT_LABEL_NEGATIVE);
         add(rules, v.negative + "ないで", d, TYPE_ANY, c, JMDICT_LABEL_NEGATIVE_TE);
     }
+
     add(rules, v.classical_negative, d, TYPE_ANY, c, JMDICT_LABEL_CLASSICAL_NEGATIVE);
     add(rules, v.ta, d, TYPE_ANY, c, JMDICT_LABEL_PAST);
     add(rules, v.te, d, TYPE_ANY, c, JMDICT_LABEL_TE);
@@ -197,13 +199,16 @@ void add_verb(std::vector<rule> *rules, const verb &v) {
     add(rules, v.hypothetical + "ば", d, TYPE_ANY, c, JMDICT_LABEL_CONDITIONAL);
     add(rules, v.ta + "ら", d, TYPE_ANY, c, JMDICT_LABEL_CONDITIONAL);
     add(rules, v.volitional, d, TYPE_ANY, c, JMDICT_LABEL_VOLITIONAL);
+
     for (const std::string &form : v.imperative) {
         add(rules, form, d, TYPE_ANY, c, JMDICT_LABEL_IMPERATIVE);
     }
+
     // these forms conjugate further as ichidan verbs, the short causative as a godan verb
     for (const std::string &form : v.potential) {
         add(rules, form, d, JMDICT_CLASS_V1, c, JMDICT_LABEL_POTENTIAL);
     }
+
     add(rules, v.passive, d, JMDICT_CLASS_V1, c, JMDICT_LABEL_PASSIVE);
     add(rules, v.causative, d, JMDICT_CLASS_V1, c, JMDICT_LABEL_CAUSATIVE);
     add(rules, v.causative_short, d, JMDICT_CLASS_V5S, c, JMDICT_LABEL_CAUSATIVE);
@@ -213,6 +218,7 @@ void add_verb(std::vector<rule> *rules, const verb &v) {
     add(rules, v.te + "いる", d, JMDICT_CLASS_V1, c, JMDICT_LABEL_PROGRESSIVE);
     add(rules, v.te + "る", d, JMDICT_CLASS_V1, c, JMDICT_LABEL_PROGRESSIVE);
     add(rules, v.te + "しまう", d, JMDICT_CLASS_V5U, c, JMDICT_LABEL_COMPLETION);
+
     // て and で are three bytes each
     const std::string stem = v.te.substr(0, v.te.size() - 3);
     add(rules, stem + (v.te.ends_with("て") ? "ちゃう" : "じゃう"), d, JMDICT_CLASS_V5U, c, JMDICT_LABEL_COMPLETION);
@@ -244,6 +250,7 @@ std::vector<rule> build_rules() {
     add(&rules, "まして", "ます", TYPE_ANY, TYPE_MASU, JMDICT_LABEL_TE);
 
     add_adjective(&rules, JMDICT_CLASS_ADJ_I, "", "い");
+
     // いい inflects from the stem of よい
     add_adjective(&rules, JMDICT_CLASS_ADJ_IX, "よ", "いい");
     add_adjective(&rules, JMDICT_CLASS_ADJ_IX, "よ", "よい");
@@ -251,6 +258,7 @@ std::vector<rule> build_rules() {
     // です after any adjective form, the form left typed as an adjective of either class
     add(&rules, "です", "", TYPE_ANY, JMDICT_CLASS_ADJ_I, JMDICT_LABEL_POLITE);
     add(&rules, "です", "", TYPE_ANY, JMDICT_CLASS_ADJ_IX, JMDICT_LABEL_POLITE);
+
     return rules;
 }
 
@@ -273,6 +281,7 @@ void emit(std::vector<jmdict_candidate> *out, const node &n) {
     candidate.word_class = n.type;
     candidate.labels.assign(n.undone.rbegin(), n.undone.rend());
     const bool suru_class = n.type == JMDICT_CLASS_VS_I || n.type == JMDICT_CLASS_VS_S;
+
     if (suru_class && n.form.size() > SURU.size() && n.form.ends_with(SURU)) {
         jmdict_candidate noun = candidate;
         noun.form.resize(n.form.size() - SURU.size());
@@ -281,6 +290,7 @@ void emit(std::vector<jmdict_candidate> *out, const node &n) {
         out->push_back(std::move(noun));
         return;
     }
+
     out->push_back(std::move(candidate));
 }
 
@@ -291,6 +301,7 @@ u32 jmdict_class_of(std::string_view pos) {
         std::string_view name;
         u32 bit;
     };
+
     static constexpr entry CLASSES[] = {
         {"v1", JMDICT_CLASS_V1},
         {"v1-s", JMDICT_CLASS_V1},
@@ -315,11 +326,13 @@ u32 jmdict_class_of(std::string_view pos) {
         {"adj-i", JMDICT_CLASS_ADJ_I},
         {"adj-ix", JMDICT_CLASS_ADJ_IX},
     };
+
     for (const entry &e : CLASSES) {
         if (e.name == pos) {
             return e.bit;
         }
     }
+
     return 0;
 }
 
@@ -391,23 +404,31 @@ std::vector<jmdict_candidate> jmdict_deinflect(std::string_view term) {
             if ((current.type & r.in) == 0 || !current.form.ends_with(r.from)) {
                 continue;
             }
+
             std::string form = current.form.substr(0, current.form.size() - r.from.size()) + r.to;
+
             if (form.empty()) {
                 continue;
             }
+
             const bool seen = std::any_of(visited.begin(), visited.end(), [&form, &r](const node &n) {
                 return n.type == r.out && n.form == form;
             });
+
             if (seen) {
                 continue;
             }
+
             node reached{std::move(form), r.out, current.undone};
             reached.undone.push_back(r.label);
+
             if ((reached.type & DICTIONARY_CLASSES) != 0) {
                 emit(&out, reached);
             }
+
             visited.push_back(std::move(reached));
         }
     }
+
     return out;
 }

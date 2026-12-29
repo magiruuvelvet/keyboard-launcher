@@ -88,8 +88,6 @@ std::string join_words(std::span<const std::string_view> words) {
     return out;
 }
 
-// a fraction or a negative value in parentheses, which keeps an appended operator from binding
-// to a part of it
 std::string completion_form(const std::string &text) {
     if (!text.empty() && (text[0] == '-' || text.find('/') != std::string::npos)) {
         return "(" + text + ")";
@@ -124,7 +122,8 @@ void push_result(const calc_state &s, u64 generation, calc_value *v, std::string
     calc_settle(v);
     std::string title;
     std::string subtitle{str_trim(query)};
-    std::string approximation; // set where the subtitle shows it
+    std::string approximation;
+
     if (v->exact) {
         title = calc_exact_text(*v);
         if (!calc_terminates(*v)) {
@@ -134,29 +133,31 @@ void push_result(const calc_state &s, u64 generation, calc_value *v, std::string
     } else {
         title = calc_rounded_text(*v);
     }
-    // a lone number that reads back unchanged tells nothing and would crowd out other plugins
+
     if (approximation.empty() && title == subtitle) {
         return;
     }
+
     const copy_action copies[] = {{str_translate(s.host, s.instance, "Copy"), title},
         {str_translate(s.host, s.instance, "Copy approximation"), approximation}};
     const std::size_t count = approximation.empty() ? 1 : 2;
+
     push_item(s, generation, "result", title, subtitle, completion_form(title), std::span{copies, count});
 }
 
-// false after a reported error
 bool push_conversion(
     const calc_state &s, u64 generation, const calc_value &v, const calc_unit &from, const calc_unit &to) {
     calc_value converted;
     const calc_error error = calc_convert(v, from, to, &converted);
+
     if (error != calc_error::none) {
         report_error(s, generation, error, {});
         return false;
     }
+
     calc_settle(&converted);
     const bool rounded = !calc_terminates(converted);
     const std::string value = rounded ? calc_rounded_text(converted) : calc_exact_text(converted);
-    // an exact value completes exactly, as a fraction where it doesn't terminate
     const std::string exact = converted.exact ? calc_exact_text(converted) : value;
 
     const std::string symbol{to.symbol};
@@ -165,20 +166,24 @@ bool push_conversion(
     subtitle += str_translate(s.host, s.instance, to.name);
     const copy_action copies[] = {{str_translate(s.host, s.instance, "Copy"), value},
         {str_translate(s.host, s.instance, "Copy with unit"), title}};
+
     push_item(s, generation, symbol, title, subtitle, completion_form(exact) + " " + symbol, copies);
     return true;
 }
 
 void push_base(const calc_state &s, u64 generation, calc_value *v, const calc_base &base) {
     calc_settle(v);
+
     if (!calc_is_integer(*v)) {
         const kbl_arg args[] = {{str_from("base"), str_from(base.symbol)}};
         str_diagnostic(s.host, s.instance, generation, "convert to {base}: not an exact integer", args);
         return;
     }
+
     const std::string title = calc_base_text(*v, base.radix);
     const std::string subtitle = str_translate(s.host, s.instance, base.name);
     const copy_action copies[] = {{str_translate(s.host, s.instance, "Copy"), title}};
+
     push_item(s, generation, base.symbol, title, subtitle, completion_form(title), copies);
 }
 
@@ -190,27 +195,30 @@ void report_mismatch(const calc_state &s, u64 generation, std::string_view sourc
 void run_units(const calc_state &s, u64 generation, calc_value *v, const calc_parse_result &parsed) {
     const std::vector<std::string_view> words = split_words(parsed.unit_part);
     std::size_t to_index = words.size();
+
     for (std::size_t i = 0; i < words.size(); ++i) {
         if (words[i] == "to") {
             to_index = i;
             break;
         }
     }
+
     const std::span<const std::string_view> all{words};
     const std::string source = join_words(all.first(to_index));
     std::string target;
+
     if (to_index < words.size()) {
         target = join_words(all.subspan(to_index + 1));
         if (target.empty()) {
-            return; // the target is still being typed
+            return;
         }
     }
 
-    // unknown names may be units still being typed
     const calc_unit *from = source.empty() ? nullptr : calc_find_unit(source);
     if (!source.empty() && from == nullptr) {
         return;
     }
+
     const calc_unit *to = target.empty() ? nullptr : calc_find_unit(target);
     const calc_base *base = target.empty() ? nullptr : calc_find_base(target);
     if (!target.empty() && to == nullptr && base == nullptr) {
@@ -221,6 +229,7 @@ void run_units(const calc_state &s, u64 generation, calc_value *v, const calc_pa
         report_error(s, generation, parsed.error, parsed.function);
         return;
     }
+
     if (from == nullptr) {
         if (base != nullptr) {
             push_base(s, generation, v, *base);
@@ -230,6 +239,7 @@ void run_units(const calc_state &s, u64 generation, calc_value *v, const calc_pa
         str_diagnostic(s.host, s.instance, generation, "convert to {target}: missing source unit", args);
         return;
     }
+
     if (!target.empty()) {
         if (to == nullptr || to->kind != from->kind) {
             report_mismatch(s, generation, source, target);
@@ -240,6 +250,7 @@ void run_units(const calc_state &s, u64 generation, calc_value *v, const calc_pa
     }
 
     u32 remaining = s.host->item_cap(s.instance);
+
     for (const calc_unit &unit : calc_units()) {
         if (remaining == 0) {
             break;
@@ -256,18 +267,22 @@ void run_units(const calc_state &s, u64 generation, calc_value *v, const calc_pa
 
 void push_help(const calc_state &s, u64 generation, std::string_view filter) {
     u32 remaining = s.host->item_cap(s.instance);
+
     for (const calc_name &entry : calc_names()) {
         if (remaining == 0) {
             break;
         }
+
         const std::string description = str_translate(s.host, s.instance, entry.description);
         const kbl_str fields[] = {str_from(entry.name), str_from(description)};
         if (!s.host->filter_match(str_from(filter), fields, 2)) {
             continue;
         }
+
         const bool function = entry.constant == nullptr;
         const std::string title = function ? std::string{entry.name} + "(x)" : std::string{entry.name};
         const std::string completion = function ? std::string{entry.name} + "(" : std::string{entry.name};
+
         push_item(s, generation, entry.name, title, description, completion, {});
         --remaining;
     }
@@ -278,39 +293,48 @@ void run_query(const calc_state &s, u64 generation, std::string_view query) {
         push_help(s, generation, query.substr(s.help_prefix->size()));
         return;
     }
+
     calc_value v;
     calc_parse_result parsed;
     calc_parse(query, &v, &parsed);
+
     if (!parsed.complete) {
         return;
     }
+
     if (!parsed.unit_part.empty()) {
         run_units(s, generation, &v, parsed);
         return;
     }
+
     if (parsed.error != calc_error::none) {
         report_error(s, generation, parsed.error, parsed.function);
         return;
     }
+
     push_result(s, generation, &v, query);
 }
 
 bool calc_create(const kbl_host *host, kbl_instance *instance, void **state) {
     std::optional<std::string> help_prefix;
     kbl_str value{};
+
     if (host->setting(instance, str_from("help_prefix"), 0, &value)) {
-        // an empty prefix would turn every query into a help query
         if (value.len == 0) {
             host->log(instance, str_from("help_prefix: empty"));
             return false;
         }
+
         help_prefix.emplace(str_view(value));
     }
+
     *state = new (std::nothrow) calc_state{host, instance, std::move(help_prefix)};
+
     if (*state == nullptr) {
         host->log(instance, str_from("out of memory"));
         return false;
     }
+
     return true;
 }
 
@@ -320,7 +344,6 @@ void calc_destroy(void *state) {
 
 void calc_query(void *state, u64 generation, const kbl_match *match) {
     run_query(*static_cast<const calc_state *>(state), generation, str_view(match->query));
-    // MPFR caches constants such as pi per thread, and destroy may run elsewhere
     mpfr_free_cache2(MPFR_FREE_LOCAL_CACHE);
 }
 

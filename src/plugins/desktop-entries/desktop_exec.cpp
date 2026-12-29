@@ -13,7 +13,6 @@ constexpr bool separator(char c) {
     return c == ' ' || c == '\t' || c == '\n';
 }
 
-// splits a command line into unquoted arguments
 bool tokenize(std::string_view line, std::vector<std::string> *out) {
     std::size_t i = 0;
     const std::size_t n = line.size();
@@ -71,7 +70,6 @@ bool tokenize(std::string_view line, std::vector<std::string> *out) {
     }
 }
 
-// expands the field codes of one unquoted argument into out, counting file codes
 bool expand(std::string_view arg, const desktop_exec_fields &fields, u32 *file_codes, std::vector<std::string> *out) {
     if (arg == "%i") {
         if (!fields.icon.empty()) {
@@ -167,7 +165,7 @@ std::string desktop_unescape(std::string_view value) {
                 break;
             default:
                 out.push_back(c);
-                continue; // the next character is read on its own
+                continue;
         }
         ++i;
     }

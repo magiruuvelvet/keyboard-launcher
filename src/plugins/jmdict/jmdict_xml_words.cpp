@@ -249,18 +249,22 @@ void on_start(void *data, const XML_Char *name, const XML_Char **attributes) {
         }
         return;
     }
+
     if (p->leaf != ELEMENT_OTHER) {
         // a gloss's pri children add their text to the gloss
         return;
     }
+
     if (tag == "entry") {
         p->entry = pending_entry{};
         return;
     }
+
     if (tag == "k_ele" || tag == "r_ele") {
         p->entry.keys.push_back(pending_key{{}, tag == "r_ele", false});
         return;
     }
+
     if (tag == "sense" || tag == "trans") {
         p->entry.senses.emplace_back();
         return;
@@ -288,13 +292,16 @@ void on_end(void *data, const XML_Char *name) {
     words_parse *p = static_cast<words_parse *>(data);
     const std::string_view tag = name;
     const u32 depth = p->depth--;
+
     if (p->leaf != ELEMENT_OTHER) {
         if (depth != p->leaf_depth) {
             return;
         }
+
         const element kind = p->leaf;
         p->leaf = ELEMENT_OTHER;
         pending_entry &e = p->entry;
+
         switch (kind) {
             case ELEMENT_ENT_SEQ: {
                 u64 value = 0;
@@ -303,19 +310,23 @@ void on_end(void *data, const XML_Char *name) {
                         value = value * 10 + static_cast<u64>(c - '0');
                     }
                 }
+
                 e.sequence = static_cast<u32>(std::min<u64>(value, 0xffffffffu));
                 break;
             }
+
             case ELEMENT_KEB:
             case ELEMENT_REB:
                 if (!e.keys.empty()) {
                     e.keys.back().text = p->text;
                 }
                 break;
+
             case ELEMENT_KE_PRI:
             case ELEMENT_RE_PRI:
                 on_priority(&e, p->text);
                 break;
+
             case ELEMENT_GLOSS:
                 if (!e.senses.empty() && !p->text.empty()) {
                     pending_sense &sense = e.senses.back();
@@ -327,6 +338,7 @@ void on_end(void *data, const XML_Char *name) {
                     }
                 }
                 break;
+
             case ELEMENT_KE_INF:
             case ELEMENT_RE_INF:
             case ELEMENT_POS:
@@ -335,11 +347,14 @@ void on_end(void *data, const XML_Char *name) {
             case ELEMENT_DIAL:
             case ELEMENT_NAME_TYPE:
             case ELEMENT_OTHER:
+
             default:
                 break;
         }
+
         return;
     }
+
     if (tag == "entry") {
         add_entry(p);
     }
@@ -361,12 +376,12 @@ void add_entry(words_parse *p) {
     entry.classes = e.classes;
     w.common_entries += e.common ? 1 : 0;
 
-    // spellings come first in the document, readings after them
     entry.key_first = static_cast<u32>(w.keys.size());
     for (const pending_key &k : e.keys) {
         if (k.text.empty()) {
             continue;
         }
+
         jmdict_key key;
         key.text = jmdict_pool_add(&w.pool, k.text);
         key.match = add_text(&w.pool, jmdict_hiragana(k.text), key.text, k.text);
@@ -374,9 +389,11 @@ void add_entry(words_parse *p) {
         key.flags = (k.reading ? JMDICT_KEY_READING : 0) | (k.search_only ? JMDICT_KEY_SEARCH_ONLY : 0);
         w.keys.push_back(key);
     }
+
     entry.key_count = static_cast<u32>(w.keys.size()) - entry.key_first;
 
     std::size_t shown = p->languages.size();
+
     for (const pending_sense &sense : e.senses) {
         for (std::size_t i = 0; i < p->languages.size(); ++i) {
             if (!sense.glosses.empty() && sense.language == p->languages[i]) {
@@ -385,14 +402,18 @@ void add_entry(words_parse *p) {
             }
         }
     }
+
     entry.sense_first = static_cast<u32>(w.senses.size());
+
     if (shown < p->languages.size()) {
         for (const pending_sense &sense : e.senses) {
             if (sense.glosses.empty() || sense.language != p->languages[shown]) {
                 continue;
             }
+
             jmdict_sense out;
             out.gloss_first = static_cast<u32>(w.glosses.size());
+
             for (const std::string &text : sense.glosses) {
                 jmdict_gloss gloss;
                 gloss.text = jmdict_pool_add(&w.pool, text);
@@ -402,6 +423,7 @@ void add_entry(words_parse *p) {
                 gloss.whole = add_text(&w.pool, whole, gloss.folded, p->folded);
                 w.glosses.push_back(gloss);
             }
+
             out.gloss_count = static_cast<u32>(w.glosses.size()) - out.gloss_first;
             out.code_first = static_cast<u32>(w.sense_codes.size());
             out.code_count = static_cast<u32>(sense.codes.size());
@@ -409,8 +431,8 @@ void add_entry(words_parse *p) {
             w.senses.push_back(out);
         }
     }
-    entry.sense_count = static_cast<u32>(w.senses.size()) - entry.sense_first;
 
+    entry.sense_count = static_cast<u32>(w.senses.size()) - entry.sense_first;
     entry.code_first = static_cast<u32>(w.entry_codes.size());
     w.entry_codes.insert(w.entry_codes.end(), e.codes.begin(), e.codes.end());
     entry.code_count = static_cast<u32>(e.codes.size());
@@ -420,11 +442,13 @@ void add_entry(words_parse *p) {
 void finish_codes(words_parse *p) {
     jmdict_words &w = *p->out;
     std::vector<u32> counts(p->entity_names.size(), 0);
+
     for (const u32 id : w.entry_codes) {
         ++counts[id];
     }
 
     std::vector<u32> used;
+
     for (u32 id = 0; id < counts.size(); ++id) {
         if (counts[id] > 0) {
             used.push_back(id);
@@ -435,10 +459,12 @@ void finish_codes(words_parse *p) {
         if (counts[a] != counts[b]) {
             return counts[a] > counts[b];
         }
+
         return p->entity_names[a] < p->entity_names[b];
     });
 
     std::vector<u32> renumbered(counts.size(), 0);
+
     for (u32 i = 0; i < used.size(); ++i) {
         const u32 id = used[i];
         renumbered[id] = i;
@@ -458,6 +484,7 @@ void finish_codes(words_parse *p) {
 
 void finish_key_order(jmdict_words *w) {
     w->key_order.resize(w->keys.size());
+
     for (u32 i = 0; i < w->key_order.size(); ++i) {
         w->key_order[i] = i;
     }
@@ -490,11 +517,11 @@ bool jmdict_parse_words(
     p.languages = languages;
     p.language_seen.assign(languages.size(), false);
     p.out = words;
+
     XML_SetUserData(parser, &p);
     XML_SetElementHandler(parser, on_start, on_end);
     XML_SetCharacterDataHandler(parser, on_text);
     XML_SetEntityDeclHandler(parser, on_entity_decl);
-    // turns off the expansion of internal entities, which leaves the code names readable
     XML_SetDefaultHandler(parser, on_default);
 
     if (!jmdict_source_parse(fd, stop, parser, failure)) {
@@ -502,6 +529,7 @@ bool jmdict_parse_words(
             failure->problem = jmdict_problem::malformed;
             failure->cause = p.error;
         }
+
         return false;
     }
 

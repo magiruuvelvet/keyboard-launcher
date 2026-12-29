@@ -85,9 +85,6 @@ struct jmdict_words final {
     jmdict_corpus gloss_corpus;
 };
 
-// strokes, grade, jlpt, frequency and radical are 0 when absent
-// on, kun and nanori are ranges of readings
-// meanings a range of the shown language's meanings
 struct jmdict_kanji final {
     u32 code_point = 0;
     jmdict_span literal;
@@ -106,13 +103,11 @@ struct jmdict_kanji final {
     u32 meaning_count = 0;
 };
 
-// match is the reading in hiragana without the '.' and '-' markers
 struct jmdict_reading final {
     jmdict_span text;
     jmdict_span match;
 };
 
-// kanji are ordered by code point
 struct jmdict_kanjidic final {
     std::vector<jmdict_kanji> kanji;
     std::vector<jmdict_reading> readings;
@@ -130,16 +125,13 @@ inline std::string_view jmdict_text(const std::vector<char> &pool, jmdict_span s
     return std::string_view{pool.data() + span.offset, span.length};
 }
 
-// appends text to pool and returns its span
 jmdict_span jmdict_pool_add(std::vector<char> *pool, std::string_view text);
 
-// fills the derived parts of a built or loaded index
 void jmdict_words_prepare(jmdict_words *words);
 
 std::vector<u8> jmdict_words_serialize(const jmdict_index_meta &meta, const jmdict_words &words);
 std::vector<u8> jmdict_kanjidic_serialize(const jmdict_index_meta &meta, const jmdict_kanjidic &kanjidic);
 
-// false with the reason when bytes don't contain an intact index for expected's source and languages
 bool jmdict_words_load(
     std::span<const u8> bytes, const jmdict_index_meta &expected, jmdict_words *words,
     std::vector<std::string> *missing, std::string *reason);

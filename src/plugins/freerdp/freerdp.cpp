@@ -21,9 +21,9 @@ constexpr u32 CONNECTION_ACTIONS = 2;
 struct connection final {
     std::string name;
     std::vector<std::string> argv;
-    std::string target;   // user@host, which the filter reads
-    std::string subtitle; // the target with the password hint
-    std::string command;  // argv as a POSIX shell command line
+    std::string target; // user@host
+    std::string subtitle;
+    std::string command;
     bool password = false;
 };
 
@@ -35,17 +35,17 @@ struct freerdp_state final {
     std::vector<connection> connections;
 };
 
-// the last path component, without one trailing '3', identifies a FreeRDP client
 bool known_client(std::string_view program) {
     const std::size_t slash = program.rfind('/');
     std::string_view name = slash == std::string_view::npos ? program : program.substr(slash + 1);
+
     if (name.ends_with('3')) {
         name.remove_suffix(1);
     }
+
     return std::find(std::begin(CLIENTS), std::end(CLIENTS), name) != std::end(CLIENTS);
 }
 
-// fills everything derived from argv. empty on success, otherwise why argv is refused
 std::string derive(connection *c) {
     if (!known_client(c->argv[0])) {
         return "argv[0]: not a FreeRDP client: " + c->argv[0];
@@ -53,11 +53,13 @@ std::string derive(connection *c) {
 
     std::string_view host;
     std::string_view user;
+
     u32 hosts = 0;
     u32 users = 0;
 
     for (std::size_t i = 1; i < c->argv.size(); ++i) {
         const std::string_view arg = c->argv[i];
+
         if (arg.starts_with("/v:")) {
             host = arg.substr(3);
             ++hosts;
@@ -72,9 +74,11 @@ std::string derive(connection *c) {
     if (hosts != 1) {
         return hosts == 0 ? "argv: missing /v: argument" : "argv: duplicate /v: argument";
     }
+
     if (host.empty()) {
         return "argv: empty /v: argument";
     }
+
     if (users > 1) {
         return "argv: duplicate /u: argument";
     }
@@ -103,10 +107,13 @@ struct file_reader final {
 
 bool fail(file_reader *r, u32 line, std::string_view message) {
     r->error = r->path;
+
     if (line > 0) {
         r->error.append(":").append(std::to_string(line));
     }
+
     r->error.append(": ").append(message);
+
     return false;
 }
 
@@ -114,6 +121,7 @@ bool read_node(file_reader *r, u32 id, kbl_yaml_node *out) {
     if (!r->host->yaml_node(r->doc, id, out)) {
         return fail(r, 0, "node " + std::to_string(id) + ": out of range");
     }
+
     return true;
 }
 
@@ -127,13 +135,16 @@ bool read_argv(file_reader *r, const kbl_yaml_node &node, connection *c) {
         if (!read_node(r, node.first_child + i, &arg)) {
             return false;
         }
+
         if (arg.kind != KBL_YAML_SCALAR) {
             return fail(r, arg.line, "argv[" + std::to_string(i) + "]: not a string");
         }
+
         c->argv.emplace_back(str_view(arg.scalar));
     }
 
     const std::string refused = derive(c);
+
     return refused.empty() || fail(r, node.line, refused);
 }
 
@@ -147,21 +158,25 @@ bool read_connection(file_reader *r, const kbl_yaml_node &node, connection *c) {
 
     for (u32 i = 0; i < node.count; ++i) {
         kbl_yaml_node entry{};
+
         if (!read_node(r, node.first_child + i, &entry)) {
             return false;
         }
 
         const std::string_view key = str_view(entry.key);
+
         if (key == "name") {
             if (entry.kind != KBL_YAML_SCALAR || entry.scalar.len == 0) {
                 return fail(r, entry.line, "name: empty or not a string");
             }
+
             c->name = str_view(entry.scalar);
             has_name = true;
         } else if (key == "argv") {
             if (!read_argv(r, entry, c)) {
                 return false;
             }
+
             has_argv = true;
         } else {
             return fail(r, entry.line, "unknown key: " + std::string{key});
@@ -177,25 +192,31 @@ bool read_connection(file_reader *r, const kbl_yaml_node &node, connection *c) {
 
 bool read_connections(file_reader *r, std::vector<connection> *out) {
     kbl_yaml_node root{};
+
     if (!read_node(r, 0, &root)) {
         return false;
     }
+
     if (root.kind != KBL_YAML_MAPPING) {
         return fail(r, root.line, "root: not a mapping");
     }
 
     bool has_connections = false;
+
     for (u32 i = 0; i < root.count; ++i) {
         kbl_yaml_node entry{};
         if (!read_node(r, root.first_child + i, &entry)) {
             return false;
         }
+
         if (str_view(entry.key) != "connections") {
             return fail(r, entry.line, "unknown key: " + std::string{str_view(entry.key)});
         }
+
         if (entry.kind != KBL_YAML_SEQUENCE) {
             return fail(r, entry.line, "connections: not a list");
         }
+
         has_connections = true;
 
         for (u32 j = 0; j < entry.count; ++j) {
@@ -220,13 +241,13 @@ bool read_connections(file_reader *r, std::vector<connection> *out) {
     return has_connections || fail(r, 0, "connections: missing");
 }
 
-// false with the reason in error
 bool read_settings(const kbl_host *host, kbl_instance *instance, freerdp_state *s, std::string *error) {
     if (!str_setting_image(host, instance, "icon", DEFAULT_ICON, &s->image, &s->image_kind, error)) {
         return false;
     }
 
     file_reader reader{host, nullptr, str_setting_path(host, instance, "file"), {}};
+
     if (reader.path.empty()) {
         *error = "file: missing or invalid path";
         return false;
@@ -234,11 +255,13 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, freerdp_state *
 
     kbl_yaml_error yaml_error{};
     kbl_yaml_doc *doc = host->yaml_load(instance, str_from(reader.path), &yaml_error);
+
     if (doc == nullptr) {
         fail(&reader, yaml_error.line, yaml_error.message);
         *error = std::move(reader.error);
         return false;
     }
+
     reader.doc = doc;
     const bool ok = read_connections(&reader, &s->connections);
     host->yaml_free(instance, doc);
@@ -252,19 +275,23 @@ bool read_settings(const kbl_host *host, kbl_instance *instance, freerdp_state *
 
 bool freerdp_create(const kbl_host *host, kbl_instance *instance, void **state) {
     freerdp_state *s = new (std::nothrow) freerdp_state{};
+
     if (s == nullptr) {
         host->log(instance, str_from("out of memory"));
         return false;
     }
+
     s->host = host;
     s->instance = instance;
 
     std::string error;
+
     if (!read_settings(host, instance, s, &error)) {
         host->log(instance, str_from(error));
         delete s;
         return false;
     }
+
     *state = s;
     return true;
 }
@@ -291,10 +318,12 @@ void freerdp_query(void *state, u64 generation, const kbl_match *match) {
         if (matched.size() >= cap) {
             break;
         }
+
         if (connection_matches(s, c, filter)) {
             matched.push_back(&c);
         }
     }
+
     if (matched.empty()) {
         return;
     }
@@ -302,7 +331,6 @@ void freerdp_query(void *state, u64 generation, const kbl_match *match) {
     const std::string connect_label = str_translate(s.host, s.instance, "Connect");
     const std::string copy_label = str_translate(s.host, s.instance, "Copy command");
 
-    // sized up front, items point into argvs and actions
     std::vector<std::vector<kbl_str>> argvs(matched.size());
     std::vector<kbl_str> commands(matched.size());
     std::vector<kbl_action> actions(matched.size() * CONNECTION_ACTIONS);
@@ -310,9 +338,11 @@ void freerdp_query(void *state, u64 generation, const kbl_match *match) {
 
     for (std::size_t i = 0; i < matched.size(); ++i) {
         const connection &c = *matched[i];
+
         for (const std::string &arg : c.argv) {
             argvs[i].push_back(str_from(arg));
         }
+
         commands[i] = str_from(c.command);
 
         kbl_action *item_actions = &actions[i * CONNECTION_ACTIONS];

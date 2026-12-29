@@ -31,7 +31,7 @@ struct type_mnemonic final {
     std::string_view name;
 };
 
-// the IANA Resource Record (RR) TYPEs registry without its reserved, unassigned and private use values
+// IANA Resource Record (RR) TYPEs registry without its reserved, unassigned and private use values
 constexpr type_mnemonic TYPE_MNEMONICS[] = {
     {1, "A"},
     {2, "NS"},
@@ -138,8 +138,7 @@ constexpr type_mnemonic TYPE_MNEMONICS[] = {
     {61440, "DELEG"},
 };
 
-// the IANA DNS RCODEs registry in the uppercase spelling DNS tools print, indexed by code. 16 is
-// BADVERS, which a response to a query without TSIG carries, rather than BADSIG
+// IANA DNS RCODEs registry in the uppercase spelling DNS tools print, indexed by code
 constexpr std::string_view RCODE_MNEMONICS[] = {
     "NOERROR",
     "FORMERR",
@@ -173,8 +172,8 @@ constexpr std::string_view LABEL_ESCAPES = ".\\";
 constexpr std::string_view QUOTED_ESCAPES = "\"\\";
 
 enum class text_form {
-    clean, // names in Unicode where they convert
-    ace,   // clean, names as received
+    clean,
+    ace,
     zone,
 };
 
@@ -185,27 +184,30 @@ void append_decimal_escape(std::string *out, u8 byte) {
     out->push_back(static_cast<char>('0' + byte % 10));
 }
 
-// appends text with ASCII control bytes, DEL and bytes outside valid UTF-8 as \DDD and a backslash
-// before every character in escapes. true when anything was escaped
 bool append_escaped(std::string *out, std::string_view text, std::string_view escapes) {
     bool escaped = false;
     std::size_t i = 0;
+
     while (i < text.size()) {
         const std::size_t length = utf8_sequence_length(text, i);
         const u8 byte = static_cast<u8>(text[i]);
+
         if (length == 0 || byte < 0x20 || byte == 0x7f) {
             append_decimal_escape(out, byte);
             escaped = true;
             ++i;
             continue;
         }
+
         if (length == 1 && escapes.find(text[i]) != std::string_view::npos) {
             out->push_back('\\');
             escaped = true;
         }
+
         out->append(text.substr(i, length));
         i += length;
     }
+
     return escaped;
 }
 
@@ -215,35 +217,40 @@ void append_quoted(std::string *out, std::string_view text) {
     out->push_back('"');
 }
 
-// UTS #46 in either direction. false on any conversion error
+// UTS #46 in either direction
 bool idna_convert(std::string_view name, bool to_ascii, std::string *out) {
     UErrorCode status = U_ZERO_ERROR;
     UIDNA *idna = uidna_openUTS46(
         UIDNA_NONTRANSITIONAL_TO_ASCII | UIDNA_NONTRANSITIONAL_TO_UNICODE | UIDNA_CHECK_BIDI | UIDNA_CHECK_CONTEXTJ,
         &status);
+
     if (U_FAILURE(status)) {
         return false;
     }
+
     const auto guard = scope_guard{[idna] {
         uidna_close(idna);
     }};
 
     const auto convert = to_ascii ? uidna_nameToASCII_UTF8 : uidna_nameToUnicodeUTF8;
-    // names come from queries and responses, both far below the int32_t range
     const int32_t length = static_cast<int32_t>(name.size());
     out->resize(std::max<std::size_t>(name.size() * 2, 64));
+
     for (;;) {
         UIDNAInfo info = UIDNA_INFO_INITIALIZER;
         status = U_ZERO_ERROR;
         const int32_t written =
             convert(idna, name.data(), length, out->data(), static_cast<int32_t>(out->size()), &info, &status);
+
         if (status == U_BUFFER_OVERFLOW_ERROR) {
             out->resize(static_cast<std::size_t>(written));
             continue;
         }
+
         if (U_FAILURE(status) || info.errors != 0) {
             return false;
         }
+
         out->resize(static_cast<std::size_t>(written));
         return true;
     }
@@ -255,12 +262,11 @@ bool has_ace_label(const std::vector<std::string> &labels) {
     });
 }
 
-// a name from c-ares, which escapes as the presentation format does, in the given form
 std::string name_text(std::string_view received, text_form form) {
     std::vector<std::string> labels;
     std::string out;
+
     if (!dns_name_labels(received, &labels)) {
-        // c-ares hands out no such name. shown as received, still one line of valid UTF-8
         append_escaped(&out, received, "");
         return out;
     }
@@ -270,6 +276,7 @@ std::string name_text(std::string_view received, text_form form) {
         if (i > 0) {
             out.push_back('.');
         }
+
         escaped = append_escaped(&out, labels[i], LABEL_ESCAPES) || escaped;
     }
 
@@ -277,11 +284,13 @@ std::string name_text(std::string_view received, text_form form) {
         out.push_back('.');
         return out;
     }
+
     if (labels.empty()) {
         return ".";
     }
 
     std::string unicode;
+
     if (form == text_form::clean && !escaped && has_ace_label(labels) && idna_convert(out, false, &unicode)) {
         return unicode;
     }
@@ -289,13 +298,14 @@ std::string name_text(std::string_view received, text_form form) {
     return out;
 }
 
-// labels compared ASCII case-insensitively, a trailing dot ignored
 bool names_equal(std::string_view a, std::string_view b) {
     std::vector<std::string> a_labels;
     std::vector<std::string> b_labels;
+
     if (!dns_name_labels(a, &a_labels) || !dns_name_labels(b, &b_labels)) {
         return str_ascii_iequal(a, b);
     }
+
     return std::equal(
         a_labels.begin(), a_labels.end(), b_labels.begin(), b_labels.end(),
         [](const std::string &x, const std::string &y) {
@@ -305,56 +315,69 @@ bool names_equal(std::string_view a, std::string_view b) {
 
 std::string ipv4_text(const u8 *bytes) {
     std::string out;
+
     for (u32 i = 0; i < 4; ++i) {
         if (i > 0) {
             out.push_back('.');
         }
+
         out.append(std::to_string(bytes[i]));
     }
+
     return out;
 }
 
-// RFC 5952: lowercase hex without leading zeros, the longest run of at least two zero groups as
-// "::", the first one on a tie, and IPv4-mapped addresses with a dotted quad
 std::string ipv6_text(const u8 *bytes) {
     constexpr std::string_view HEX = "0123456789abcdef";
     u32 groups[8];
+
     for (u32 i = 0; i < 8; ++i) {
         groups[i] = static_cast<u32>(bytes[2 * i]) << 8 | bytes[2 * i + 1];
     }
+
     const bool mapped = std::all_of(groups, groups + 5, [](u32 g) {
         return g == 0;
     }) && groups[5] == 0xffff;
+
     const u32 hex_groups = mapped ? 6 : 8;
 
     u32 best_start = hex_groups;
     u32 best_len = 0;
+
     for (u32 i = 0; i < hex_groups;) {
         u32 len = 0;
+
         while (i + len < hex_groups && groups[i + len] == 0) {
             ++len;
         }
+
         if (len > best_len) {
             best_start = i;
             best_len = len;
         }
+
         i += len > 0 ? len : 1;
     }
+
     if (best_len < 2) {
         best_start = hex_groups;
     }
 
     std::string out;
+
     for (u32 i = 0; i < hex_groups;) {
         if (i == best_start) {
             out.append("::");
             i += best_len;
             continue;
         }
+
         if (!out.empty() && out.back() != ':') {
             out.push_back(':');
         }
+
         bool leading = true;
+
         for (s32 shift = 12; shift >= 0; shift -= 4) {
             const u32 digit = groups[i] >> shift & 0xf;
             if (digit != 0 || shift == 0 || !leading) {
@@ -362,27 +385,34 @@ std::string ipv6_text(const u8 *bytes) {
                 leading = false;
             }
         }
+
         ++i;
     }
+
     if (mapped) {
         if (out.back() != ':') {
             out.push_back(':');
         }
+
         out.append(ipv4_text(bytes + 12));
     }
+
     return out;
 }
 
 std::string generic_text(const u8 *data, std::size_t len) {
     constexpr std::string_view HEX = "0123456789ABCDEF";
     std::string out = "\\# " + std::to_string(len);
+
     if (len > 0) {
         out.push_back(' ');
+
         for (std::size_t i = 0; i < len; ++i) {
             out.push_back(HEX[data[i] >> 4]);
             out.push_back(HEX[data[i] & 0xf]);
         }
     }
+
     return out;
 }
 
@@ -394,7 +424,6 @@ std::string rr_name(const ares_dns_rr_t *rr, ares_dns_rr_key_t key, text_form fo
     return name_text(str_or_empty(ares_dns_rr_get_str(rr, key)), form);
 }
 
-// the key of the name a lookup follows, 0 for a type without one
 ares_dns_rr_key_t target_key(ares_dns_rec_type_t type) {
     switch (type) {
         case ARES_REC_TYPE_CNAME:
@@ -412,12 +441,11 @@ ares_dns_rr_key_t target_key(ares_dns_rec_type_t type) {
     }
 }
 
-// the record data in the given form. false for a type c-ares parses into fields that the plugin
-// doesn't read, which takes the raw data of a second parse instead
 bool record_data(const ares_dns_rr_t *rr, text_form form, std::string *out) {
     const auto u16_text = [rr](ares_dns_rr_key_t key) {
         return std::to_string(ares_dns_rr_get_u16(rr, key));
     };
+
     const auto u32_text = [rr](ares_dns_rr_key_t key) {
         return std::to_string(ares_dns_rr_get_u32(rr, key));
     };
@@ -425,23 +453,26 @@ bool record_data(const ares_dns_rr_t *rr, text_form form, std::string *out) {
     switch (ares_dns_rr_get_type(rr)) {
         case ARES_REC_TYPE_A: {
             const in_addr *addr = ares_dns_rr_get_addr(rr, ARES_RR_A_ADDR);
-            // in_addr holds the address in network order, which reads as its four bytes
             *out = addr != nullptr ? ipv4_text(reinterpret_cast<const u8 *>(addr)) : std::string{};
             return true;
         }
+
         case ARES_REC_TYPE_AAAA: {
             const ares_in6_addr *addr = ares_dns_rr_get_addr6(rr, ARES_RR_AAAA_ADDR);
             *out = addr != nullptr ? ipv6_text(addr->_S6_un._S6_u8) : std::string{};
             return true;
         }
+
         case ARES_REC_TYPE_CNAME:
         case ARES_REC_TYPE_NS:
         case ARES_REC_TYPE_PTR:
             *out = rr_name(rr, target_key(ares_dns_rr_get_type(rr)), form);
             return true;
+
         case ARES_REC_TYPE_MX:
             *out = u16_text(ARES_RR_MX_PREFERENCE) + " " + rr_name(rr, ARES_RR_MX_EXCHANGE, form);
             return true;
+
         case ARES_REC_TYPE_SRV:
             *out = u16_text(ARES_RR_SRV_PRIORITY) +
                    " " +
@@ -451,6 +482,7 @@ bool record_data(const ares_dns_rr_t *rr, text_form form, std::string *out) {
                    " " +
                    rr_name(rr, ARES_RR_SRV_TARGET, form);
             return true;
+
         case ARES_REC_TYPE_SOA:
             *out = rr_name(rr, ARES_RR_SOA_MNAME, form) +
                    " " +
@@ -466,25 +498,28 @@ bool record_data(const ares_dns_rr_t *rr, text_form form, std::string *out) {
                    " " +
                    u32_text(ARES_RR_SOA_MINIMUM);
             return true;
+
         case ARES_REC_TYPE_CAA: {
             *out = std::to_string(ares_dns_rr_get_u8(rr, ARES_RR_CAA_CRITICAL)) + " ";
             append_escaped(out, str_or_empty(ares_dns_rr_get_str(rr, ARES_RR_CAA_TAG)), "");
             out->push_back(' ');
             std::size_t len = 0;
             const unsigned char *value = ares_dns_rr_get_bin(rr, ARES_RR_CAA_VALUE, &len);
-            // binary data reads as the bytes it holds
             append_quoted(out, value != nullptr ? std::string_view{reinterpret_cast<const char *>(value), len} : "");
             return true;
         }
+
         case ARES_REC_TYPE_TXT: {
             out->clear();
             std::string joined;
             const std::size_t count = ares_dns_rr_get_abin_cnt(rr, ARES_RR_TXT_DATA);
+
             for (std::size_t i = 0; i < count; ++i) {
                 std::size_t len = 0;
                 const unsigned char *data = ares_dns_rr_get_abin(rr, ARES_RR_TXT_DATA, i, &len);
                 const std::string_view text =
                     data != nullptr ? std::string_view{reinterpret_cast<const char *>(data), len} : "";
+
                 if (form == text_form::zone) {
                     if (i > 0) {
                         out->push_back(' ');
@@ -494,18 +529,21 @@ bool record_data(const ares_dns_rr_t *rr, text_form form, std::string *out) {
                     joined.append(text);
                 }
             }
-            // joined first, which reassembles a UTF-8 sequence split across strings
+
             if (form != text_form::zone) {
                 append_escaped(out, joined, "");
             }
+
             return true;
         }
+
         case ARES_REC_TYPE_RAW_RR: {
             std::size_t len = 0;
             const unsigned char *data = ares_dns_rr_get_bin(rr, ARES_RR_RAW_RR_DATA, &len);
             *out = generic_text(data, data != nullptr ? len : 0);
             return true;
         }
+
         default:
             return false;
     }
@@ -516,13 +554,11 @@ u32 rr_type_value(const ares_dns_rr_t *rr) {
     return type == ARES_REC_TYPE_RAW_RR ? ares_dns_rr_get_u16(rr, ARES_RR_RAW_RR_TYPE) : static_cast<u32>(type);
 }
 
-// a response in wire format, written once c-ares parsed a record into fields the plugin doesn't read
 struct response_wire final {
     unsigned char *data = nullptr; // freed by the owner with ares_free_string
     std::size_t len = 0;
 };
 
-// advances pos past a name in wire format, false when it runs past the message
 bool skip_wire_name(const response_wire &wire, std::size_t *pos) {
     while (*pos < wire.len) {
         const u8 len = wire.data[*pos];
@@ -530,13 +566,15 @@ bool skip_wire_name(const response_wire &wire, std::size_t *pos) {
             *pos += 1;
             return true;
         }
-        // a compression pointer ends the name
+
         if ((len & 0xc0) == 0xc0) {
             *pos += 2;
             return *pos <= wire.len;
         }
+
         *pos += 1 + len;
     }
+
     return false;
 }
 
@@ -544,49 +582,55 @@ u32 wire_u16(const response_wire &wire, std::size_t pos) {
     return static_cast<u32>(wire.data[pos]) << 8 | wire.data[pos + 1];
 }
 
-// the RDATA of answer record index as the wire format holds it. false when the message ends early
 bool answer_rdata(const response_wire &wire, std::size_t index, std::string *out) {
     constexpr std::size_t HEADER_LEN = 12;
     constexpr std::size_t QUESTION_FIXED_LEN = 4; // type, class
     constexpr std::size_t RR_FIXED_LEN = 10;      // type, class, TTL, RDATA length
+
     if (wire.len < HEADER_LEN) {
         return false;
     }
+
     const u32 questions = wire_u16(wire, 4);
     std::size_t pos = HEADER_LEN;
+
     for (u32 i = 0; i < questions; ++i) {
         if (!skip_wire_name(wire, &pos)) {
             return false;
         }
+
         pos += QUESTION_FIXED_LEN;
     }
+
     for (std::size_t i = 0;; ++i) {
         if (!skip_wire_name(wire, &pos) || wire.len - pos < RR_FIXED_LEN) {
             return false;
         }
+
         const std::size_t rdata_len = wire_u16(wire, pos + 8);
         pos += RR_FIXED_LEN;
+
         if (wire.len - pos < rdata_len) {
             return false;
         }
+
         if (i == index) {
-            // the bytes are the record data
             out->assign(reinterpret_cast<const char *>(wire.data + pos), rdata_len);
             return true;
         }
+
         pos += rdata_len;
     }
 }
 
-// rdata holds the RDATA of a record that record_data can't read, null otherwise
 dns_record_row record_row(
     const ares_dns_rr_t *rr, const std::string *rdata, u32 position, ares_dns_rec_type_t queried_type,
     std::string_view queried_name) {
     dns_record_row row;
     row.position = position;
     std::string zone_data;
+
     if (rdata != nullptr) {
-        // RDATA is the bytes it holds
         row.title = generic_text(reinterpret_cast<const u8 *>(rdata->data()), rdata->size());
         row.ace_title = row.title;
         zone_data = row.title;
@@ -601,17 +645,21 @@ dns_record_row record_row(
     const std::string owner = str_or_empty(ares_dns_rr_get_name(rr));
 
     std::vector<std::string> parts;
+
     if (type != static_cast<u32>(queried_type) || !names_equal(owner, queried_name)) {
         parts.push_back(type_name);
         parts.push_back(name_text(owner, text_form::clean));
     }
+
     if (row.ace_title != row.title) {
         parts.push_back(row.ace_title);
     }
+
     for (const std::string &part : parts) {
         if (!row.subtitle.empty()) {
             row.subtitle.append(STR_SUBTITLE_SEPARATOR);
         }
+
         row.subtitle.append(part);
     }
 
@@ -625,23 +673,25 @@ dns_record_row record_row(
 
     const ares_dns_rec_type_t native = ares_dns_rr_get_type(rr);
     const ares_dns_rr_key_t key = target_key(native);
+
     if (key != 0) {
         row.target = rr_name(rr, key, text_form::clean);
-        // a null MX or an SRV service that is not available
         if (row.target == ".") {
             row.target.clear();
         }
     }
+
     if (native == ARES_REC_TYPE_A || native == ARES_REC_TYPE_AAAA) {
         row.address = row.title;
     }
+
     return row;
 }
 
-// the reverse name of an IPv4 or IPv6 literal, empty for any other text
 std::string reverse_name(std::string_view domain) {
     const std::string text{domain};
     ares_addr addr{};
+
     if (ares_inet_pton(AF_INET, text.c_str(), &addr.addr.addr4) == 1) {
         addr.family = AF_INET;
     } else if (ares_inet_pton(AF_INET6, text.c_str(), &addr.addr.addr6) == 1) {
@@ -649,12 +699,16 @@ std::string reverse_name(std::string_view domain) {
     } else {
         return {};
     }
+
     char *ptr = ares_dns_addr_to_ptr(&addr);
+
     if (ptr == nullptr) {
         return {};
     }
+
     std::string out = ptr;
     ares_free_string(ptr);
+
     return out;
 }
 
@@ -666,6 +720,7 @@ const dns_type *dns_type_find(std::string_view name) {
             return &type;
         }
     }
+
     return nullptr;
 }
 
@@ -675,6 +730,7 @@ std::string dns_type_name(u32 value) {
             return std::string{type.name};
         }
     }
+
     return "TYPE" + std::to_string(value);
 }
 
@@ -682,68 +738,87 @@ std::string dns_rcode_name(u32 rcode) {
     if (rcode < std::size(RCODE_MNEMONICS) && !RCODE_MNEMONICS[rcode].empty()) {
         return std::string{RCODE_MNEMONICS[rcode]};
     }
+
     return "RCODE" + std::to_string(rcode);
 }
 
 bool dns_name_labels(std::string_view name, std::vector<std::string> *labels) {
     labels->clear();
+
     if (name.empty() || name == ".") {
         return true;
     }
 
     std::string label;
-    std::size_t wire_len = 1; // the root label
-    bool ended = false;       // by an unescaped dot
+    std::size_t wire_len = 1;
+    bool ended = false;
+
     const auto close_label = [labels, &label, &wire_len]() {
         if (label.empty() || label.size() > MAX_LABEL_LEN) {
             return false;
         }
+
         wire_len += label.size() + 1;
         labels->push_back(std::move(label));
         label.clear();
+
         return true;
     };
 
     std::size_t i = 0;
+
     while (i < name.size()) {
         const char c = name[i];
+
         if (c == '.') {
             if (!close_label()) {
                 return false;
             }
+
             ended = true;
             ++i;
             continue;
         }
+
         ended = false;
+
         if (c != '\\') {
             label.push_back(c);
             ++i;
             continue;
         }
+
         if (i + 1 >= name.size()) {
             return false;
         }
+
         if (!str_ascii_digit(name[i + 1])) {
             label.push_back(name[i + 1]);
             i += 2;
             continue;
         }
+
         if (name.size() - i < 4 || !str_ascii_digit(name[i + 2]) || !str_ascii_digit(name[i + 3])) {
             return false;
         }
+
         const u32 value = static_cast<u32>(name[i + 1] - '0') * 100 +
                           static_cast<u32>(name[i + 2] - '0') * 10 +
                           static_cast<u32>(name[i + 3] - '0');
+
         if (value > 255) {
             return false;
         }
+
         label.push_back(static_cast<char>(value));
+
         i += 4;
     }
+
     if (!ended && !close_label()) {
         return false;
     }
+
     return wire_len <= MAX_NAME_WIRE_LEN;
 }
 
@@ -765,6 +840,7 @@ bool dns_query_name(std::string_view domain, ares_dns_rec_type_t type, std::stri
             }
         }
     }
+
     std::vector<std::string> labels;
     return dns_name_labels(*out, &labels);
 }
@@ -775,63 +851,78 @@ dns_rows dns_response_rows(
     dns_rows rows;
     response_wire wire;
     bool written = false;
+
     const auto wire_guard = scope_guard{[&wire] {
         ares_free_string(wire.data);
     }};
 
     bool has_type = false;
     const std::size_t count = ares_dns_record_rr_cnt(response, ARES_SECTION_ANSWER);
+
     for (std::size_t i = 0; i < count; ++i) {
         const ares_dns_rr_t *rr = ares_dns_record_rr_get_const(response, ARES_SECTION_ANSWER, i);
+
         if (rr == nullptr) {
             continue;
         }
+
         const u32 value = rr_type_value(rr);
         has_type = has_type || value == static_cast<u32>(type);
 
         std::string probe;
+
         if (record_data(rr, text_form::ace, &probe)) {
             rows.records.push_back(record_row(rr, nullptr, static_cast<u32>(i), type, queried_name));
             continue;
         }
 
-        // c-ares wrote the record's fields from the RDATA it parsed, which writing gives back
         if (!written) {
             written = ares_dns_write(response, &wire.data, &wire.len) == ARES_SUCCESS;
         }
+
         std::string rdata;
+
         if (!written || !answer_rdata(wire, i, &rdata)) {
             skipped->push_back(
                 "answer record " + std::to_string(i) + ": unreadable data: type " + dns_type_name(value));
             continue;
         }
+
         rows.records.push_back(record_row(rr, &rdata, static_cast<u32>(i), type, queried_name));
     }
 
     const u32 rcode = static_cast<u32>(ares_dns_record_get_rcode(response));
+
     if (rcode != ARES_RCODE_NOERROR) {
         rows.outcome = dns_rcode_name(rcode);
     } else if (!has_type) {
         rows.outcome = "NODATA";
     }
+
     return rows;
 }
 
 std::optional<std::string_view> dns_lookup_prefix(
     std::string_view query, std::string_view type, std::string_view domain) {
+
     if (domain.empty() || type.empty() || !query.ends_with(domain)) {
         return std::nullopt;
     }
+
     query.remove_suffix(domain.size());
+
     if (query.empty() || !str_ascii_space(query.back())) {
         return std::nullopt;
     }
+
     while (!query.empty() && str_ascii_space(query.back())) {
         query.remove_suffix(1);
     }
+
     if (!query.ends_with(type)) {
         return std::nullopt;
     }
+
     query.remove_suffix(type.size());
     return query;
 }
@@ -839,16 +930,20 @@ std::optional<std::string_view> dns_lookup_prefix(
 std::string dns_suggestion_completion(
     std::string_view query, std::optional<std::string_view> partial, std::string_view type) {
     std::string out;
+
     if (partial.has_value() && query.ends_with(*partial)) {
         out = query.substr(0, query.size() - partial->size());
     } else {
         while (!query.empty() && str_ascii_space(query.back())) {
             query.remove_suffix(1);
         }
+
         out = query;
         out.push_back(' ');
     }
+
     out.append(type);
     out.push_back(' ');
+
     return out;
 }

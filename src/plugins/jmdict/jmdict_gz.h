@@ -2,9 +2,6 @@
 
 #include "core/types.h"
 
-// zlib-ng's native API prefixes every name with zng_ and takes fixed-width lengths. these wrappers
-// give both libraries one interface
-
 #ifdef KBD_LAUNCHER_ZLIB_NG
 #include <zlib-ng.h>
 #else
@@ -62,7 +59,6 @@ inline bool jmdict_gz_buffer(jmdict_gz file, u32 size) {
     return gzbuffer(file, size) == 0;
 }
 
-// len stays below INT_MAX for every caller, which zlib's int result needs
 inline s32 jmdict_gz_read(jmdict_gz file, void *buffer, u32 len) {
     return gzread(file, buffer, len);
 }

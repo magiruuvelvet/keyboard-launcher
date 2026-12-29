@@ -68,8 +68,10 @@ std::string primary_subtag(std::string_view tag) {
         if (c == '-' || c == '_') {
             break;
         }
+
         out.push_back(str_ascii_lower(c));
     }
+
     return out;
 }
 
@@ -83,19 +85,24 @@ void add_unique(std::vector<std::string> *list, std::string code) {
 
 jmdict_languages jmdict_resolve_languages(std::span<const std::string> tags) {
     jmdict_languages out;
+
     for (const std::string &tag : tags) {
         const std::string subtag = primary_subtag(tag);
         const language_codes *found = nullptr;
+
         for (const language_codes &codes : LANGUAGES) {
             if (subtag == codes.iso1 || subtag == codes.bibliographic || subtag == codes.terminology) {
                 found = &codes;
                 break;
             }
         }
+
         add_unique(&out.jmdict, found != nullptr ? std::string{found->bibliographic} : subtag);
         add_unique(&out.kanjidic, found != nullptr ? std::string{found->iso1} : subtag);
     }
+
     add_unique(&out.jmdict, "eng");
     add_unique(&out.kanjidic, "en");
+
     return out;
 }

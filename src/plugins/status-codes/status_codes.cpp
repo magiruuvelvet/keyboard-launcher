@@ -115,23 +115,26 @@ constexpr status_code SMTP_CODES[] = {
 struct status_codes_state final {
     const kbl_host *host;
     kbl_instance *instance;
-    std::span<const status_code> codes; // the table of the instance's protocol
+    std::span<const status_code> codes;
 };
 
-// false for a missing or unknown protocol
 bool read_protocol(const kbl_host *host, kbl_instance *instance, std::span<const status_code> *codes) {
     kbl_str value{};
+
     if (!host->setting(instance, str_from("protocol"), 0, &value)) {
         return false;
     }
+
     if (str_view(value) == "http") {
         *codes = HTTP_CODES;
         return true;
     }
+
     if (str_view(value) == "smtp") {
         *codes = SMTP_CODES;
         return true;
     }
+
     return false;
 }
 
@@ -141,6 +144,7 @@ bool all_digits(std::string_view text) {
             return false;
         }
     }
+
     return true;
 }
 
@@ -148,21 +152,26 @@ bool status_matches(const status_codes_state &s, const status_code &status, std:
     if (!filter.empty() && all_digits(filter)) {
         return status.code.starts_with(filter);
     }
+
     const kbl_str field = str_from(status.name);
     return s.host->filter_match(str_from(filter), &field, 1);
 }
 
 bool status_codes_create(const kbl_host *host, kbl_instance *instance, void **state) {
     std::span<const status_code> codes;
+
     if (!read_protocol(host, instance, &codes)) {
         host->log(instance, str_from("protocol: missing or invalid value (http, smtp)"));
         return false;
     }
+
     *state = new (std::nothrow) status_codes_state{host, instance, codes};
+
     if (*state == nullptr) {
         host->log(instance, str_from("out of memory"));
         return false;
     }
+
     return true;
 }
 
@@ -176,13 +185,13 @@ void status_codes_query(void *state, u64 generation, const kbl_match *match) {
     const std::string_view filter = captured ? str_trim(str_view(match->captures[1])) : std::string_view{};
     const std::string label = str_translate(s.host, s.instance, "Copy");
 
-    // payloads and actions are sized up front, items point into both
     std::vector<const status_code *> matched;
     for (const status_code &status : s.codes) {
         if (status_matches(s, status, filter)) {
             matched.push_back(&status);
         }
     }
+
     std::vector<std::string> payloads(matched.size());
     std::vector<kbl_str> payload_strs(matched.size());
     std::vector<kbl_action> actions(matched.size());

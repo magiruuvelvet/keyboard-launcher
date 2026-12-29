@@ -27,7 +27,7 @@ struct control_alias final {
     std::string_view alias;
 };
 
-// the first alias of type control per code point in NameAliases.txt, which ICU4C doesn't contain by default
+// the first alias of type control per code point in NameAliases.txt
 // https://www.unicode.org/Public/UCD/latest/ucd/NameAliases.txt
 constexpr control_alias CONTROL_ALIASES[] = {
     {0x0000, "NULL"},
@@ -118,12 +118,15 @@ s32 hex_digit(char c) {
     if (c >= '0' && c <= '9') {
         return c - '0';
     }
+
     if (c >= 'a' && c <= 'f') {
         return c - 'a' + 10;
     }
+
     if (c >= 'A' && c <= 'F') {
         return c - 'A' + 10;
     }
+
     return -1;
 }
 
@@ -131,41 +134,49 @@ parse_status parse_code_point(std::string_view digits, u32 *out) {
     if (digits.empty()) {
         return parse_status::empty;
     }
+
     u32 value = 0;
+
     for (const char c : digits) {
         const s32 digit = hex_digit(c);
+
         if (digit < 0) {
             return parse_status::not_hex;
         }
+
         value = (value << 4) | static_cast<u32>(digit);
     }
-    // the value only means something once every character is known to be a digit
+
     if (digits.size() > MAX_DIGITS) {
         return parse_status::too_long;
     }
+
     if (value > MAX_CODE_POINT) {
         return parse_status::too_large;
     }
+
     *out = value;
+
     return parse_status::ok;
 }
 
-// uppercase, padded with zeros to four digits
 std::string hex4(UChar32 c) {
     constexpr std::string_view DIGITS = "0123456789ABCDEF";
     std::string out;
     u32 value = static_cast<u32>(c);
+
     do {
         out.insert(out.begin(), DIGITS[value & 0xf]);
         value >>= 4;
     } while (value != 0);
+
     if (out.size() < 4) {
         out.insert(0, 4 - out.size(), '0');
     }
+
     return out;
 }
 
-// the Unicode Standard's code point label kinds, for code points without a name
 std::string_view label_kind(UChar32 c) {
     switch (u_charType(c)) {
         case U_CONTROL_CHAR:
@@ -181,15 +192,15 @@ std::string_view label_kind(UChar32 c) {
     }
 }
 
-// ICU's extended names spell some labels differently, such as <lead surrogate-D800> and
-// <unassigned-0378>, which leaves only the Name property to ICU
 std::string code_point_title(UChar32 c) {
     char name[256];
     UErrorCode status = U_ZERO_ERROR;
     const s32 len = u_charName(c, U_UNICODE_CHAR_NAME, name, static_cast<s32>(sizeof(name)), &status);
+
     if (U_SUCCESS(status) && len > 0 && len < static_cast<s32>(sizeof(name))) {
         return std::string{name, static_cast<std::size_t>(len)};
     }
+
     for (const control_alias &entry : CONTROL_ALIASES) {
         if (entry.code_point == c) {
             return std::string{entry.alias};
@@ -201,10 +212,10 @@ std::string code_point_title(UChar32 c) {
     label += '-';
     label += hex4(c);
     label += '>';
+
     return label;
 }
 
-// c is no surrogate
 void append_utf8(std::string *out, UChar32 c) {
     char buffer[U8_MAX_LENGTH];
     s32 len = 0;
@@ -212,17 +223,19 @@ void append_utf8(std::string *out, UChar32 c) {
     out->append(buffer, static_cast<std::size_t>(len));
 }
 
-// the text image: printable code points only, a mark on a dotted circle
 std::string code_point_image(UChar32 c) {
     constexpr u32 PRINTABLE = U_GC_L_MASK | U_GC_M_MASK | U_GC_N_MASK | U_GC_P_MASK | U_GC_S_MASK;
     const u32 category = U_GET_GC_MASK(c);
     std::string image;
+
     if ((category & PRINTABLE) == 0) {
         return image;
     }
+
     if ((category & U_GC_M_MASK) != 0) {
         append_utf8(&image, DOTTED_CIRCLE);
     }
+
     append_utf8(&image, c);
     return image;
 }
@@ -231,18 +244,22 @@ void push_code_point(const unicode_state &s, u64 generation, UChar32 c) {
     const std::string notation = "U+" + hex4(c);
     const std::string title = code_point_title(c);
     const std::string image = code_point_image(c);
-    // surrogates have no UTF-8 encoding, and a NUL ends the text for most clipboard readers
+
     std::string character;
+
     if (c != 0 && !U_IS_SURROGATE(c)) {
         append_utf8(&character, c);
     }
+
     const std::string copy_character = str_translate(s.host, s.instance, "Copy character");
     const std::string copy_name = str_translate(s.host, s.instance, "Copy name");
 
     const std::string notation_and_title = notation + ' ' + title;
     const kbl_str payloads[] = {str_from(character), str_from(notation_and_title)};
+
     kbl_action actions[2] = {};
     u32 action_count = 0;
+
     const auto add_action = [&actions, &action_count](std::string_view label, const kbl_str *payload) {
         kbl_action &action = actions[action_count++];
         action.label = str_from(label);
@@ -250,9 +267,11 @@ void push_code_point(const unicode_state &s, u64 generation, UChar32 c) {
         action.args = payload;
         action.arg_count = 1;
     };
+
     if (!character.empty()) {
         add_action(copy_character, &payloads[0]);
     }
+
     add_action(copy_name, &payloads[1]);
 
     kbl_item item{};
@@ -271,14 +290,15 @@ struct name_hit final {
     UChar32 code_point;
 };
 
-// closer matches first, then ascending code point
 bool name_hit_before(const name_hit &a, const name_hit &b) {
     if (a.rank.whole_words != b.rank.whole_words) {
         return a.rank.whole_words > b.rank.whole_words;
     }
+
     if (a.rank.word_prefixes != b.rank.word_prefixes) {
         return a.rank.word_prefixes > b.rank.word_prefixes;
     }
+
     return a.code_point < b.code_point;
 }
 
@@ -287,21 +307,20 @@ struct name_scan final {
     u64 generation;
     kbl_str filter;
     std::vector<name_hit> hits;
-    std::size_t next_alias; // the first entry of CONTROL_ALIASES not yet offered
+    std::size_t next_alias;
     u32 visited;
-    bool stopped; // canceled
+    bool stopped;
 };
 
 void offer(name_scan *scan, UChar32 c, std::string_view name) {
     const kbl_str field = str_from(name);
     kbl_filter_rank rank{};
+
     if (scan->s->host->filter_rank(scan->filter, &field, 1, &rank)) {
         scan->hits.push_back(name_hit{rank, c});
     }
 }
 
-// merges the control aliases into ascending code point order, since ICU enumerates only the
-// code points that have a Name property
 void offer_aliases_below(name_scan *scan, UChar32 limit) {
     while (!scan->stopped &&
            scan->next_alias < std::size(CONTROL_ALIASES) &&
@@ -314,33 +333,40 @@ void offer_aliases_below(name_scan *scan, UChar32 limit) {
 UBool U_CALLCONV on_char_name(void *context, UChar32 c, UCharNameChoice, const char *name, int32_t length) {
     constexpr u32 CANCEL_CHECK_INTERVAL = 4096;
     name_scan *scan = static_cast<name_scan *>(context);
+
     if (++scan->visited % CANCEL_CHECK_INTERVAL == 0 &&
         scan->s->host->is_canceled(scan->s->instance, scan->generation)) {
         scan->stopped = true;
     }
+
     offer_aliases_below(scan, c);
+
     if (!scan->stopped) {
         offer(scan, c, std::string_view{name, static_cast<std::size_t>(length)});
     }
+
     return !scan->stopped;
 }
 
 void query_by_name(const unicode_state &s, u64 generation, kbl_str filter) {
     const u32 cap = s.host->item_cap(s.instance);
-    // matching no fields at all means the filter has no term
+
     if (cap == 0 || s.host->filter_match(filter, nullptr, 0)) {
         return;
     }
-    // the closest matches may come last, which takes a scan over every name
+
     name_scan scan{&s, generation, filter, {}, 0, 0, false};
     UErrorCode status = U_ZERO_ERROR;
     u_enumCharNames(0, static_cast<UChar32>(MAX_CODE_POINT + 1), on_char_name, &scan, U_UNICODE_CHAR_NAME, &status);
+
     if (U_FAILURE(status)) {
         const std::string message = std::string{"u_enumCharNames: "} + u_errorName(status);
         s.host->log(s.instance, str_from(message));
         return;
     }
+
     offer_aliases_below(&scan, static_cast<UChar32>(MAX_CODE_POINT + 1));
+
     if (scan.stopped || s.host->is_canceled(s.instance, generation)) {
         return;
     }
@@ -348,6 +374,7 @@ void query_by_name(const unicode_state &s, u64 generation, kbl_str filter) {
     std::vector<name_hit> &hits = scan.hits;
     const std::size_t shown = std::min<std::size_t>(cap, hits.size());
     std::partial_sort(hits.begin(), hits.begin() + static_cast<std::ptrdiff_t>(shown), hits.end(), name_hit_before);
+
     for (std::size_t i = 0; i < shown; ++i) {
         push_code_point(s, generation, hits[i].code_point);
     }
@@ -355,55 +382,65 @@ void query_by_name(const unicode_state &s, u64 generation, kbl_str filter) {
 
 void query_by_character(const unicode_state &s, u64 generation, std::string_view text) {
     u32 remaining = s.host->item_cap(s.instance);
-    // keys are unique within a generation, and a query holds few distinct code points
     std::vector<UChar32> seen;
     const s32 length = static_cast<s32>(text.size());
     s32 offset = 0;
+
     while (offset < length && remaining > 0) {
         if (s.host->is_canceled(s.instance, generation)) {
             return;
         }
+
         UChar32 c = 0;
         U8_NEXT(text.data(), offset, length, c);
-        // captures are valid UTF-8, this only keeps the decoder's error value out
+
         if (c < 0 || std::find(seen.begin(), seen.end(), c) != seen.end()) {
             continue;
         }
+
         seen.push_back(c);
         push_code_point(s, generation, c);
+
         --remaining;
     }
 }
 
-// false for an unknown mode
 bool read_mode(const kbl_host *host, kbl_instance *instance, unicode_mode *mode) {
     kbl_str value{};
+
     if (!host->setting(instance, str_from("mode"), 0, &value) || str_view(value) == "notation") {
         *mode = unicode_mode::notation;
         return true;
     }
+
     if (str_view(value) == "name") {
         *mode = unicode_mode::name;
         return true;
     }
+
     if (str_view(value) == "character") {
         *mode = unicode_mode::character;
         return true;
     }
+
     return false;
 }
 
 bool unicode_create(const kbl_host *host, kbl_instance *instance, void **state) {
     unicode_mode mode = unicode_mode::notation;
+
     if (!read_mode(host, instance, &mode)) {
         host->log(instance, str_from("mode: invalid value (notation, name, character)"));
         return false;
     }
+
     *state = new (std::nothrow) unicode_state{host, instance, mode};
+
     if (*state == nullptr) {
         host->log(instance, str_from("out of memory"));
         return false;
     }
+
     return true;
 }
 
@@ -415,6 +452,7 @@ void unicode_query(void *state, u64 generation, const kbl_match *match) {
     const unicode_state &s = *static_cast<const unicode_state *>(state);
     const bool captured = match->capture_count > 1 && match->capture_set[1];
     const std::string_view capture = captured ? str_view(match->captures[1]) : std::string_view{};
+
     switch (s.mode) {
         case unicode_mode::name:
             query_by_name(s, generation, str_from(capture));
@@ -426,10 +464,12 @@ void unicode_query(void *state, u64 generation, const kbl_match *match) {
         default:
             break;
     }
+
     const std::string_view digits = capture;
 
     const kbl_arg args[] = {{str_from("digits"), str_from(digits)}};
     u32 value = 0;
+
     switch (parse_code_point(digits, &value)) {
         case parse_status::ok:
             push_code_point(s, generation, static_cast<UChar32>(value));

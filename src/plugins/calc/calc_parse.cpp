@@ -10,7 +10,6 @@
 
 namespace {
 
-// nesting beyond this is no complete expression, which bounds the recursion on the worker's stack
 constexpr u32 MAX_DEPTH = 200;
 
 constexpr calc_name NAMES[] = {
@@ -33,8 +32,6 @@ constexpr calc_name NAMES[] = {
     {"e", "Euler's number, the base of the natural logarithm", calc_function::sqrt, calc_set_e},
 };
 
-// evaluation stops at the first error, parsing goes on: an incomplete query yields nothing even
-// when its complete part already failed
 struct parser final {
     std::string_view text;
     std::size_t pos = 0;
@@ -102,16 +99,19 @@ bool parse_number(parser *p, calc_value *out) {
     if (peek(*p) == '0' && (peek(*p, 1) == 'x' || peek(*p, 1) == 'o' || peek(*p, 1) == 'b')) {
         return parse_based(p, out);
     }
+
     const std::size_t start = p->pos;
     while (str_ascii_digit(peek(*p))) {
         ++p->pos;
     }
+
     if (peek(*p) == '.') {
         ++p->pos;
         while (str_ascii_digit(peek(*p))) {
             ++p->pos;
         }
     }
+
     if (peek(*p) == 'e') {
         const bool sign = peek(*p, 1) == '+' || peek(*p, 1) == '-';
         if (str_ascii_digit(peek(*p, sign ? 2 : 1))) {
@@ -121,46 +121,62 @@ bool parse_number(parser *p, calc_value *out) {
             }
         }
     }
+
     calc_error error = calc_error::none;
     if (!calc_set_decimal(out, p->text.substr(start, p->pos - start), &error)) {
         return false;
     }
+
     note(p, error);
     return true;
 }
 
 bool parse_name(parser *p, calc_value *out, u32 depth) {
     const std::size_t start = p->pos;
+
     while (is_lower(peek(*p))) {
         ++p->pos;
     }
+
     const std::string_view name = p->text.substr(start, p->pos - start);
+
     for (const calc_name &entry : NAMES) {
         if (entry.name != name) {
             continue;
         }
+
         if (entry.constant != nullptr) {
             entry.constant(out);
             return true;
         }
+
         skip_space(p);
+
         if (peek(*p) != '(') {
             return false;
         }
+
         ++p->pos;
+
         if (!parse_expr(p, out, depth + 1)) {
             return false;
         }
+
         skip_space(p);
+
         if (peek(*p) != ')') {
             return false;
         }
+
         ++p->pos;
+
         if (evaluating(*p)) {
             note(p, calc_apply(entry.fn, out), entry.name);
         }
+
         return true;
     }
+
     return false;
 }
 
@@ -169,22 +185,29 @@ bool parse_primary(parser *p, calc_value *out, u32 depth) {
     const char c = peek(*p);
     if (c == '(') {
         ++p->pos;
+
         if (!parse_expr(p, out, depth + 1)) {
             return false;
         }
+
         skip_space(p);
+
         if (peek(*p) != ')') {
             return false;
         }
+
         ++p->pos;
         return true;
     }
+
     if (str_ascii_digit(c) || c == '.') {
         return parse_number(p, out);
     }
+
     if (is_lower(c)) {
         return parse_name(p, out, depth);
     }
+
     return false;
 }
 
@@ -193,18 +216,24 @@ bool parse_power(parser *p, calc_value *out, u32 depth) {
     if (!parse_primary(p, out, depth)) {
         return false;
     }
+
     skip_space(p);
+
     if (peek(*p) != '^') {
         return true;
     }
+
     ++p->pos;
     calc_value exponent;
+
     if (!parse_unary(p, &exponent, depth + 1)) {
         return false;
     }
+
     if (evaluating(*p)) {
         note(p, calc_pow(out, *out, exponent));
     }
+
     return true;
 }
 
@@ -212,17 +241,23 @@ bool parse_unary(parser *p, calc_value *out, u32 depth) {
     if (depth > MAX_DEPTH) {
         return false;
     }
+
     skip_space(p);
+
     if (peek(*p) != '-') {
         return parse_power(p, out, depth);
     }
+
     ++p->pos;
+
     if (!parse_unary(p, out, depth + 1)) {
         return false;
     }
+
     if (evaluating(*p)) {
         calc_neg(out);
     }
+
     return true;
 }
 
@@ -230,17 +265,22 @@ bool parse_term(parser *p, calc_value *out, u32 depth) {
     if (!parse_unary(p, out, depth)) {
         return false;
     }
+
     for (;;) {
         skip_space(p);
         const char op = peek(*p);
+
         if (op != '*' && op != '/') {
             return true;
         }
+
         ++p->pos;
         calc_value rhs;
+
         if (!parse_unary(p, &rhs, depth)) {
             return false;
         }
+
         if (evaluating(*p)) {
             note(p, op == '*' ? calc_mul(out, *out, rhs) : calc_div(out, *out, rhs));
         }
@@ -251,17 +291,22 @@ bool parse_expr(parser *p, calc_value *out, u32 depth) {
     if (!parse_term(p, out, depth)) {
         return false;
     }
+
     for (;;) {
         skip_space(p);
         const char op = peek(*p);
+
         if (op != '+' && op != '-') {
             return true;
         }
+
         ++p->pos;
         calc_value rhs;
+
         if (!parse_term(p, &rhs, depth)) {
             return false;
         }
+
         if (evaluating(*p)) {
             note(p, op == '+' ? calc_add(out, *out, rhs) : calc_sub(out, *out, rhs));
         }
@@ -283,12 +328,14 @@ void calc_parse(std::string_view text, calc_value *out, calc_parse_result *resul
     }
     skip_space(&p);
     if (p.pos < text.size()) {
-        // U+00B0 DEGREE SIGN, which starts °C and °F
+        // U+00B0 DEGREE SIGN (starts °C and °F)
         if (!str_ascii_alpha(text[p.pos]) && !text.substr(p.pos).starts_with("\xC2\xB0")) {
             return;
         }
+
         result->unit_part = text.substr(p.pos);
     }
+
     result->complete = true;
     result->error = p.error;
     result->function = p.function;

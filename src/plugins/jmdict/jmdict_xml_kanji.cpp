@@ -74,16 +74,21 @@ std::string_view attribute(const XML_Char **attributes, std::string_view name) {
 // a decimal number, 0 for anything else
 u32 number(std::string_view text) {
     text = str_trim(text);
+
     if (text.empty() || text.size() > 9) {
         return 0;
     }
+
     u32 value = 0;
+
     for (const char c : text) {
         if (!str_ascii_digit(c)) {
             return 0;
         }
+
         value = value * 10 + static_cast<u32>(c - '0');
     }
+
     return value;
 }
 
@@ -97,6 +102,7 @@ void on_start(void *data, const XML_Char *name, const XML_Char **attributes) {
             p->error = "root element: not kanjidic2: " + std::string{tag};
             XML_StopParser(p->parser, XML_FALSE);
         }
+
         return;
     }
 
@@ -260,11 +266,13 @@ bool jmdict_parse_kanjidic(
     int fd, const std::atomic<bool> &stop, std::span<const std::string> languages, jmdict_kanjidic *kanjidic,
     std::vector<std::string> *missing, jmdict_failure *failure) {
     const XML_Parser parser = XML_ParserCreate("UTF-8");
+
     if (parser == nullptr) {
         failure->problem = jmdict_problem::unreadable;
         failure->cause = "out of memory";
         return false;
     }
+
     const auto parser_guard = scope_guard{[parser] {
         XML_ParserFree(parser);
     }};
@@ -274,6 +282,7 @@ bool jmdict_parse_kanjidic(
     p.languages = languages;
     p.language_seen.assign(languages.size(), false);
     p.out = kanjidic;
+
     XML_SetUserData(parser, &p);
     XML_SetElementHandler(parser, on_start, on_end);
     XML_SetCharacterDataHandler(parser, on_text);
@@ -283,6 +292,7 @@ bool jmdict_parse_kanjidic(
             failure->problem = jmdict_problem::malformed;
             failure->cause = p.error;
         }
+
         return false;
     }
 
@@ -297,6 +307,7 @@ bool jmdict_parse_kanjidic(
     });
 
     missing->clear();
+
     for (std::size_t i = 0; i < languages.size(); ++i) {
         if (!p.language_seen[i]) {
             missing->push_back(languages[i]);

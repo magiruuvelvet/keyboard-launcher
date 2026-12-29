@@ -119,7 +119,6 @@ plugin_file_status plugin_file_read(
         bytes->insert(bytes->end(), buffer, buffer + n);
     }
 
-    // a rewrite during the read replaces the file by rename, which leaves this inode as it was
     *id = read_id;
     return plugin_file_status::ok;
 }

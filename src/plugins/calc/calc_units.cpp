@@ -153,7 +153,6 @@ constexpr calc_base BASES[] = {
     {"dec", 10, "decimal"},
 };
 
-// the table holds valid literals only, which leaves no error to report
 void set_literal(calc_value *out, std::string_view literal) {
     calc_error ignored = calc_error::none;
     calc_set_decimal(out, literal, &ignored);
@@ -185,11 +184,13 @@ const calc_unit *calc_find_unit(std::string_view symbol) {
             break;
         }
     }
+
     for (const calc_unit &unit : UNITS) {
         if (unit.symbol == symbol) {
             return &unit;
         }
     }
+
     return nullptr;
 }
 
@@ -199,29 +200,37 @@ const calc_base *calc_find_base(std::string_view symbol) {
             return &base;
         }
     }
+
     return nullptr;
 }
 
 calc_error calc_convert(const calc_value &v, const calc_unit &from, const calc_unit &to, calc_value *out) {
     calc_value offset;
     calc_value factor;
+
     set_literal(&offset, from.offset);
     calc_error error = calc_add(out, v, offset);
+
     if (error == calc_error::none) {
         error = factor_of(from, &factor);
     }
+
     if (error == calc_error::none) {
         error = calc_mul(out, *out, factor);
     }
+
     if (error == calc_error::none) {
         error = factor_of(to, &factor);
     }
+
     if (error == calc_error::none) {
         error = calc_div(out, *out, factor);
     }
+
     if (error == calc_error::none) {
         set_literal(&offset, to.offset);
         error = calc_sub(out, *out, offset);
     }
+
     return error;
 }
