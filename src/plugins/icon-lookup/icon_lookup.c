@@ -5,23 +5,24 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#define STR_LIT(s) {(s), sizeof(s) - 1}
-
-typedef struct icon_lookup_state {
+typedef struct {
     const kbl_host *host;
     kbl_instance *instance;
 } icon_lookup_state;
 
 static bool icon_lookup_create(const kbl_host *host, kbl_instance *instance, void **state) {
-    icon_lookup_state *s = (icon_lookup_state *)malloc(sizeof(*s));
+    icon_lookup_state *s = malloc(sizeof(*s));
+
     if (s == NULL) {
-        const kbl_str message = STR_LIT("out of memory");
+        const kbl_str message = KBL_STR_LITERAL("out of memory");
         host->log(instance, message);
         return false;
     }
+
     s->host = host;
     s->instance = instance;
     *state = s;
+
     return true;
 }
 
@@ -55,9 +56,9 @@ static uint32_t icon_lookup_invoke(void *state, kbl_str action_id, kbl_str item_
 
 static const kbl_plugin ICON_LOOKUP_PLUGIN = {
     .abi_version = KBL_ABI_VERSION,
-    .id = STR_LIT("icon-lookup"),
-    .name = STR_LIT("Icon lookup"),
-    .description = STR_LIT("Show the icon theme image of a name"),
+    .id = KBL_STR_LITERAL("icon-lookup"),
+    .name = KBL_STR_LITERAL("Icon lookup"),
+    .description = KBL_STR_LITERAL("Show the icon theme image of a name"),
     .create = icon_lookup_create,
     .destroy = icon_lookup_destroy,
     .query = icon_lookup_query,
