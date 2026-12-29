@@ -1,7 +1,9 @@
-# host-internal sources, linked into the host rather than loaded as a plugin library
+# HOST-INTERNAL SOURCES
+
 add_library(kbd_launcher_builtins STATIC
     builtin.cpp
 )
+
 target_include_directories(kbd_launcher_builtins PUBLIC "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kbd_launcher_builtins PRIVATE
     kbd_launcher_first_party
