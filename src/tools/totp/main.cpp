@@ -169,6 +169,7 @@ u32 command_of(std::string_view word) {
         {"passwd", COMMAND_PASSWD},
         {"export", COMMAND_EXPORT},
     };
+
     for (const auto &entry : COMMANDS) {
         if (entry.word == word) {
             return entry.command;

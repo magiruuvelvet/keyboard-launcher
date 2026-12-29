@@ -92,11 +92,13 @@ class App final : public HostSink, public KeyTarget {
     QQuickItem *selected_row(row_place *place);
     // the selected item's place in global coordinates. false when it is out of view
     bool selected_anchor(menu_anchor *out);
+
     enum text_fit {
         TEXT_WHOLE,
         TEXT_ELIDED,
         TEXT_UNKNOWN,
     };
+
     // whether the selected item's title or subtitle is elided in its row or cell. unknown while
     // the view holds no delegate for it, whole without a selected item in the rows
     text_fit selected_fit();

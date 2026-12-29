@@ -92,6 +92,7 @@ struct parse_guard final {
     std::size_t message_size;
     char message[GUARD_MESSAGE_SIZE];
 };
+
 static_assert(std::is_trivially_destructible_v<parse_guard>);
 
 [[noreturn]] void guard_fail(parse_guard *guard, c4::csubstr message, u32 line) {
